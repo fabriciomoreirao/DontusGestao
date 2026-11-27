@@ -1037,5 +1037,74 @@ public sealed class TaskServiceTests
 
         public string CreateDownloadUrl(string key, string fileName, string contentType) =>
             $"https://files.local/{key}";
+
+        public bool InlineUnavailable { get; init; }
+        public DateTime? InlineExpiresAtUtc { get; private set; }
+
+        public string CreateInlineUrl(string key, string fileName, string contentType, DateTime expiresAtUtc)
+        {
+            if (InlineUnavailable) throw new DomainException("S3 indisponível.", 503);
+            InlineExpiresAtUtc = expiresAtUtc;
+            return $"https://files.local/{key}?disposition=inline";
+        }
+    }
+
+    private static async Task<(TaskService Service, ActorContext Actor, Guid AttachmentId, string StorageKey)> UploadForAccessAsync(
+        OperationsDbContext db, ITaskFileStorage storage)
+    {
+        var (service, actor) = await InitializeAsync(db, storage);
+        var department = await db.TaskDepartments.SingleAsync(x => x.Name == "Suporte");
+        var type = await db.TaskTypes.SingleAsync();
+        var taskId = (await service.CreateAsync(new("Vídeo da evidência", "Descrição suficiente", type.Id, null, null,
+            department.Id, department.Id, null, null, null, null, "5511999990000", null, null, null, null, false, [], []), actor)).Id;
+        await using var content = new MemoryStream("conteúdo do vídeo"u8.ToArray());
+        var id = await service.UploadAttachmentAsync(new(taskId, null, "gravacao.mp4", "video/mp4", content.Length, content), actor);
+        return (service, actor, id, (await db.TaskAttachments.SingleAsync(x => x.Id == id)).StorageKey);
+    }
+
+    [Fact]
+    public async Task S3_attachment_access_returns_a_direct_inline_url_valid_for_an_hour()
+    {
+        await using var db = CreateContext();
+        var storage = new FakeTaskFileStorage();
+        var (service, actor, id, key) = await UploadForAccessAsync(db, storage);
+
+        var before = DateTime.UtcNow;
+        var access = await service.GetAttachmentAccessAsync(id, actor);
+
+        Assert.True(access.Direct);
+        Assert.Equal($"https://files.local/{key}?disposition=inline", access.Url);
+        Assert.NotNull(access.ExpiresAt);
+        Assert.InRange(storage.InlineExpiresAtUtc!.Value, before.AddMinutes(59), DateTime.UtcNow.AddMinutes(61));
+        Assert.Equal(storage.InlineExpiresAtUtc.Value, access.ExpiresAt!.Value.UtcDateTime);
+        var blocked = actor with { Permissions = [new("tasks", false, false, false, false, false)], FullAccess = false };
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.GetAttachmentAccessAsync(id, blocked))).StatusCode);
+        Assert.Equal(404, (await Assert.ThrowsAsync<DomainException>(() => service.GetAttachmentAccessAsync(Guid.NewGuid(), actor))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Attachment_access_falls_back_to_the_proxied_route_when_the_file_is_not_in_S3()
+    {
+        await using var db = CreateContext();
+        // DeniedTaskFileStorage throws if anything tries to sign an S3 URL, so the database copy must not reach it.
+        var (service, actor, id, _) = await UploadForAccessAsync(db, new DeniedTaskFileStorage());
+
+        var access = await service.GetAttachmentAccessAsync(id, actor);
+
+        Assert.False(access.Direct);
+        Assert.Equal($"/api/task-files/{id}", access.Url);
+        Assert.Null(access.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task Attachment_access_falls_back_to_the_proxied_route_when_signing_is_unavailable()
+    {
+        await using var db = CreateContext();
+        var (service, actor, id, _) = await UploadForAccessAsync(db, new FakeTaskFileStorage { InlineUnavailable = true });
+
+        var access = await service.GetAttachmentAccessAsync(id, actor);
+
+        Assert.False(access.Direct);
+        Assert.Equal($"/api/task-files/{id}", access.Url);
     }
 }

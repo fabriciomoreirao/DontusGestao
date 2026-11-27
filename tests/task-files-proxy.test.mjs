@@ -4,6 +4,7 @@ import {
   uploadTaskFiles,
   downloadTaskFile,
   deleteTaskFile,
+  getTaskFileAccess,
 } from "../lib/task-files-proxy.ts";
 
 test("documentos privados no banco preservam conteúdo e intervalos no download", async (t) => {
@@ -216,6 +217,60 @@ test("parâmetros ausentes não chamam a API e falhas de conexão são informada
     (
       await downloadTaskFile(
         new Request("http://localhost/api/task-files/id"),
+        "id",
+      )
+    ).status,
+    503,
+  );
+});
+
+test("acesso ao anexo consulta a API com a sessão e devolve a URL sem cache", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.ok(url.endsWith("/api/tasks/attachments/video-id/access"));
+    assert.equal(options.headers.get("x-local-session"), "session");
+    return Response.json({
+      url: "https://storage.example.test/video?signature=test",
+      direct: true,
+      expiresAt: "2026-11-27T13:00:00+00:00",
+    });
+  });
+  const response = await getTaskFileAccess(
+    new Request("http://localhost/api/task-files/video-id/access", {
+      headers: { cookie: "dontus_session=session" },
+    }),
+    "video-id",
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await response.json(), {
+    url: "https://storage.example.test/video?signature=test",
+    direct: true,
+    expiresAt: "2026-11-27T13:00:00+00:00",
+  });
+  // Only the API is called: the signed URL is for the browser, never fetched by the server.
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("acesso ao anexo preserva recusas da API e informa falha de conexão", async (t) => {
+  for (const status of [401, 403, 404]) {
+    const fetch = t.mock.method(globalThis, "fetch", async () =>
+      Response.json({ detail: "Sem acesso" }, { status }),
+    );
+    const response = await getTaskFileAccess(
+      new Request("http://localhost/api/task-files/id/access"),
+      "id",
+    );
+    assert.equal(response.status, status);
+    assert.equal((await response.json()).detail, "Sem acesso");
+    fetch.mock.restore();
+  }
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("offline");
+  });
+  assert.equal(
+    (
+      await getTaskFileAccess(
+        new Request("http://localhost/api/task-files/id/access"),
         "id",
       )
     ).status,

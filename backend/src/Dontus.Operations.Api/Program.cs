@@ -848,6 +848,20 @@ taskFiles.MapGet("/attachments/{attachmentId:guid}", async (
     return Results.Redirect(download.Url);
 });
 
+taskFiles.MapGet("/attachments/{attachmentId:guid}/access", async (
+    Guid attachmentId,
+    HttpContext context,
+    ClaimsPrincipal principal,
+    ITaskService taskService,
+    IAccessControlService accessControl,
+    CancellationToken cancellationToken) =>
+{
+    var actor = await accessControl.ResolveActorAsync(principal.ToIdentity(), cancellationToken);
+    var access = await taskService.GetAttachmentAccessAsync(attachmentId, actor, cancellationToken);
+    context.Response.Headers.CacheControl = "private, no-store";
+    return Results.Ok(new { url = access.Url, direct = access.Direct, expiresAt = access.ExpiresAt });
+});
+
 taskFiles.MapDelete("/attachments/{attachmentId:guid}", async (
     Guid attachmentId,
     ClaimsPrincipal principal,
