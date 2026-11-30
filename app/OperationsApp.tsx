@@ -2435,7 +2435,7 @@ export default function OperationsApp() {
         onUploaded?.(sent);
       });
       mutationRevision.current += 1;
-      await load(true);
+      if (!commentId) await load(true);
       setToast({
         kind: "success",
         message:

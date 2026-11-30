@@ -2,6 +2,7 @@
 import { Bold } from "lucide-react";
 import {
   forwardRef,
+  useEffect,
   useImperativeHandle,
   useRef,
   useState,
@@ -12,15 +13,45 @@ import { toggleCommentBold } from "@/lib/comment-formatting";
 
 export default forwardRef<
   HTMLTextAreaElement,
-  TextareaHTMLAttributes<HTMLTextAreaElement>
+  TextareaHTMLAttributes<HTMLTextAreaElement> & { autoGrow?: boolean }
 >(function CommentEditor(
-  { value, defaultValue, onChange, onKeyDown, disabled, readOnly, ...props },
+  {
+    value,
+    defaultValue,
+    onChange,
+    onKeyDown,
+    disabled,
+    readOnly,
+    autoGrow = false,
+    ...props
+  },
   forwardedRef,
 ) {
   const input = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(forwardedRef, () => input.current!);
   const [local, setLocal] = useState(String(defaultValue ?? ""));
   const current = String(value ?? local);
+  useEffect(() => {
+    const element = input.current;
+    if (!autoGrow || !element || CSS.supports("field-sizing", "content"))
+      return;
+    const fit = () => {
+      if (!element.getClientRects().length) return;
+      element.style.height = "auto";
+      const borders = element.offsetHeight - element.clientHeight;
+      element.style.height = String(element.scrollHeight + borders) + "px";
+    };
+    fit();
+    let width = element.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (element.clientWidth !== width) {
+        width = element.clientWidth;
+        fit();
+      }
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [autoGrow, current]);
   const bold = () => {
     const node = input.current;
     if (!node || disabled || readOnly) return;
