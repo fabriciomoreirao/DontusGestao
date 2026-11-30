@@ -93,27 +93,6 @@ export async function deleteTaskFile(request: Request) {
   }
 }
 
-/** Asks the API how the browser may load an attachment: a signed storage URL or the proxied route. */
-export async function getTaskFileAccess(request: Request, id: string) {
-  try {
-    return proxyResponse(
-      await fetch(
-        `${apiBase()}/api/tasks/attachments/${encodeURIComponent(id)}/access`,
-        {
-          headers: authenticationHeaders(request),
-          cache: "no-store",
-          signal: AbortSignal.timeout(30_000),
-        },
-      ),
-    );
-  } catch {
-    return Response.json(
-      { detail: "Não foi possível obter o acesso ao arquivo." },
-      { status: 503 },
-    );
-  }
-}
-
 export async function downloadTaskFile(request: Request, id: string) {
   try {
     const mediaHeaders = new Headers();

@@ -150,13 +150,6 @@ public sealed record TaskAttachmentDownloadDto(string Url)
     public string FileName { get; init; } = "";
 }
 
-/// <summary>
-/// How the browser should load an attachment. <see cref="Direct"/> means <see cref="Url"/> points at the
-/// storage provider and can be used as an img/video source until <see cref="ExpiresAt"/>; otherwise it is the
-/// application's own proxied route.
-/// </summary>
-public sealed record TaskAttachmentAccessDto(string Url, bool Direct, DateTimeOffset? ExpiresAt);
-
 public interface ITaskFileStorage
 {
     Task StoreAsync(
@@ -164,10 +157,6 @@ public interface ITaskFileStorage
         CancellationToken cancellationToken = default);
     Task DeleteAsync(string key, CancellationToken cancellationToken = default);
     string CreateDownloadUrl(string key, string fileName, string contentType);
-
-    /// <summary>Signed URL for in-browser viewing (inline disposition) that stays valid until <paramref name="expiresAtUtc"/>.</summary>
-    string CreateInlineUrl(string key, string fileName, string contentType, DateTime expiresAtUtc) =>
-        CreateDownloadUrl(key, fileName, contentType);
 }
 
 public interface ITaskService
@@ -196,7 +185,6 @@ public interface ITaskService
     Task DeleteCatalogEntryAsync(string catalog, Guid id, ActorContext actor, CancellationToken cancellationToken = default);
     Task<Guid> UploadAttachmentAsync(UploadTaskAttachmentCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task<TaskAttachmentDownloadDto> GetAttachmentDownloadAsync(Guid attachmentId, ActorContext actor, CancellationToken cancellationToken = default);
-    Task<TaskAttachmentAccessDto> GetAttachmentAccessAsync(Guid attachmentId, ActorContext actor, CancellationToken cancellationToken = default);
     Task DeleteAttachmentAsync(Guid attachmentId, ActorContext actor, CancellationToken cancellationToken = default);
     Task MarkNotificationReadAsync(Guid notificationId, ActorContext actor, CancellationToken cancellationToken = default);
 }

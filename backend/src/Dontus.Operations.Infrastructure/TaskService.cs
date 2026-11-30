@@ -1346,43 +1346,6 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
             attachment.StorageKey, attachment.FileName, attachment.ContentType));
     }
 
-    internal static readonly TimeSpan DirectAttachmentAccessLifetime = TimeSpan.FromMinutes(60);
-
-    public async Task<TaskAttachmentAccessDto> GetAttachmentAccessAsync(
-        Guid attachmentId,
-        ActorContext actor,
-        CancellationToken cancellationToken = default)
-    {
-        var user = await GetActorUserAsync(actor, cancellationToken);
-        var attachment = await db.TaskAttachments.AsNoTracking()
-            .Where(x => x.Id == attachmentId)
-            .Select(x => new { x.TaskId, x.StorageKey, x.FileName, x.ContentType })
-            .SingleOrDefaultAsync(cancellationToken)
-            ?? throw new DomainException("Anexo não encontrado.", 404);
-        await LoadVisibleTaskAsync(attachment.TaskId, user, actor, cancellationToken);
-        var proxied = new TaskAttachmentAccessDto($"/api/task-files/{attachmentId}", false, null);
-        // Only files kept in S3 can be served straight to the browser; disk, database and linked files keep
-        // using the proxied route, which already knows how to stream them.
-        if (fileStorage is null
-            || AttachmentSpool.Resolve(attachment.StorageKey) is not null
-            || attachment.StorageKey.StartsWith('/')
-            || Uri.TryCreate(attachment.StorageKey, UriKind.Absolute, out _)
-            || await db.TaskAttachmentContents.AnyAsync(x => x.AttachmentId == attachmentId, cancellationToken))
-            return proxied;
-        var expiresAt = DateTime.UtcNow.Add(DirectAttachmentAccessLifetime);
-        try
-        {
-            return new TaskAttachmentAccessDto(
-                fileStorage.CreateInlineUrl(attachment.StorageKey, attachment.FileName, attachment.ContentType, expiresAt),
-                true, new DateTimeOffset(expiresAt, TimeSpan.Zero));
-        }
-        catch (DomainException exception) when (exception.StatusCode == 503)
-        {
-            logger?.LogWarning(exception, "Direct access unavailable for task attachment {AttachmentId}; using the proxied route.", attachmentId);
-            return proxied;
-        }
-    }
-
     public async Task DeleteAttachmentAsync(
         Guid attachmentId,
         ActorContext actor,

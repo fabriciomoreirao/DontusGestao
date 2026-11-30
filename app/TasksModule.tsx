@@ -17,7 +17,6 @@ import PhoneLink, { PhoneInput } from "@/app/PhoneLink";
 import CommentInput, { CommentContent } from "@/app/CommentInput";
 import CommentEditor from "@/app/CommentEditor";
 import FormattedText from "@/app/FormattedText";
-import TaskMediaPreview from "@/app/TaskMediaPreview";
 import ReminderAction, { openAgendaComposer } from "@/app/ReminderAction";
 import DepartmentApproverFields from "@/app/DepartmentApproverFields";
 
@@ -3059,11 +3058,16 @@ export function TaskDetail({
                 <X size={19} />
               </button>
             </header>
-            <TaskMediaPreview
-              url={attachmentPreview.url}
-              name={attachmentPreview.name}
-              video={attachmentPreview.video}
-            />
+            {attachmentPreview.video ? (
+              <video controls autoPlay>
+                <source src={attachmentPreview.url} />
+              </video>
+            ) : (
+              <img src={attachmentPreview.url} alt={attachmentPreview.name} />
+            )}
+            <a href={attachmentPreview.url} target="_blank" rel="noreferrer">
+              Abrir arquivo em nova guia
+            </a>
           </section>
         </div>
       )}

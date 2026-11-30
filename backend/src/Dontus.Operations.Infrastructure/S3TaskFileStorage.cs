@@ -69,13 +69,7 @@ public sealed class S3TaskFileStorage : ITaskFileStorage, IDisposable
         await client.Value.DeleteObjectAsync(bucketName, key, cancellationToken);
     }
 
-    public string CreateDownloadUrl(string key, string fileName, string contentType) =>
-        CreateSignedUrl(key, fileName, contentType, "attachment", DateTime.UtcNow.AddMinutes(10));
-
-    public string CreateInlineUrl(string key, string fileName, string contentType, DateTime expiresAtUtc) =>
-        CreateSignedUrl(key, fileName, contentType, "inline", expiresAtUtc);
-
-    private string CreateSignedUrl(string key, string fileName, string contentType, string disposition, DateTime expiresAtUtc)
+    public string CreateDownloadUrl(string key, string fileName, string contentType)
     {
         EnsureConfigured();
         try
@@ -84,11 +78,11 @@ public sealed class S3TaskFileStorage : ITaskFileStorage, IDisposable
             {
                 BucketName = bucketName,
                 Key = key,
-                Expires = expiresAtUtc,
+                Expires = DateTime.UtcNow.AddMinutes(10),
                 Verb = HttpVerb.GET,
                 ResponseHeaderOverrides = new ResponseHeaderOverrides
                 {
-                    ContentDisposition = $"{disposition}; filename*=UTF-8''{Uri.EscapeDataString(fileName)}",
+                    ContentDisposition = $"attachment; filename*=UTF-8''{Uri.EscapeDataString(fileName)}",
                     ContentType = contentType,
                 },
             });
