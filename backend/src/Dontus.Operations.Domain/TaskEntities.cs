@@ -133,6 +133,7 @@ public sealed class TaskParticipant
 
 public sealed class TaskComment : Entity
 {
+    public int PendingAttachmentCount { get; set; }
     public Guid TaskId { get; set; }
     public Guid AuthorUserId { get; set; }
     public required string Body { get; set; }

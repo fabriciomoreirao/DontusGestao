@@ -96,12 +96,14 @@ public sealed record TransferTaskCommand(
     bool RecalculateSla, long Version);
 
 public sealed record AssignTaskCommand(Guid TaskId, Guid? AssigneeUserId, long Version);
+public sealed record UpdateTaskDetailsCommand(Guid TaskId, string Field, string? Description, DateTimeOffset? DueAt, long Version);
+
 public sealed record UpdateCorporateTaskCommand(
     Guid TaskId, string Title, string Description, Guid TypeId, Guid? CustomerId,
     string? CustomerCode, string? CustomerName, string ClientWhatsApp,
     bool CancellationRequest, IReadOnlyCollection<Guid>? ParticipantUserIds, long Version);
 public sealed record DeleteCorporateTaskCommand(Guid TaskId, long Version);
-public sealed record AddTaskCommentCommand(Guid TaskId, string Body, IReadOnlyCollection<Guid>? MentionedUserIds);
+public sealed record AddTaskCommentCommand(Guid TaskId, string Body, IReadOnlyCollection<Guid>? MentionedUserIds, bool AttachmentsPending = false, int AttachmentCount = 0);
 public sealed record UpdateTaskCommentCommand(Guid TaskId, Guid CommentId, string Body);
 public sealed record ClientCommunicationCommand(Guid TaskId, string Action, string Channel, string Message);
 
@@ -171,8 +173,10 @@ public interface ITaskService
     Task TransferAsync(TransferTaskCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task AssignAsync(AssignTaskCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task UpdateAsync(UpdateCorporateTaskCommand command, ActorContext actor, CancellationToken cancellationToken = default);
+    Task UpdateDetailsAsync(UpdateTaskDetailsCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task DeleteAsync(DeleteCorporateTaskCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task<Guid> AddCommentAsync(AddTaskCommentCommand command, ActorContext actor, CancellationToken cancellationToken = default);
+    Task PublishCommentAsync(Guid taskId, Guid commentId, ActorContext actor, CancellationToken cancellationToken = default);
     Task UpdateCommentAsync(UpdateTaskCommentCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task CommunicateWithClientAsync(ClientCommunicationCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task<Guid> SaveDepartmentAsync(SaveTaskDepartmentCommand command, ActorContext actor, CancellationToken cancellationToken = default);

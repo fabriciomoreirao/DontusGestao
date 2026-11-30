@@ -991,6 +991,71 @@ public sealed class TaskServiceTests
         Assert.Contains(await db.TaskHistory.ToArrayAsync(), entry => entry.EventType == "priority_requested" && entry.ActorUserId == manager.Id);
     }
 
+    [Fact]
+    public async Task Creator_can_edit_details_with_version_validation_and_history()
+    {
+        await using var db = CreateContext(); var (service, actor) = await InitializeAsync(db);
+        var department = await db.TaskDepartments.SingleAsync(x => x.Name == "Suporte");
+        var type = await db.TaskTypes.SingleAsync();
+        var created = await service.CreateAsync(new CreateCorporateTaskCommand(
+            "Tarefa", "Descrição inicial", type.Id, null, null, department.Id, department.Id,
+            null, null, "1001", null, "5511999990000", null, null, null, null, false, [], []), actor);
+        var task = await db.CorporateTasks.SingleAsync(x => x.Id == created.Id);
+        actor = actor with { FullAccess = false, Permissions = [new EffectivePermission("tasks", true, false, false, false, false)] };
+        var version = task.Version;
+        await service.UpdateDetailsAsync(new UpdateTaskDetailsCommand(task.Id, "description", "Nova descrição", null, version), actor);
+        Assert.Equal("Nova descrição", task.Description);
+        Assert.Equal(version + 1, task.Version);
+        var stale = await Assert.ThrowsAsync<DomainException>(() => service.UpdateDetailsAsync(
+            new UpdateTaskDetailsCommand(task.Id, "description", "Sobrescrita", null, version), actor));
+        Assert.Equal(409, stale.StatusCode);
+        var due = DateTimeOffset.UtcNow.AddDays(2);
+        task.SlaDueAt = DateTimeOffset.UtcNow.AddDays(1);
+        await service.UpdateDetailsAsync(new UpdateTaskDetailsCommand(task.Id, "dueAt", null, due, task.Version), actor);
+        Assert.Equal(due, task.DueAt); Assert.Equal(due, task.SlaDueAt);
+        var outsider = new AppUser { Email = "outsider-details@dontus.local", DisplayName = "Outro", CreatedBy = actor.Email };
+        db.Users.Add(outsider); await db.SaveChangesAsync();
+        var denied = await Assert.ThrowsAsync<DomainException>(() => service.UpdateDetailsAsync(
+            new UpdateTaskDetailsCommand(task.Id, "description", "Não autorizado", null, task.Version), actor with { Email = outsider.Email }));
+        Assert.Equal(403, denied.StatusCode);
+        var invalid = await Assert.ThrowsAsync<DomainException>(() => service.UpdateDetailsAsync(
+            new UpdateTaskDetailsCommand(task.Id, "description", " ", null, task.Version), actor));
+        Assert.Equal("Nova descrição", task.Description);
+        Assert.Contains(await db.TaskHistory.ToArrayAsync(), x => x.TaskId == task.Id && x.EventType == "details_changed");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Texto com dois anexos")]
+    public async Task Attachment_only_comment_supports_upload_and_deletion_but_rejects_empty_messages(string body)
+    {
+        await using var db = CreateContext(); var (service, actor) = await InitializeAsync(db);
+        var department = await db.TaskDepartments.SingleAsync(x => x.Name == "Suporte");
+        var type = await db.TaskTypes.SingleAsync();
+        var task = await service.CreateAsync(new CreateCorporateTaskCommand(
+            "Anexos", "Contexto", type.Id, null, null, department.Id, department.Id,
+            null, null, "1001", null, "5511999990000", null, null, null, null, false, [], []), actor);
+        await Assert.ThrowsAsync<DomainException>(() => service.AddCommentAsync(new(task.Id, "", []), actor));
+        var commentId = await service.AddCommentAsync(new(task.Id, body, [], true, 2), actor);
+        Assert.DoesNotContain((await service.GetModuleAsync(actor)).Tasks.Single(x => x.Id == task.Id).Comments, x => x.Id == commentId);
+        await Assert.ThrowsAsync<DomainException>(() => service.PublishCommentAsync(task.Id, commentId, actor));
+        Assert.False(await db.TaskHistory.AnyAsync(x => x.TaskId == task.Id && x.EventType == "comment_added"));
+        await using var content = new MemoryStream(new byte[] { 1, 2, 3 });
+        var attachmentId = await service.UploadAttachmentAsync(new(task.Id, commentId, "arquivo.txt", "text/plain", 3, content), actor);
+        Assert.DoesNotContain((await service.GetModuleAsync(actor)).Tasks.Single(x => x.Id == task.Id).Comments, x => x.Id == commentId);
+        await Assert.ThrowsAsync<DomainException>(() => service.PublishCommentAsync(task.Id, commentId, actor));
+        await using var secondContent = new MemoryStream(new byte[] { 4, 5, 6 });
+        await service.UploadAttachmentAsync(new(task.Id, commentId, "segundo.txt", "text/plain", 3, secondContent), actor);
+        await service.PublishCommentAsync(task.Id, commentId, actor);
+        await service.PublishCommentAsync(task.Id, commentId, actor);
+        Assert.Equal(1, await db.TaskHistory.CountAsync(x => x.TaskId == task.Id && x.EventType == "comment_added"));
+        var comment = (await service.GetModuleAsync(actor)).Tasks.Single(x => x.Id == task.Id).Comments.Single(x => x.Id == commentId);
+        Assert.Equal(body, comment.Body);
+        Assert.Contains(comment.Attachments, x => x.Id == attachmentId);
+        await service.DeleteAttachmentAsync(attachmentId, actor);
+        Assert.False(await db.TaskAttachments.AnyAsync(x => x.Id == attachmentId));
+    }
+
     private static async Task<(TaskService Service, ActorContext Actor)> InitializeAsync(
         OperationsDbContext db,
         ITaskFileStorage? storage = null)

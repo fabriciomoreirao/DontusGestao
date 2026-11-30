@@ -226,7 +226,7 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         var types = await db.TaskTypes.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancellationToken);
         var slas = await db.TaskSlaPolicies.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancellationToken);
         var comments = await db.TaskComments.AsNoTracking()
-            .Where(x => taskIds.Contains(x.TaskId)).OrderBy(x => x.CreatedAt).ToListAsync(cancellationToken);
+            .Where(x => taskIds.Contains(x.TaskId) && x.PendingAttachmentCount == 0).OrderBy(x => x.CreatedAt).ToListAsync(cancellationToken);
         var history = await db.TaskHistory.AsNoTracking()
             .Where(x => taskIds.Contains(x.TaskId)).OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken);
         var attachments = await db.TaskAttachments.AsNoTracking()
@@ -271,7 +271,7 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
                 task.CreatedAt, task.UpdatedAt,
                 task.CreatorUserId == user.Id || task.AssigneeUserId == user.Id,
                 participants.Where(x => x.TaskId == task.Id).Select(x => x.UserId).ToList(),
-                comments.Where(x => x.TaskId == task.Id && !TaskApproverPolicy.IsLegacyMarker(x.Body)).Select(x =>
+                comments.Where(x => x.TaskId == task.Id && x.PendingAttachmentCount == 0 && !TaskApproverPolicy.IsLegacyMarker(x.Body)).Select(x =>
                     new TaskCommentDto(x.Id, x.AuthorUserId, UserName(x.AuthorUserId), x.Body, x.Internal, x.CreatedAt,
                         attachments.Where(a => a.CommentId == x.Id).Select(a =>
                             new TaskAttachmentDto(a.Id, a.CommentId, a.FileName, $"/api/task-files/{a.Id}", a.CreatedAt) { SizeBytes = a.SizeBytes }).ToList())).ToList(),
@@ -684,6 +684,35 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task UpdateDetailsAsync(UpdateTaskDetailsCommand command, ActorContext actor, CancellationToken cancellationToken = default)
+    {
+        actor.RequirePermission("tasks", "view");
+        var user = await GetActorUserAsync(actor, cancellationToken);
+        var task = await LoadVisibleTaskAsync(command.TaskId, user, actor, cancellationToken);
+        if (task.CreatorUserId != user.Id)
+            throw new DomainException("Somente o criador pode editar a descrição e o prazo diretamente.", 403);
+        if (task.Version != command.Version)
+            throw new DomainException("A tarefa foi alterada por outro usuário. Atualize antes de salvar.", 409);
+        if (command.Field is not ("description" or "dueAt"))
+            throw new DomainException("Campo de edição inválido.");
+        if (command.Field == "description" && string.IsNullOrWhiteSpace(command.Description))
+            throw new DomainException("Descrição da tarefa é obrigatória.");
+        var previous = new { task.Description, task.DueAt, task.SlaDueAt };
+        if (command.Field == "description") task.Description = command.Description!.Trim();
+        else
+        {
+            task.DueAt = command.DueAt;
+            // O prazo exibido usa o SLA quando existe; mantém a alteração manual consistente.
+            if (task.SlaDueAt.HasValue) task.SlaDueAt = command.DueAt;
+        }
+        task.UpdatedAt = DateTimeOffset.UtcNow;
+        task.Version++;
+        AddHistory(task.Id, user.Id, "details_changed",
+            command.Field == "description" ? "Descrição da tarefa alterada" : "Prazo de entrega alterado",
+            previous, new { task.Description, task.DueAt, task.SlaDueAt });
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task UpdateAsync(UpdateCorporateTaskCommand command, ActorContext actor, CancellationToken cancellationToken = default)
     {
         actor.RequirePermission("tasks", "edit");
@@ -774,8 +803,10 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
     public async Task<Guid> AddCommentAsync(AddTaskCommentCommand command, ActorContext actor, CancellationToken cancellationToken = default)
     {
         actor.RequirePermission("tasks", "edit");
-        if (string.IsNullOrWhiteSpace(command.Body))
+        if (string.IsNullOrWhiteSpace(command.Body) && !command.AttachmentsPending)
             throw new DomainException("O comentário não pode ficar vazio.");
+        if (command.AttachmentsPending && command.AttachmentCount <= 0)
+            throw new DomainException("Informe a quantidade de anexos do comentário.");
         var user = await GetActorUserAsync(actor, cancellationToken);
         var task = await LoadVisibleTaskAsync(command.TaskId, user, actor, cancellationToken);
         await RequireTaskInteractionAsync(task, user, actor, cancellationToken);
@@ -785,16 +816,45 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
             TaskId = task.Id,
             AuthorUserId = user.Id,
             Body = command.Body,
+            PendingAttachmentCount = command.AttachmentsPending ? command.AttachmentCount : 0,
             MentionedUserIdsJson = JsonSerializer.Serialize(mentions, JsonOptions),
         };
         db.TaskComments.Add(comment);
+        if (comment.PendingAttachmentCount == 0)
+            await PublishCommentEventAsync(task, comment, user, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        return comment.Id;
+    }
+
+    public async Task PublishCommentAsync(Guid taskId, Guid commentId, ActorContext actor, CancellationToken cancellationToken = default)
+    {
+        actor.RequirePermission("tasks", "edit");
+        var user = await GetActorUserAsync(actor, cancellationToken);
+        var task = await LoadVisibleTaskAsync(taskId, user, actor, cancellationToken);
+        await RequireTaskInteractionAsync(task, user, actor, cancellationToken);
+        var comment = await db.TaskComments.SingleOrDefaultAsync(x => x.Id == commentId && x.TaskId == taskId, cancellationToken)
+            ?? throw new DomainException("Comentário não encontrado.", 404);
+        if (comment.AuthorUserId != user.Id) throw new DomainException("Somente o autor pode publicar o comentário.", 403);
+        if (comment.PendingAttachmentCount == 0) return;
+        if (await db.TaskAttachments.CountAsync(x => x.CommentId == commentId, cancellationToken) != comment.PendingAttachmentCount)
+            throw new DomainException("Aguarde a conclusão de todos os anexos antes de publicar.", 409);
+        var files = await db.TaskAttachments.Where(x => x.CommentId == commentId).ToListAsync(cancellationToken);
+        foreach (var file in files)
+            AddHistory(task.Id, user.Id, "attachment_added", $"Anexo incluído: {file.FileName}", null, new { file.Id, file.FileName, file.SizeBytes });
+        comment.PendingAttachmentCount = 0;
+        comment.UpdatedAt = DateTimeOffset.UtcNow;
+        comment.Version++;
+        await PublishCommentEventAsync(task, comment, user, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task PublishCommentEventAsync(CorporateTask task, TaskComment comment, AppUser user, CancellationToken cancellationToken)
+    {
         AddHistory(task.Id, user.Id, "comment_added", "Comentário incluído", null, new { comment.Id });
         if (task.AssigneeUserId is { } responsibleId)
             AddNotification(task.Id, responsibleId, user.Id, "comment_added", $"Novo comentário na tarefa #{task.Number}.");
         else
             await NotifyDepartmentQueueAsync(task, user.Id, "comment_added", $"Novo comentário na tarefa #{task.Number} da fila do seu setor.", cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
-        return comment.Id;
     }
 
     public async Task UpdateCommentAsync(UpdateTaskCommentCommand command, ActorContext actor, CancellationToken cancellationToken = default)
@@ -1259,6 +1319,10 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         if (command.CommentId.HasValue && !await db.TaskComments.AnyAsync(
             x => x.Id == command.CommentId && x.TaskId == task.Id, cancellationToken))
             throw new DomainException("O comentário informado não pertence a esta tarefa.");
+        var pendingComment = command.CommentId.HasValue
+            ? await db.TaskComments.SingleAsync(x => x.Id == command.CommentId.Value, cancellationToken) : null;
+        if (pendingComment?.PendingAttachmentCount > 0 && pendingComment.AuthorUserId != user.Id)
+            throw new DomainException("Somente o autor pode enviar os anexos do comentário pendente.", 403);
         var fileName = Path.GetFileName(command.FileName?.Trim() ?? "");
         if (string.IsNullOrWhiteSpace(fileName))
             throw new DomainException("O arquivo precisa possuir um nome válido.");
@@ -1301,6 +1365,7 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
                 if (command.SizeBytes <= AttachmentSpool.DatabaseFallbackBytes) db.TaskAttachmentContents.Add(new TaskAttachmentContent { AttachmentId = attachment.Id, Content = await AttachmentSpool.BytesAsync(buffered, cancellationToken) });
                 else attachment.StorageKey = await AttachmentSpool.PersistAsync(buffered, cancellationToken);
             }
+            if (pendingComment is null || pendingComment.PendingAttachmentCount == 0)
             AddHistory(task.Id, user.Id, "attachment_added", $"Anexo incluído: {fileName}",
                 null, new { attachment.Id, attachment.FileName, attachment.SizeBytes });
             await db.SaveChangesAsync(cancellationToken);
