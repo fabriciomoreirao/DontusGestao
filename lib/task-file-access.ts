@@ -8,6 +8,8 @@
  */
 
 const PROXIED_ROUTE = /^\/api\/task-files\/([^/?#]+)$/;
+/** How long a direct storage URL may take to start loading before the proxied route takes over. */
+export const DIRECT_LOAD_TIMEOUT_MS = 10_000;
 // Renew a little before expiry so a URL handed to a <video> does not lapse right after it starts.
 const RENEW_BEFORE_MS = 2 * 60_000;
 
