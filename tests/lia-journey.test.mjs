@@ -101,8 +101,8 @@ const row = {
   startDate: "2026-10-01",
 };
 
-test("a importação exige dados completos, IDs únicos, valores e datas válidas", () => {
-  assert.equal(liaClientRowError(row, [], "2026-11-12"), "");
+test("a importação exige dados completos, ID de seis números, valores e datas válidas", () => {
+  assert.equal(liaClientRowError(row, "2026-11-12"), "");
   for (const patch of [
     { clientId: "123" },
     { liaPlan: " " },
@@ -114,11 +114,20 @@ test("a importação exige dados completos, IDs únicos, valores e datas válida
     { startDate: "2026-11-13" },
     { startDate: "2026-02-31" },
   ])
-    assert.notEqual(
-      liaClientRowError({ ...row, ...patch }, [], "2026-11-12"),
-      "",
+    assert.notEqual(liaClientRowError({ ...row, ...patch }, "2026-11-12"), "");
+  for (const entry of [
+    row,
+    { ...row, key: "outro-card", name: "Outro acompanhamento" },
+  ]) {
+    assert.equal(liaClientRowError(entry, "2026-11-12"), "");
+    assert.equal(
+      JSON.parse(
+        liaClientPayload(entry, "Ana", false, "2026-11-12T12:00:00Z", entry.key)
+          .description,
+      ).clientId,
+      "123456",
     );
-  assert.match(liaClientRowError(row, ["123456"], "2026-11-12"), /já está/);
+  }
 });
 
 test("o cliente manual entra em validação, preservando plano, valor e início informado", () => {

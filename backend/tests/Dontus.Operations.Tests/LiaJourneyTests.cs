@@ -14,6 +14,34 @@ public sealed class LiaJourneyTests
     private static JsonObject Detail() => new() { ["kind"] = "liaJourney", ["clientId"] = "123456", ["liaPlan"] = "Performance", ["startDate"] = "2026-10-01" };
     private static CreateWorkItemCommand Create(JsonObject detail, string? status = null, string owner = "Ana") => new("lia", "Projeto LIA", "Clínica", null, "Clínica", owner, "LIA", "P3", null, null, 14990, detail.ToJsonString(), [], null, null, status);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_same_client_can_have_multiple_independent_manual_or_completed_lia_journeys(bool completed)
+    {
+        await using var db = Context();
+        var service = new OperationsService(db);
+        var customer = new Customer { LegalName = "Cliente repetido", TradeName = "Cliente repetido", CreatedBy = Editor.Email };
+        db.AddRange(customer, new AppUser { Email = Editor.Email, DisplayName = Editor.DisplayName, CreatedBy = "tests" });
+        await db.SaveChangesAsync();
+        var detail = Detail();
+        if (completed) detail["importedCompleted"] = true;
+        var command = Create(detail, completed ? "Concluida" : null) with { CustomerId = customer.Id };
+        var first = await service.CreateWorkItemAsync(command, Editor);
+        var second = await service.CreateWorkItemAsync(command with { Title = "Segundo acompanhamento" }, Editor);
+        Assert.NotEqual(first, second);
+        db.ChangeTracker.Clear();
+        var cards = await db.WorkItems.Where(item => item.Module == "lia").OrderBy(item => item.Title).ToArrayAsync();
+        Assert.Equal(2, cards.Length);
+        Assert.All(cards, item => {
+            Assert.Equal(customer.Id, item.CustomerId);
+            Assert.Equal("123456", JsonNode.Parse(item.Description)!["clientId"]!.ToString());
+            Assert.Equal(completed ? "Concluida" : "Validacao", item.Status);
+        });
+        Assert.Equal("Clínica", cards[0].Title);
+        Assert.Equal("Segundo acompanhamento", cards[1].Title);
+    }
+
     [Fact]
     public async Task New_client_starts_in_validation_and_requires_conference_and_active_responsible_before_onboarding()
     {
@@ -68,11 +96,15 @@ public sealed class LiaJourneyTests
     }
 
     [Fact]
-    public async Task Repeated_client_id_is_rejected_including_completed_cards()
+    public async Task Repeated_client_ids_do_not_bypass_creation_permissions()
     {
         await using var db = Context(); var service = new OperationsService(db);
-        await service.CreateWorkItemAsync(Create(Detail()), Editor);
-        Assert.Equal(409, (await Assert.ThrowsAsync<DomainException>(() => service.CreateWorkItemAsync(Create(Detail()), Editor))).StatusCode); Assert.Single(db.WorkItems);
+        var first = await service.CreateWorkItemAsync(Create(Detail()), Editor);
+        var second = await service.CreateWorkItemAsync(Create(Detail()), Editor);
+        Assert.NotEqual(first, second);
+        var reader = Editor with { Permissions = [new("lia", true, false, false, false, false)] };
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.CreateWorkItemAsync(Create(Detail()), reader))).StatusCode);
+        Assert.Equal(2, await db.WorkItems.CountAsync());
     }
 
     [Fact]
