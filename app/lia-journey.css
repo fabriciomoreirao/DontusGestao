@@ -684,10 +684,10 @@
   .lia-search-filter
   input[type="search"] {
   width: 100%;
-  padding: 0;
-  border: 0;
+  padding: 0 !important;
+  border: 0 !important;
   box-shadow: none;
-  background: transparent;
+  background: transparent !important;
 }
 .lia-search-filter > div:focus-within {
   outline: 2px solid var(--primary);
