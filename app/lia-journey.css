@@ -318,10 +318,9 @@
 }
 .lia-journey-module .journey-drawer-body > .lia-summary-grid {
   display: grid;
-  grid-template-columns: minmax(145px, 1fr) minmax(170px, 1.15fr) minmax(
-      190px,
-      1.2fr
-    ) minmax(130px, 1fr) minmax(120px, 1fr);
+  grid-template-columns:
+    minmax(145px, 1fr) minmax(170px, 1.15fr) minmax(190px, 1.2fr)
+    minmax(130px, 1fr) minmax(120px, 1fr);
   gap: 8px;
   overflow-x: auto;
 }
@@ -629,19 +628,173 @@
     flex-wrap: wrap;
   }
 }
-.app-shell .content .compact-operational-filters.lia-compact-filters {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+.app-shell .content .lia-journey-module .lia-compact-filters {
+  display: grid !important;
+  grid-template-columns: minmax(180px, 1.4fr) minmax(130px, 1fr) minmax(
+      150px,
+      1fr
+    ) minmax(300px, 1.5fr) max-content;
+  align-items: end;
+  gap: 8px;
+  padding: 10px 12px;
   overflow: visible;
+}
+.app-shell .content .lia-journey-module .lia-compact-filters::before {
+  grid-column: 1 / -1;
+  line-height: 16px;
+}
+.app-shell .content .lia-journey-module .lia-compact-filters > label {
+  display: grid;
+  gap: 4px;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.app-shell .content .lia-journey-module .lia-search-filter > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--input);
+}
+.lia-search-filter svg {
+  flex-shrink: 0;
+  color: var(--muted);
 }
 .app-shell
   .content
-  .compact-operational-filters.lia-compact-filters
-  > label
-  > span {
-  white-space: normal;
+  .lia-journey-module
+  .lia-compact-filters
+  :is(input, select) {
+  min-width: 0;
+  min-height: 40px;
+  height: 40px;
+  font-size: 12px;
 }
-.app-shell .content .lia-compact-filters > strong {
-  align-self: center;
+.app-shell .content .lia-journey-module .lia-search-filter input {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.lia-search-filter > div:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.app-shell .content .lia-journey-module .lia-owner-filter .people-picker {
+  width: 100%;
+  min-width: 0;
+}
+.app-shell .content .lia-journey-module .lia-date-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+  min-width: 0;
+}
+.app-shell .content .lia-journey-module .lia-date-range > label {
+  flex: 1 1 105px;
+  min-width: 0;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.app-shell .content .lia-journey-module .lia-date-range input {
+  width: 100%;
+  padding: 7px 8px;
+}
+.app-shell .content .lia-journey-module .lia-date-range > button {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 7px 9px;
+  font-size: 12px;
+}
+.app-shell .content .lia-journey-module .lia-filter-results {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 10px;
+  min-height: 40px;
+}
+.app-shell .content .lia-journey-module .lia-filter-results .view-switch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.app-shell
+  .content
+  .lia-journey-module
+  .lia-filter-results
+  .view-switch
+  button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 5px;
+  width: auto;
+  min-height: 34px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  box-shadow: none;
+}
+.app-shell
+  .content
+  .lia-journey-module
+  .lia-filter-results
+  .view-switch
+  button.active {
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
+}
+.app-shell .content .lia-journey-module .lia-filter-results > strong {
+  margin: 0;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted);
+}
+@media (max-width: 1360px) {
+  .app-shell .content .lia-journey-module .lia-compact-filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .app-shell .content .lia-journey-module .lia-date-range {
+    grid-column: span 2;
+  }
+  .app-shell .content .lia-journey-module .lia-filter-results {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+@media (max-width: 640px) {
+  .app-shell .content .lia-journey-module .lia-compact-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .app-shell .content .lia-journey-module .lia-search-filter,
+  .app-shell .content .lia-journey-module .lia-filter-results {
+    grid-column: 1 / -1;
+  }
+  .app-shell .content .lia-journey-module .lia-filter-results {
+    justify-content: space-between;
+  }
 }
 .lia-date-help {
   margin: 0 0 16px;
