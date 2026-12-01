@@ -79,6 +79,8 @@ export function SupportAccessReasonModal({
   error,
   onClose,
   onConfirm,
+  extraFields,
+  confirmDisabled = false,
 }: {
   userName: string;
   customerName: string;
@@ -89,6 +91,8 @@ export function SupportAccessReasonModal({
   error: string;
   onClose: () => void;
   onConfirm: (reasonId: string, justification: string) => void;
+  extraFields?: ReactNode;
+  confirmDisabled?: boolean;
 }) {
   const [reasonId, setReasonId] = useState("");
   const [justification, setJustification] = useState("");
@@ -100,6 +104,9 @@ export function SupportAccessReasonModal({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (
+      !busy &&
+      !loading &&
+      !confirmDisabled &&
       activeReasons.some((reason) => reason.id === reasonId) &&
       justification.trim()
     )
@@ -140,6 +147,7 @@ export function SupportAccessReasonModal({
           </button>
         </header>
         <form className="support-access-reason-form" onSubmit={submit}>
+          {extraFields}
           <label>
             Motivo cadastrado *
             <SearchableSelect
@@ -201,6 +209,7 @@ export function SupportAccessReasonModal({
               disabled={
                 busy ||
                 loading ||
+                confirmDisabled ||
                 !activeReasons.some((reason) => reason.id === reasonId) ||
                 !justification.trim()
               }

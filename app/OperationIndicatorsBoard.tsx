@@ -3,6 +3,7 @@ import DateRangeFilter from "@/app/DateRangeFilter";
 import { overlapsDateRange } from "@/lib/date-range";
 import PaginatedItems from "@/app/PaginatedItems";
 import CsFeaturesIndicators from "@/app/CsFeaturesIndicators";
+import CsUtilizationIndicators from "@/app/CsUtilizationIndicators";
 import CsFeatureEvolutionIndicators from "@/app/CsFeatureEvolutionIndicators";
 import { parseJourney } from "@/app/CustomerSuccessJourneyModule";
 import CommercialAnalyticsBoard from "@/app/CommercialAnalyticsBoard";
@@ -2518,6 +2519,11 @@ function GenericOperationIndicatorsBoard({
                   </article>
                 ))}
               </section>
+              {module === "cs" &&
+                !contextKey.includes("enterprise") &&
+                tab === "overview" && (
+                  <CsUtilizationIndicators items={scoped} catalogs={catalogs} />
+                )}
               <div className="operation-bi-grid">
                 {tab === "overview" && (
                   <section className="operation-bi-panel trend-panel">

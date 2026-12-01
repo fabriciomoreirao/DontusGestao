@@ -19,6 +19,7 @@ import CommentInput, { CommentContent } from "@/app/CommentInput";
 import CommentEditor from "@/app/CommentEditor";
 import FormattedText from "@/app/FormattedText";
 import ReminderAction, { openAgendaComposer } from "@/app/ReminderAction";
+import { BaseAccessButton } from "@/app/BaseAccess";
 import DepartmentApproverFields from "@/app/DepartmentApproverFields";
 
 import { beginKanbanDrag, readKanbanDrop } from "@/lib/kanban-drag";
@@ -2278,6 +2279,32 @@ export function TaskDetail({
               Agendar
             </button>
           )}
+          <BaseAccessButton
+            clientId={task.customerCode}
+            customerId={task.customerId}
+            customerName={task.customerName}
+            title={task.title}
+            className="task-agenda-action"
+          />
+          {canRequestPriority && (
+            <button
+              type="button"
+              className="task-priority-action"
+              disabled={busy}
+              onClick={() =>
+                void operate(
+                  {
+                    action: "generateTaskPriority",
+                    taskId: task.id,
+                    version: task.version,
+                  },
+                  "Aviso de prioridade enviado ao responsável, aprovador e coordenadores do setor.",
+                )
+              }
+            >
+              <Flag size={15} /> Gerar prioridade
+            </button>
+          )}
           {linkedDevelopment || developmentSubtaskId ? (
             <button
               className="task-dev-detail-action"
@@ -3078,26 +3105,6 @@ export function TaskDetail({
                 <dd>{dt(task.updatedAt)}</dd>
               </div>
             </dl>
-            {canRequestPriority && (
-              <button
-                type="button"
-                className="task-priority-action"
-                disabled={busy}
-                onClick={() =>
-                  void operate(
-                    {
-                      action: "generateTaskPriority",
-                      taskId: task.id,
-                      version: task.version,
-                    },
-                    "Aviso de prioridade enviado ao responsável, aprovador e coordenadores do setor.",
-                  )
-                }
-              >
-                <Flag size={15} />
-                Gerar prioridade
-              </button>
-            )}
           </details>
           <div className="task-detail-footer">
             {" "}

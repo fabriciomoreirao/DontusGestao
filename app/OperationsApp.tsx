@@ -11,6 +11,7 @@ import CustomerSelect from "@/app/CustomerSelect";
 
 import PaginatedItems from "@/app/PaginatedItems";
 import RecordPagesProvider from "@/app/RecordPagesProvider";
+import { OperationsContextProvider, BaseAccessButton } from "@/app/BaseAccess";
 import { mergeRecordPage } from "@/lib/record-pages";
 
 import EnterpriseNetworkInsights from "@/app/EnterpriseNetworkInsights";
@@ -99,9 +100,7 @@ import {
   playNotificationSound,
   unlockNotificationSound,
 } from "@/lib/notification-sound";
-import SearchablePeopleSelect, {
-  PeopleDirectoryProvider,
-} from "@/app/SearchablePeopleSelect";
+import SearchablePeopleSelect from "@/app/SearchablePeopleSelect";
 
 import {
   Building2,
@@ -3739,7 +3738,9 @@ export default function OperationsApp() {
   };
 
   return (
-    <PeopleDirectoryProvider
+    <OperationsContextProvider
+      allowed={userCan(data.user, "access", "view")}
+      customers={data.customers}
       people={[
         ...new Map(
           [
@@ -5580,7 +5581,7 @@ export default function OperationsApp() {
           </div>
         </ReminderFilterProvider>
       </RecordPagesProvider>
-    </PeopleDirectoryProvider>
+    </OperationsContextProvider>
   );
 }
 
@@ -18370,6 +18371,27 @@ function RetentionLeadDetail({
               <small>· {lead.stage || "Sem etapa"}</small>
             </div>
             <div className="lead-header-actions">
+              <button
+                type="button"
+                className="secondary-button agenda-detail-action"
+                onClick={() =>
+                  openAgendaComposer({
+                    module: "commercial",
+                    entityId: item.id,
+                    clientId: lead.clientId || lead.onboarding?.clientId,
+                    customerName:
+                      lead.customer || item.customer_name || item.title,
+                    title: item.title,
+                  })
+                }
+              >
+                <CalendarDays size={16} /> Agendar
+              </button>
+              <BaseAccessButton
+                clientId={lead.clientId || lead.onboarding?.clientId}
+                customerId={item.customer_id}
+                customerName={lead.customer || item.customer_name || item.title}
+              />
               <button
                 type="button"
                 className="icon-button"

@@ -1,0 +1,432 @@
+/* Contextual access stays in a dialog and inherits the selected system theme. */
+.contextual-base-access-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.base-access-id-row {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  min-width: 0;
+}
+.base-access-id-row > label {
+  flex: 1;
+  min-width: 0;
+}
+.base-access-id-row input[readonly] {
+  background: var(--surface-soft, var(--surface));
+}
+.base-access-id-not-found {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--muted);
+}
+.base-access-user-pages,
+.cs-utilization-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.base-access-user-pages button,
+.cs-utilization-pagination button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.support-access-reason-modal {
+  max-height: 92dvh;
+  overflow-y: auto;
+}
+.cs-utilization {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 20px;
+}
+.cs-utilization > header h3 {
+  margin: 0 0 7px;
+  color: var(--ink);
+}
+.cs-utilization > header p {
+  margin: 0;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.cs-utilization > small {
+  color: var(--muted);
+}
+.cs-utilization-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.cs-utilization-kpis > button {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  padding: 18px;
+  text-align: left;
+  min-width: 0;
+  cursor: pointer;
+}
+.cs-utilization-kpis > button > svg {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+}
+.cs-utilization-kpis > button > span {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.cs-utilization-kpis strong {
+  font-size: 27px;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.cs-utilization-kpis small {
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 1.5;
+}
+.cs-utilization-backdrop {
+  z-index: 1600;
+}
+.cs-utilization-clients {
+  gap: 16px;
+}
+.cs-utilization-search {
+  display: grid;
+  gap: 7px;
+  color: var(--muted);
+}
+.cs-utilization-clients td small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+}
+.cs-utilization-clients a {
+  color: var(--primary);
+  white-space: nowrap;
+}
+.cs-utilization-pagination {
+  font-size: 12px;
+}
+
+/* KPI cards use the user's primary color; labels carry their meaning. */
+.app-shell
+  .content
+  :is(
+    .operation-bi-kpis,
+    .retention-bi-kpis,
+    .commercial-analysis-kpis,
+    .cs-pipeline-metrics,
+    .enterprise-kpis,
+    .traffic-kpis,
+    .goals-bi-kpis,
+    .cancellation-bi-kpis,
+    .access-indicator-kpis,
+    .waiting-queue-metrics,
+    .analytics-kpis,
+    .employee-indicator-kpis,
+    .cs-utilization-kpis
+  )
+  > :is(article, button),
+.app-shell .content .enterprise-metric {
+  --kpi-color: var(--primary) !important;
+  --unified-bi-color: var(--primary) !important;
+  --metric-color: var(--primary) !important;
+  --card-accent: var(--primary) !important;
+  border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--line)) !important;
+  border-radius: 13px;
+  background: linear-gradient(
+    120deg,
+    var(--surface),
+    color-mix(in srgb, var(--primary) 7%, var(--surface))
+  ) !important;
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--primary) 4%, transparent);
+  color: var(--ink) !important;
+}
+.app-shell
+  .content
+  :is(
+    .operation-bi-kpis,
+    .retention-bi-kpis,
+    .commercial-analysis-kpis,
+    .cs-pipeline-metrics,
+    .enterprise-kpis,
+    .traffic-kpis,
+    .goals-bi-kpis,
+    .cancellation-bi-kpis,
+    .access-indicator-kpis,
+    .cs-utilization-kpis
+  )
+  > :is(article, button)::before {
+  background: var(--primary) !important;
+}
+.app-shell
+  .content
+  :is(
+    .operation-bi-kpis,
+    .retention-bi-kpis,
+    .commercial-analysis-kpis,
+    .cs-pipeline-metrics,
+    .enterprise-kpis,
+    .traffic-kpis,
+    .goals-bi-kpis,
+    .cancellation-bi-kpis,
+    .access-indicator-kpis,
+    .cs-utilization-kpis
+  )
+  > :is(article, button)
+  svg {
+  color: var(--primary) !important;
+}
+.app-shell
+  .content
+  :is(
+    .operation-bi-kpis,
+    .retention-bi-kpis,
+    .commercial-analysis-kpis,
+    .cs-pipeline-metrics,
+    .enterprise-kpis,
+    .traffic-kpis,
+    .goals-bi-kpis,
+    .cancellation-bi-kpis,
+    .access-indicator-kpis,
+    .cs-utilization-kpis
+  )
+  > :is(article, button)
+  strong {
+  color: var(--ink) !important;
+}
+.app-shell :is(.cs-pipeline-metrics, .retention-bi-kpis) > article > span {
+  background: color-mix(in srgb, var(--primary) 11%, var(--surface)) !important;
+  color: var(--primary) !important;
+}
+.app-shell :is(.cs-utilization-kpis, .commercial-analysis-kpis) > button:hover {
+  border-color: var(--primary) !important;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--primary) 13%, transparent);
+}
+.app-shell
+  .content
+  :is(.cs-utilization-kpis, .commercial-analysis-kpis)
+  > button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.app-shell .content .operation-bi-kpis > article > svg {
+  background: color-mix(in srgb, var(--primary) 11%, var(--surface)) !important;
+}
+
+/* Every CRM uses a neutral column with its stage color limited to the header accent. */
+.app-shell
+  .content
+  :is(
+    .commercial-column,
+    .suggestion-kanban-column,
+    .task-column,
+    .development-column,
+    .recruitment-column,
+    .kanban-column,
+    .crm-standard-column,
+    .standard-kanban-column,
+    .service-request-column,
+    .cancellation-column,
+    .waiting-queue-column
+  ) {
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent) !important;
+}
+.app-shell
+  .content
+  :is(
+    .commercial-column,
+    .suggestion-kanban-column,
+    .task-column,
+    .development-column,
+    .recruitment-column,
+    .kanban-column,
+    .crm-standard-column,
+    .standard-kanban-column,
+    .service-request-column,
+    .cancellation-column,
+    .waiting-queue-column
+  )
+  > header {
+  --kanban-accent: var(
+    --stage-color,
+    var(--column-color, var(--cancel-stage, var(--primary)))
+  );
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 46px;
+  padding: 11px 13px;
+  border: 0;
+  border-top: 2px solid var(--kanban-accent);
+  border-bottom: 1px solid var(--line);
+  border-radius: 15px 15px 0 0;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  box-shadow: none;
+}
+.app-shell
+  .content
+  :is(
+    .commercial-column,
+    .suggestion-kanban-column,
+    .task-column,
+    .development-column,
+    .recruitment-column,
+    .kanban-column,
+    .crm-standard-column,
+    .standard-kanban-column,
+    .service-request-column,
+    .cancellation-column,
+    .waiting-queue-column
+  )
+  > header
+  > :first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+.app-shell
+  .content
+  :is(
+    .commercial-column,
+    .suggestion-kanban-column,
+    .task-column,
+    .development-column,
+    .recruitment-column,
+    .kanban-column,
+    .crm-standard-column,
+    .standard-kanban-column,
+    .service-request-column,
+    .cancellation-column,
+    .waiting-queue-column
+  )
+  > header
+  > :first-child:not(:has(i, svg))::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: var(--kanban-accent);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--kanban-accent) 12%, transparent);
+}
+.app-shell
+  .content
+  :is(
+    .commercial-column,
+    .suggestion-kanban-column,
+    .cancellation-column,
+    .waiting-queue-column
+  )
+  > header
+  i {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: var(--kanban-accent);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--kanban-accent) 12%, transparent);
+}
+.app-shell
+  .content
+  :is(
+    .commercial-column,
+    .suggestion-kanban-column,
+    .task-column,
+    .development-column,
+    .recruitment-column,
+    .kanban-column,
+    .crm-standard-column,
+    .standard-kanban-column,
+    .service-request-column,
+    .cancellation-column,
+    .waiting-queue-column
+  )
+  > header
+  > :last-child {
+  flex-shrink: 0;
+}
+.app-shell
+  .content
+  :is(
+    .commercial-column,
+    .suggestion-kanban-column,
+    .task-column,
+    .development-column,
+    .recruitment-column,
+    .kanban-column,
+    .crm-standard-column,
+    .standard-kanban-column,
+    .service-request-column,
+    .cancellation-column,
+    .waiting-queue-column
+  )
+  > header
+  :is(b, strong + span) {
+  color: var(--muted) !important;
+  background: color-mix(in srgb, var(--primary) 4%, var(--surface)) !important;
+  border: 0;
+  border-radius: 7px;
+  padding: 4px 7px;
+  font-size: 11px;
+}
+.app-shell .content .waiting-queue-column.contacted > header {
+  --kanban-accent: var(--success, var(--primary));
+}
+.app-shell .content .development-column.violet {
+  --stage-color: #9670ed;
+}
+.app-shell .content .development-column.amber {
+  --stage-color: #e5a53a;
+}
+.app-shell .content .development-column.green {
+  --stage-color: #35b57b;
+}
+.app-shell .content .development-column.cyan {
+  --stage-color: #06b6d4;
+}
+@media (max-width: 900px) {
+  .cs-utilization-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 540px) {
+  .cs-utilization-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .base-access-id-row {
+    flex-wrap: wrap;
+  }
+  .cs-utilization-pagination {
+    justify-content: center;
+  }
+}
