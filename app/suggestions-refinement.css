@@ -1,3 +1,53 @@
+/* Keep forwarded ticket text inside the card and give the board wider columns. */
+.app-shell .content .suggestion-kanban {
+  --crm-column-min: 300px;
+  --crm-column-max: 350px;
+}
+.app-shell .content .suggestion-kanban-cards {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.app-shell .content .suggestion-kanban-cards > article {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.app-shell .content .suggestion-kanban-cards > article > h3 {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  white-space: normal;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.app-shell .content .suggestion-card-top .suggestion-color-badge {
+  min-width: 0;
+  max-width: 70%;
+  white-space: normal;
+}
+.app-shell .content .suggestion-card-top .suggestion-color-badge::before {
+  flex-shrink: 0;
+}
+.app-shell .content .suggestion-kanban-cards footer > .suggestion-owner {
+  flex: 1;
+}
+.app-shell
+  .content
+  .suggestion-kanban-cards
+  .suggestion-owner
+  > span:last-child {
+  min-width: 0;
+}
+.app-shell .content .suggestion-kanban-cards footer > .suggestion-card-actions {
+  flex: 0 0 auto;
+}
+@media (max-width: 640px) {
+  .app-shell .content .suggestion-kanban {
+    --crm-column-min: min(84vw, 300px);
+    --crm-column-max: min(84vw, 350px);
+  }
+}
+
 /* A single metadata row and a compact heading in the suggestion details. */
 html:has(.suggestion-side-overlay) {
   overflow: hidden;
@@ -45,10 +95,9 @@ html:has(.suggestion-side-overlay) {
 }
 .app-shell .content .suggestion-side-panel .suggestion-detail-summary {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(145px, 0.8fr) minmax(
-      175px,
-      1fr
-    ) minmax(230px, 1.3fr);
+  grid-template-columns:
+    minmax(180px, 1fr) minmax(145px, 0.8fr) minmax(175px, 1fr)
+    minmax(230px, 1.3fr);
   gap: 8px;
   flex: 0 0 auto;
   overflow-x: auto;
