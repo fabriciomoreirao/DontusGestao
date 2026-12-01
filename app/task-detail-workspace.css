@@ -613,8 +613,17 @@
   .task-detail-workspace.task-reference-overlay.task-detail-overlay
   .task-owner-controls {
   display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
   width: 100%;
   gap: 8px;
+}
+.app-shell .task-detail-workspace .task-owner-controls > .task-actions-label {
+  color: var(--task-muted);
+  font-size: 13px;
+  font-weight: 650;
 }
 .app-shell
   .task-detail-workspace.task-reference-overlay.task-detail-overlay
@@ -626,6 +635,8 @@
   .task-detail-workspace.task-reference-overlay.task-detail-overlay
   .task-detail-more-actions {
   position: relative;
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 .app-shell
   .task-detail-workspace.task-reference-overlay.task-detail-overlay
@@ -657,7 +668,7 @@
   z-index: 20;
   display: grid;
   gap: 5px;
-  min-width: 220px;
+  min-width: min(220px, calc(100vw - 48px));
   padding: 8px;
   border: 1px solid var(--task-line);
   border-radius: 10px;
@@ -672,6 +683,9 @@
   .task-detail-workspace.task-reference-overlay.task-detail-overlay
   .task-detail-more-menu
   a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   justify-content: flex-start;
   text-align: left;
   white-space: normal;
