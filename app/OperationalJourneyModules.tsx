@@ -663,6 +663,7 @@ export function LiaJourneyModule(props: CommonProps) {
           <div>
             <Search size={16} />
             <input
+              type="search"
               aria-label="Pesquisar cliente, ID ou responsável"
               placeholder="Pesquisar cliente, ID ou responsável"
               value={query}

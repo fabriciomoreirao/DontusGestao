@@ -632,7 +632,7 @@
   display: grid !important;
   grid-template-columns:
     minmax(180px, 1.4fr) minmax(130px, 1fr) minmax(150px, 1fr)
-    minmax(300px, 1.5fr) max-content;
+    minmax(340px, 1.5fr) max-content;
   align-items: end;
   gap: 8px;
   padding: 10px 12px;
@@ -677,7 +677,12 @@
   height: 40px;
   font-size: 12px;
 }
-.app-shell .content .lia-journey-module .lia-search-filter input {
+.app-shell
+  .content
+  .lia-journey-module
+  .lia-compact-filters
+  .lia-search-filter
+  input[type="search"] {
   width: 100%;
   padding: 0;
   border: 0;
@@ -700,7 +705,7 @@
   min-width: 0;
 }
 .app-shell .content .lia-journey-module .lia-date-range > label {
-  flex: 1 1 105px;
+  flex: 1 1 126px;
   display: flex;
   flex-direction: column;
   height: auto;
@@ -708,13 +713,18 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  min-width: 0;
+  min-width: min(126px, 100%);
   gap: 4px;
   font-size: 11px;
   font-weight: 700;
   color: var(--muted);
 }
-.app-shell .content .lia-journey-module .lia-date-range input {
+.app-shell
+  .content
+  .lia-journey-module
+  .lia-compact-filters
+  .lia-date-range
+  input[type="date"] {
   width: 100%;
   padding: 7px 8px;
 }
@@ -778,7 +788,7 @@
   font-size: 11px;
   color: var(--muted);
 }
-@media (max-width: 1360px) {
+@media (max-width: 1420px) {
   .app-shell .content .lia-journey-module .lia-compact-filters {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -794,9 +804,17 @@
   .app-shell .content .lia-journey-module .lia-compact-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .app-shell .content .lia-journey-module .lia-search-filter,
-  .app-shell .content .lia-journey-module .lia-filter-results {
-    grid-column: 1 / -1;
+  .app-shell
+    .content
+    .lia-journey-module
+    .lia-compact-filters
+    > .lia-search-filter,
+  .app-shell
+    .content
+    .lia-journey-module
+    .lia-compact-filters
+    > .lia-filter-results {
+    grid-column: 1 / -1 !important;
   }
   .app-shell .content .lia-journey-module .lia-filter-results {
     justify-content: space-between;
