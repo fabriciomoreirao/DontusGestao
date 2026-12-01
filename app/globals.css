@@ -24577,7 +24577,7 @@ button:not(:disabled):active {
   font-size: 10px;
   font-weight: 760;
 }
-.commercial-routing-grid :is(input, select),
+.commercial-routing-grid :is(input, select, textarea),
 .direct-sale-routing select {
   min-height: 38px;
   padding: 0 10px;
@@ -24585,6 +24585,16 @@ button:not(:disabled):active {
   border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--input, var(--workspace));
+}
+.commercial-routing-grid .wide {
+  grid-column: 1 / -1;
+}
+.commercial-routing-grid textarea {
+  width: 100%;
+  min-height: 80px;
+  padding: 10px;
+  font: inherit;
+  resize: vertical;
 }
 .direct-sale-routing small {
   color: var(--muted);

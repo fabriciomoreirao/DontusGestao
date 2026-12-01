@@ -167,11 +167,7 @@ export type LiaClientRow = {
   owner: string;
   startDate: string;
 };
-export function liaClientRowError(
-  row: LiaClientRow,
-  existingIds: string[],
-  today: string,
-): string {
+export function liaClientRowError(row: LiaClientRow, today: string): string {
   if (
     !row.name.trim() ||
     !row.liaPlan.trim() ||
@@ -182,8 +178,6 @@ export function liaClientRowError(
     return "Preencha nome, plano, responsável, tipo de solicitação e origem.";
   if (!/^\d{6}$/.test(row.clientId))
     return "Informe o ID do cliente com 6 números.";
-  if (existingIds.includes(row.clientId))
-    return `O ID ${row.clientId} já está no acompanhamento LIA.`;
   const date = new Date(`${row.startDate}T12:00:00Z`);
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(row.startDate) ||
