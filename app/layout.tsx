@@ -40,6 +40,7 @@ import "./list-pagination-refinements.css";
 import "./chat-layout.css";
 import "./workspace-tables.css";
 import "./referrals-goals-layout.css";
+import "./base-access-indicators-kanban.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"] });

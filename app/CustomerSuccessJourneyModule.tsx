@@ -1,4 +1,5 @@
 "use client";
+import { BaseAccessButton } from "@/app/BaseAccess";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import { inDateRange } from "@/lib/date-range";
 
@@ -2772,6 +2773,13 @@ export function JourneyDrawer({
                 <Ban size={16} />
                 <span>Cliente solicitou cancelamento</span>
               </button>
+            )}
+            {!isStrategic && (
+              <BaseAccessButton
+                clientId={journey.clientId}
+                customerId={item.customer_id}
+                customerName={item.customer_name || item.title}
+              />
             )}
             <button
               type="button"

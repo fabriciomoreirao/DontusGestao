@@ -11,6 +11,7 @@ import CustomerSelect from "@/app/CustomerSelect";
 
 import PaginatedItems from "@/app/PaginatedItems";
 import RecordPagesProvider from "@/app/RecordPagesProvider";
+import { OperationsContextProvider, BaseAccessButton } from "@/app/BaseAccess";
 import { mergeRecordPage } from "@/lib/record-pages";
 
 import EnterpriseNetworkInsights from "@/app/EnterpriseNetworkInsights";
@@ -99,9 +100,7 @@ import {
   playNotificationSound,
   unlockNotificationSound,
 } from "@/lib/notification-sound";
-import SearchablePeopleSelect, {
-  PeopleDirectoryProvider,
-} from "@/app/SearchablePeopleSelect";
+import SearchablePeopleSelect from "@/app/SearchablePeopleSelect";
 
 import {
   Building2,
@@ -3739,7 +3738,9 @@ export default function OperationsApp() {
   };
 
   return (
-    <PeopleDirectoryProvider
+    <OperationsContextProvider
+      allowed={userCan(data.user, "access", "view")}
+      customers={data.customers}
       people={[
         ...new Map(
           [
@@ -5580,7 +5581,7 @@ export default function OperationsApp() {
           </div>
         </ReminderFilterProvider>
       </RecordPagesProvider>
-    </PeopleDirectoryProvider>
+    </OperationsContextProvider>
   );
 }
 
@@ -12148,6 +12149,7 @@ function CommercialCatalogModal({
 }
 
 type CommercialLead = {
+  saleObservation?: string;
   notifyPublicWin?: boolean;
   liaPlan?: string;
   kind: "commercialLead";
@@ -12318,6 +12320,7 @@ const parseCommercialLead = (value: string): CommercialLead | null => {
     return {
       kind: "commercialLead",
       liaPlan: parsed.liaPlan,
+      saleObservation: parsed.saleObservation,
       phone: parsed.phone ?? "",
       source: parsed.source ?? "",
       seller: parsed.seller ?? "",
@@ -16227,6 +16230,9 @@ function CommercialLeadDrawer({
   const [releaseVersion, setReleaseVersion] = useState(
     lead.onboarding?.version || lead.version || "",
   );
+  const [commercialObservation, setCommercialObservation] = useState(
+    lead.saleObservation || "",
+  );
   const [clientIdError, setClientIdError] = useState("");
   const [routingBusy, setRoutingBusy] = useState(false);
   const routingInFlight = useRef(false);
@@ -16455,7 +16461,7 @@ function CommercialLeadDrawer({
       description: string;
       agendaTypeId: string;
     },
-    details?: { clientId: string; version: string },
+    details?: { clientId: string; version: string; observation?: string },
   ) => {
     if (routingInFlight.current) return false;
     const cleanClientId = (details?.clientId ?? clientId).replace(/\D/g, "");
@@ -16499,6 +16505,7 @@ function CommercialLeadDrawer({
           version: item.version,
           commercialFollowupTrack: followUpTrack,
           commercialClientId: cleanClientId || undefined,
+          commercialObservation: details?.observation ?? commercialObservation,
           productVersion: version || undefined,
           owner: destinationOwner,
           ...(scheduled
@@ -16533,6 +16540,7 @@ function CommercialLeadDrawer({
     customerId: string;
     version: string;
     agendaTypeId: string;
+    observation: string;
   }) =>
     sendToOnboarding(
       {
@@ -16541,7 +16549,11 @@ function CommercialLeadDrawer({
         description: details.description,
         agendaTypeId: details.agendaTypeId,
       },
-      { clientId: details.customerId, version: details.version },
+      {
+        clientId: details.customerId,
+        version: details.version,
+        observation: details.observation,
+      },
     );
   const qualifyAndCopy = async () => {
     const target = crmFunnels.find(
@@ -17339,6 +17351,20 @@ function CommercialLeadDrawer({
                     )}
                   </select>
                 </label>
+                {showOnboarding && (
+                  <label className="wide">
+                    Observação comercial
+                    <textarea
+                      rows={3}
+                      value={commercialObservation}
+                      onChange={(event) =>
+                        setCommercialObservation(event.target.value)
+                      }
+                      disabled={busy || routingBusy}
+                      placeholder="Informações para o time de acompanhamento."
+                    />
+                  </label>
+                )}
               </div>
               <p>
                 {!showOnboarding
@@ -17786,16 +17812,19 @@ function CommercialLeadDrawer({
             time={slot}
             initialClientId={clientId}
             initialVersion={releaseVersion}
+            initialObservation={commercialObservation}
             busy={busy || routingBusy}
             onClose={() => setShowScheduleModal(false)}
             onConfirm={async (details) => {
               setClientId(details.clientId);
               setReleaseVersion(details.version);
+              setCommercialObservation(details.observation);
               const saved = await scheduleOnboarding({
                 description: details.description,
                 customerId: details.clientId,
                 version: details.version,
                 agendaTypeId: details.agendaTypeId,
+                observation: details.observation,
               });
               if (saved) {
                 setShowScheduleModal(false);
@@ -18372,6 +18401,27 @@ function RetentionLeadDetail({
             <div className="lead-header-actions">
               <button
                 type="button"
+                className="secondary-button agenda-detail-action"
+                onClick={() =>
+                  openAgendaComposer({
+                    module: "commercial",
+                    entityId: item.id,
+                    clientId: lead.clientId || lead.onboarding?.clientId,
+                    customerName:
+                      lead.customer || item.customer_name || item.title,
+                    title: item.title,
+                  })
+                }
+              >
+                <CalendarDays size={16} /> Agendar
+              </button>
+              <BaseAccessButton
+                clientId={lead.clientId || lead.onboarding?.clientId}
+                customerId={item.customer_id}
+                customerName={lead.customer || item.customer_name || item.title}
+              />
+              <button
+                type="button"
                 className="icon-button"
                 onClick={onClose}
                 aria-label="Fechar"
@@ -18891,6 +18941,7 @@ function CommercialAgendaScheduleModal({
   time,
   initialClientId,
   initialVersion,
+  initialObservation,
   busy,
   onClose,
   onConfirm,
@@ -18901,6 +18952,7 @@ function CommercialAgendaScheduleModal({
   time: string;
   initialClientId: string;
   initialVersion: string;
+  initialObservation: string;
   busy: boolean;
   onClose: () => void;
   onConfirm: (details: {
@@ -18908,11 +18960,13 @@ function CommercialAgendaScheduleModal({
     clientId: string;
     version: string;
     agendaTypeId: string;
+    observation: string;
   }) => Promise<void>;
 }) {
   const [description, setDescription] = useState("");
   const [clientId, setClientId] = useState(initialClientId);
   const [version, setVersion] = useState(initialVersion);
+  const [observation, setObservation] = useState(initialObservation);
   const [agendaTypeId, setAgendaTypeId] = useState("");
   const agendaTypes = selectableAgendaTypes(types);
   const [submitting, setSubmitting] = useState(false);
@@ -18937,7 +18991,13 @@ function CommercialAgendaScheduleModal({
           setSubmitting(true);
           setError("");
           try {
-            await onConfirm({ description, clientId, version, agendaTypeId });
+            await onConfirm({
+              description,
+              clientId,
+              version,
+              agendaTypeId,
+              observation,
+            });
           } catch (caught) {
             setError(
               caught instanceof Error
@@ -18998,6 +19058,15 @@ function CommercialAgendaScheduleModal({
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             placeholder="Adicione os detalhes para a agenda."
+          />
+        </label>
+        <label className="wide">
+          Observação comercial
+          <textarea
+            rows={3}
+            value={observation}
+            onChange={(event) => setObservation(event.target.value)}
+            placeholder="Informações para o time de acompanhamento."
           />
         </label>
         {error && (

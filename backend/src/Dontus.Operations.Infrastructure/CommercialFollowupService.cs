@@ -52,6 +52,7 @@ public sealed class CommercialFollowupService(OperationsDbContext db, IOperation
             throw new DomainException("Confirme o ganho antes de encaminhar o acompanhamento.", 409);
         var detail = CommissionConfirmationService.Detail(lead.Description);
         if (detail["kind"]?.ToString() != "commercialLead") throw new DomainException("Os dados comerciais do card são inválidos.");
+        var observation = command.CommercialObservation?.Trim() ?? detail["saleObservation"]?.ToString() ?? "";
         var customerName = FirstText(detail["customer"]?.ToString(), lead.CustomerName);
         var isLia = command.Track == "lia";
         var targetModule = isLia ? "lia" : "cs";
@@ -122,6 +123,7 @@ public sealed class CommercialFollowupService(OperationsDbContext db, IOperation
                     ? $"Cliente enviado para acompanhamento de {trackLabel} com Kick off agendado em {date} às {time}."
                     : $"Cliente enviado para acompanhamento de {trackLabel}.", ["createdAt"] = now, ["actor"] = actor.DisplayName })
             };
+        journey["saleObservation"] = observation;
         var journeyId = await operations.CreateWorkItemAsync(new(isLia ? "lia" : "cs",
             isLia ? "Projeto LIA" : command.Track == "activation" ? "Acompanhamento de ativação" : "Acompanhamento de retenção",
             lead.Title, lead.CustomerId, customerName, owner, isLia ? "LIA" : $"Sucesso do Cliente · {trackLabel}",
@@ -132,6 +134,7 @@ public sealed class CommercialFollowupService(OperationsDbContext db, IOperation
                 version.Length == 0 ? null : version, null, null, null, null, null, null, null, null, null, null, null, null, null, null), actor, ct);
         if (clientId.Length > 0) detail["clientId"] = clientId;
         if (version.Length > 0) detail["version"] = version;
+        detail["saleObservation"] = observation;
         if (retentionContact)
         {
             var config = CommissionConfirmationService.Detail(funnels.FirstOrDefault(x => x.Name == detail["funnel"]?.ToString())?.Description ?? "{}");

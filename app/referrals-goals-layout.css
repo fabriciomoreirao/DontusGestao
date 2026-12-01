@@ -1,4 +1,17 @@
 /* Shared filter layout for referrals and goals. */
+.app-shell .content .referrals-module > .referral-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  align-items: start;
+  align-content: start;
+}
+.app-shell .content .referrals-module > .review-workspace-panel {
+  min-height: 0;
+  height: auto;
+  align-self: start;
+}
+.app-shell .content .referral-card-shell > .referral-card {
+  max-width: none;
+}
 .app-shell .content .review-workspace-panel {
   container: review-workspace / inline-size;
   min-width: 0;

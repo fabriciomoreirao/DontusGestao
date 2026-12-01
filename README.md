@@ -57,6 +57,10 @@ modal de versão, ID e **Tipo de agendamento**, com os tipos ativos cadastrados 
 configurações da Agenda. O backend valida o tipo selecionado e o status
 **Agendado**; reserva, encaminhamento e atualização do cliente são confirmados
 juntos. Falhas aparecem no modal, preservam o preenchimento e desfazem a operação.
+O encaminhamento também permite preencher **Observação comercial**, com ou sem
+agendamento. O texto é preservado no acompanhamento de destino e aparece no mesmo
+bloco **Observação da venda** usado na venda direta. No agendamento, essa observação
+pode ser revisada no modal, junto aos dados do cliente.
 Na **Agenda**, somente os status **Agendado** e **Concluído** ocupam o horário do
 responsável; os demais liberam esse horário. A troca para um status que ocupa
 horário também verifica conflitos.
@@ -605,6 +609,10 @@ foco e recolhida ao sair; os textos são lidos diretamente do formulário no env
 inclusive ao pressionar Enter sem sair do campo.
 
 ### Validação e cadastro do Acompanhamento LIA
+
+O mesmo ID de cliente pode aparecer em vários acompanhamentos LIA independentes,
+inclusive na inserção manual, na importação de concluídos e em encaminhamentos de
+cards comerciais distintos.
 
 Clientes encaminhados pelo Comercial entram em **1. Validação**, com responsável
 **Fila compartilhada**, inclusive quando já existe um Kick off agendado. Gere o

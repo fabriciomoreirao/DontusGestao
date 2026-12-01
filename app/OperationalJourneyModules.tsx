@@ -1,5 +1,7 @@
 "use client";
 import PaginatedItems from "@/app/PaginatedItems";
+import DateRangeFilter from "@/app/DateRangeFilter";
+import { dateRangeBounds } from "@/lib/date-range";
 import SaleObservation from "@/app/SaleObservation";
 
 import { AgendaTypeSelectionModal } from "@/app/AgendaModule";
@@ -7,11 +9,7 @@ import {
   LIA_FINAL_FOLLOWUP_DAYS,
   liaFinalFollowupDays,
 } from "@/lib/lia-followup";
-import {
-  liaCalendarDate,
-  liaDateFilterError,
-  matchesLiaDates,
-} from "@/lib/lia-date-filter";
+import { liaDateFilterError, matchesLiaDates } from "@/lib/lia-date-filter";
 import PhoneLink from "@/app/PhoneLink";
 import CommentInput, { CommentContent } from "@/app/CommentInput";
 
@@ -226,17 +224,7 @@ export function LiaJourneyModule(props: CommonProps) {
   const dateError = liaDateFilterError(startDate, endDate);
   const filtered = records.filter(
     (i) =>
-      (allClients
-        ? !dateError &&
-          (!startDate ||
-            liaCalendarDate(
-              parseDetail(i.description).startDate || i.created_at,
-            ) >= startDate) &&
-          (!endDate ||
-            liaCalendarDate(
-              parseDetail(i.description).startDate || i.created_at,
-            ) <= endDate)
-        : matchesLiaDates(i, startDate, endDate)) &&
+      matchesLiaDates(i, startDate, endDate) &&
       reminderFilter.matches({
         entityId: i.id,
         clientId: parseDetail(i.description).clientId,
@@ -592,8 +580,6 @@ export function LiaJourneyModule(props: CommonProps) {
             onClick={() => {
               setAllClients((value) => !value);
               setView("list");
-              setStartDate("");
-              setEndDate("");
             }}
           >
             <List size={16} />
@@ -667,89 +653,80 @@ export function LiaJourneyModule(props: CommonProps) {
           )}
         </div>
       )}
-      <div className="journey-filterbar reminder-filter-toolbar compact-operational-filters lia-compact-filters">
-        <label>
-          <Search size={16} />
-          <input
-            aria-label="Pesquisar cliente, ID ou responsável"
-            placeholder="Pesquisar cliente, ID ou responsável"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+      <div
+        className="journey-filterbar reminder-filter-toolbar compact-operational-filters lia-compact-filters"
+        role="region"
+        aria-label="Filtros do acompanhamento LIA"
+      >
+        <label className="lia-search-filter">
+          <span>Pesquisar</span>
+          <div>
+            <Search size={16} />
+            <input
+              type="search"
+              aria-label="Pesquisar cliente, ID ou responsável"
+              placeholder="Pesquisar cliente, ID ou responsável"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
         </label>
         {reminderFilter.control}
-        <select
-          aria-label="Filtrar responsável LIA"
-          value={owner}
-          onChange={(e) => setOwner(e.target.value)}
-        >
-          <option value="">Todos os responsáveis</option>
-          {employees
-            .filter((e) => e.active)
-            .map((e) => (
-              <option key={e.id}>{e.displayName}</option>
-            ))}
-        </select>
-        <label>
-          <span>Data inicial · adicionado a partir de</span>
-          <input
-            type="date"
-            value={startDate}
-            max={endDate || undefined}
-            aria-invalid={Boolean(dateError)}
-            aria-describedby={dateError ? "lia-date-error" : undefined}
-            onChange={(e) => setStartDate(e.target.value)}
-          />
+        <label className="lia-owner-filter">
+          <span>Responsável</span>
+          <SearchablePeopleSelect
+            searchLabel="Filtrar responsável LIA"
+            aria-label="Filtrar responsável LIA"
+            value={owner}
+            onChange={(e) => setOwner(e.target.value)}
+          >
+            <option value="">Todos os responsáveis</option>
+            {employees
+              .filter((e) => e.active)
+              .map((e) => (
+                <option key={e.id}>{e.displayName}</option>
+              ))}
+          </SearchablePeopleSelect>
         </label>
-        <label>
-          <span>
-            {allClients
-              ? "Data final · adicionado até"
-              : "Data final · concluído até"}
-          </span>
-          <input
-            type="date"
-            value={endDate}
-            min={startDate || undefined}
-            aria-invalid={Boolean(dateError)}
-            aria-describedby={dateError ? "lia-date-error" : "lia-date-help"}
-            onChange={(e) => setEndDate(e.target.value)}
-          />
-        </label>
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={() => {
-            setStartDate("");
-            setEndDate("");
+        <DateRangeFilter
+          className="lia-date-range"
+          label="Período do LIA"
+          value={`${startDate}..${endDate}`}
+          onChange={(period) => {
+            const { from, to } = dateRangeBounds(period);
+            setStartDate(from);
+            setEndDate(to);
           }}
-        >
-          Limpar datas
-        </button>
-        <div className="view-switch" aria-label="Visualização dos clientes LIA">
-          <button
-            type="button"
-            aria-label="Visualizar em cards"
-            aria-pressed={view === "board"}
-            className={view === "board" ? "active" : ""}
-            onClick={() => {
-              setAllClients(false);
-              setView("board");
-            }}
+        />
+        <div className="lia-filter-results">
+          <div
+            className="view-switch"
+            aria-label="Visualização dos clientes LIA"
           >
-            <Columns3 size={17} />
-          </button>
-          <button
-            type="button"
-            aria-label="Visualizar em lista"
-            aria-pressed={view === "list"}
-            className={view === "list" ? "active" : ""}
-            onClick={() => setView("list")}
-          >
-            <List size={17} />
-          </button>
+            <button
+              type="button"
+              aria-label="Visualizar em cards"
+              aria-pressed={view === "board"}
+              className={view === "board" ? "active" : ""}
+              onClick={() => {
+                setAllClients(false);
+                setView("board");
+              }}
+            >
+              <Columns3 size={15} /> Cards
+            </button>
+            <button
+              type="button"
+              aria-label="Visualizar em lista"
+              aria-pressed={view === "list"}
+              className={view === "list" ? "active" : ""}
+              onClick={() => setView("list")}
+            >
+              <List size={15} /> Lista
+            </button>
+          </div>
+          <strong aria-live="polite">{visible.length} cliente(s)</strong>
         </div>
-        <strong>{visible.length} cliente(s)</strong>
       </div>
       {dateError ? (
         <p id="lia-date-error" className="form-error" role="alert">
@@ -757,9 +734,7 @@ export function LiaJourneyModule(props: CommonProps) {
         </p>
       ) : (
         <p id="lia-date-help" className="lia-date-help">
-          {allClients
-            ? "Período de entrada do cliente no acompanhamento, incluindo todas as etapas."
-            : "A data inicial considera a entrada no acompanhamento. A data final considera apenas clientes concluídos, pela data de conclusão."}
+          Período de entrada no acompanhamento, aplicado a todas as etapas.
         </p>
       )}
       {formsError && (
@@ -1504,10 +1479,6 @@ export function LiaJourneyModule(props: CommonProps) {
       )}
       {(creating || bulkOpen) && (
         <LiaClientEntryModal
-          existingIds={records.map(
-            (item) =>
-              parseDetail(item.description).clientId || item.customer_id || "",
-          )}
           employees={employees}
           catalogs={catalogs}
           currentUser={currentUser}
