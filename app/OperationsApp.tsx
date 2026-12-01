@@ -11,6 +11,7 @@ import CustomerSelect from "@/app/CustomerSelect";
 
 import PaginatedItems from "@/app/PaginatedItems";
 import RecordPagesProvider from "@/app/RecordPagesProvider";
+import { OperationsContextProvider, BaseAccessButton } from "@/app/BaseAccess";
 import { mergeRecordPage } from "@/lib/record-pages";
 
 import EnterpriseNetworkInsights from "@/app/EnterpriseNetworkInsights";
@@ -99,9 +100,7 @@ import {
   playNotificationSound,
   unlockNotificationSound,
 } from "@/lib/notification-sound";
-import SearchablePeopleSelect, {
-  PeopleDirectoryProvider,
-} from "@/app/SearchablePeopleSelect";
+import SearchablePeopleSelect from "@/app/SearchablePeopleSelect";
 
 import {
   Building2,
@@ -371,6 +370,8 @@ import {
   strategicTracking,
   pendingStrategicUnits,
   lastStrategicInteraction,
+  enterpriseInteractionTypes,
+  splitEnterpriseHistory,
 } from "@/lib/enterprise-tracking";
 const RetentionIndicatorsBoard = lazy(
   () => import("@/app/RetentionIndicatorsBoard"),
@@ -2435,7 +2436,7 @@ export default function OperationsApp() {
         onUploaded?.(sent);
       });
       mutationRevision.current += 1;
-      await load(true);
+      if (!commentId) await load(true);
       setToast({
         kind: "success",
         message:
@@ -3737,7 +3738,9 @@ export default function OperationsApp() {
   };
 
   return (
-    <PeopleDirectoryProvider
+    <OperationsContextProvider
+      allowed={userCan(data.user, "access", "view")}
+      customers={data.customers}
       people={[
         ...new Map(
           [
@@ -4156,6 +4159,8 @@ export default function OperationsApp() {
                         title={operationContext.title}
                         contextKey="commercial:retention"
                         items={indicatorItems}
+                        catalogs={data.customerModule?.catalogs ?? []}
+                        initialPeriod={kanbanMonth}
                         onClose={closeIndicatorsPage}
                       />
                     ) : (
@@ -5576,7 +5581,7 @@ export default function OperationsApp() {
           </div>
         </ReminderFilterProvider>
       </RecordPagesProvider>
-    </PeopleDirectoryProvider>
+    </OperationsContextProvider>
   );
 }
 
@@ -12144,6 +12149,7 @@ function CommercialCatalogModal({
 }
 
 type CommercialLead = {
+  saleObservation?: string;
   notifyPublicWin?: boolean;
   liaPlan?: string;
   kind: "commercialLead";
@@ -12314,6 +12320,7 @@ const parseCommercialLead = (value: string): CommercialLead | null => {
     return {
       kind: "commercialLead",
       liaPlan: parsed.liaPlan,
+      saleObservation: parsed.saleObservation,
       phone: parsed.phone ?? "",
       source: parsed.source ?? "",
       seller: parsed.seller ?? "",
@@ -16223,6 +16230,9 @@ function CommercialLeadDrawer({
   const [releaseVersion, setReleaseVersion] = useState(
     lead.onboarding?.version || lead.version || "",
   );
+  const [commercialObservation, setCommercialObservation] = useState(
+    lead.saleObservation || "",
+  );
   const [clientIdError, setClientIdError] = useState("");
   const [routingBusy, setRoutingBusy] = useState(false);
   const routingInFlight = useRef(false);
@@ -16445,8 +16455,13 @@ function CommercialLeadDrawer({
       });
   };
   const sendToOnboarding = async (
-    scheduled?: { date: string; time: string; description: string },
-    details?: { clientId: string; version: string },
+    scheduled?: {
+      date: string;
+      time: string;
+      description: string;
+      agendaTypeId: string;
+    },
+    details?: { clientId: string; version: string; observation?: string },
   ) => {
     if (routingInFlight.current) return false;
     const cleanClientId = (details?.clientId ?? clientId).replace(/\D/g, "");
@@ -16490,6 +16505,7 @@ function CommercialLeadDrawer({
           version: item.version,
           commercialFollowupTrack: followUpTrack,
           commercialClientId: cleanClientId || undefined,
+          commercialObservation: details?.observation ?? commercialObservation,
           productVersion: version || undefined,
           owner: destinationOwner,
           ...(scheduled
@@ -16501,11 +16517,12 @@ function CommercialLeadDrawer({
                   scheduled.time,
                 ),
                 description: scheduled.description,
+                agendaTypeId: scheduled.agendaTypeId,
               }
             : {}),
         },
         scheduled
-          ? "Treinamento agendado e cliente encaminhado com sucesso."
+          ? "Compromisso agendado e cliente encaminhado com sucesso."
           : "Cliente encaminhado para acompanhamento.",
       );
       if (!result)
@@ -16522,10 +16539,21 @@ function CommercialLeadDrawer({
     description: string;
     customerId: string;
     version: string;
+    agendaTypeId: string;
+    observation: string;
   }) =>
     sendToOnboarding(
-      { date: slotDate, time: slot, description: details.description },
-      { clientId: details.customerId, version: details.version },
+      {
+        date: slotDate,
+        time: slot,
+        description: details.description,
+        agendaTypeId: details.agendaTypeId,
+      },
+      {
+        clientId: details.customerId,
+        version: details.version,
+        observation: details.observation,
+      },
     );
   const qualifyAndCopy = async () => {
     const target = crmFunnels.find(
@@ -17323,6 +17351,20 @@ function CommercialLeadDrawer({
                     )}
                   </select>
                 </label>
+                {showOnboarding && (
+                  <label className="wide">
+                    Observação comercial
+                    <textarea
+                      rows={3}
+                      value={commercialObservation}
+                      onChange={(event) =>
+                        setCommercialObservation(event.target.value)
+                      }
+                      disabled={busy || routingBusy}
+                      placeholder="Informações para o time de acompanhamento."
+                    />
+                  </label>
+                )}
               </div>
               <p>
                 {!showOnboarding
@@ -17764,20 +17806,25 @@ function CommercialLeadDrawer({
         )}
         {showScheduleModal && slot && activationCalendar && (
           <CommercialAgendaScheduleModal
+            types={agendaModule?.types ?? []}
             calendarName={activationCalendar.name}
             date={slotDate}
             time={slot}
             initialClientId={clientId}
             initialVersion={releaseVersion}
+            initialObservation={commercialObservation}
             busy={busy || routingBusy}
             onClose={() => setShowScheduleModal(false)}
             onConfirm={async (details) => {
               setClientId(details.clientId);
               setReleaseVersion(details.version);
+              setCommercialObservation(details.observation);
               const saved = await scheduleOnboarding({
                 description: details.description,
                 customerId: details.clientId,
                 version: details.version,
+                agendaTypeId: details.agendaTypeId,
+                observation: details.observation,
               });
               if (saved) {
                 setShowScheduleModal(false);
@@ -18354,6 +18401,27 @@ function RetentionLeadDetail({
             <div className="lead-header-actions">
               <button
                 type="button"
+                className="secondary-button agenda-detail-action"
+                onClick={() =>
+                  openAgendaComposer({
+                    module: "commercial",
+                    entityId: item.id,
+                    clientId: lead.clientId || lead.onboarding?.clientId,
+                    customerName:
+                      lead.customer || item.customer_name || item.title,
+                    title: item.title,
+                  })
+                }
+              >
+                <CalendarDays size={16} /> Agendar
+              </button>
+              <BaseAccessButton
+                clientId={lead.clientId || lead.onboarding?.clientId}
+                customerId={item.customer_id}
+                customerName={lead.customer || item.customer_name || item.title}
+              />
+              <button
+                type="button"
                 className="icon-button"
                 onClick={onClose}
                 aria-label="Fechar"
@@ -18867,36 +18935,47 @@ function RetentionLeadEditModal({
 }
 
 function CommercialAgendaScheduleModal({
+  types,
   calendarName,
   date,
   time,
   initialClientId,
   initialVersion,
+  initialObservation,
   busy,
   onClose,
   onConfirm,
 }: {
+  types: Array<{ id: string; name: string; active: boolean }>;
   calendarName: string;
   date: string;
   time: string;
   initialClientId: string;
   initialVersion: string;
+  initialObservation: string;
   busy: boolean;
   onClose: () => void;
   onConfirm: (details: {
     description: string;
     clientId: string;
     version: string;
+    agendaTypeId: string;
+    observation: string;
   }) => Promise<void>;
 }) {
   const [description, setDescription] = useState("");
   const [clientId, setClientId] = useState(initialClientId);
   const [version, setVersion] = useState(initialVersion);
+  const [observation, setObservation] = useState(initialObservation);
+  const [agendaTypeId, setAgendaTypeId] = useState("");
+  const agendaTypes = selectableAgendaTypes(types);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const submittingRef = useRef(false);
   const valid =
-    /^\d{6}$/.test(clientId.replace(/\D/g, "")) && Boolean(version.trim());
+    /^\d{6}$/.test(clientId.replace(/\D/g, "")) &&
+    Boolean(version.trim()) &&
+    agendaTypes.some((type) => type.id === agendaTypeId);
   return (
     <ModalShell
       title="Agendar e enviar para acompanhamento"
@@ -18912,7 +18991,13 @@ function CommercialAgendaScheduleModal({
           setSubmitting(true);
           setError("");
           try {
-            await onConfirm({ description, clientId, version });
+            await onConfirm({
+              description,
+              clientId,
+              version,
+              agendaTypeId,
+              observation,
+            });
           } catch (caught) {
             setError(
               caught instanceof Error
@@ -18946,12 +19031,42 @@ function CommercialAgendaScheduleModal({
           />
         </label>
         <label className="wide">
+          Tipo de agendamento *
+          <select
+            aria-label="Tipo de agendamento *"
+            value={agendaTypeId}
+            onChange={(event) => setAgendaTypeId(event.target.value)}
+            required
+          >
+            <option value="">Selecione o tipo</option>
+            {agendaTypes.map((type) => (
+              <option key={type.id} value={type.id}>
+                {type.name}
+              </option>
+            ))}
+          </select>
+          {!agendaTypes.length && (
+            <small role="status">
+              Nenhum tipo ativo. Cadastre um tipo nas configurações da Agenda.
+            </small>
+          )}
+        </label>
+        <label className="wide">
           Descrição do compromisso
           <textarea
             rows={4}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             placeholder="Adicione os detalhes para a agenda."
+          />
+        </label>
+        <label className="wide">
+          Observação comercial
+          <textarea
+            rows={3}
+            value={observation}
+            onChange={(event) => setObservation(event.target.value)}
+            placeholder="Informações para o time de acompanhamento."
           />
         </label>
         {error && (
@@ -21462,13 +21577,7 @@ function EnterpriseInteractionsModal({
   const [meetingLink, setMeetingLink] = useState("");
   const [details, setDetails] = useState("");
   const [scheduling, setScheduling] = useState(false);
-  const interactionTypes = [
-    "Comentário",
-    "Reunião",
-    "Alinhamento",
-    "Ligação",
-    "WhatsApp",
-  ];
+  const { comments, history } = splitEnterpriseHistory(network.history);
   const register = async () => {
     if (!title.trim() || !details.trim()) return;
     const createdAt = new Date(`${date}T12:00:00`).toISOString();
@@ -21485,7 +21594,7 @@ function EnterpriseInteractionsModal({
     };
     const result = await onSave(
       { ...network, history: [...network.history, entry] },
-      "Interação registrada no histórico da rede.",
+      "Interação registrada na rede.",
     );
     if (result) {
       setTitle("");
@@ -21519,6 +21628,35 @@ function EnterpriseInteractionsModal({
       "Compromisso agendado e registrado nas interações da rede.",
     );
   };
+  const renderInteraction = (entry: EnterpriseHistory) => (
+    <article data-reminder-entity-id={entry.id} key={entry.id}>
+      <i />
+      <div>
+        <strong>{entry.title || entry.type}</strong>
+        <small>
+          {entry.type} · {dateTime(entry.createdAt)} · {entry.user}
+          {entry.unitId
+            ? ` · ${network.units.find((networkUnit) => networkUnit.id === entry.unitId)?.name ?? "Unidade"}`
+            : ""}
+        </small>
+        {entry.participants && <em>Participantes: {entry.participants}</em>}
+        <p>
+          <CommentContent text={entry.text} />
+        </p>
+        {entry.scheduledFor && (
+          <span>
+            <CalendarDays size={13} /> Agendado para{" "}
+            {dateTime(entry.scheduledFor)}
+          </span>
+        )}
+        {entry.meetingLink && (
+          <a href={entry.meetingLink} target="_blank" rel="noreferrer">
+            <ExternalLink size={13} /> Abrir link da reunião
+          </a>
+        )}
+      </div>
+    </article>
+  );
   return (
     <div
       className="drawer-backdrop enterprise-interactions-backdrop"
@@ -21560,7 +21698,7 @@ function EnterpriseInteractionsModal({
                   disabled={!canEdit}
                   onChange={(event) => setType(event.target.value)}
                 >
-                  {interactionTypes.map((entry) => (
+                  {enterpriseInteractionTypes.map((entry) => (
                     <option key={entry}>{entry}</option>
                   ))}
                 </select>
@@ -21633,57 +21771,34 @@ function EnterpriseInteractionsModal({
               </button>
             </div>
           </section>
-          <section className="enterprise-interaction-history">
+          <details className="enterprise-interaction-history enterprise-interaction-system-history">
+            <summary>
+              <span>
+                <Clock3 size={17} /> Histórico <b>{history.length}</b>
+              </span>
+              <ChevronDown size={16} aria-hidden="true" />
+            </summary>
+            <div className="enterprise-timeline">
+              <CommentHistory label="registros">
+                {history.length ? (
+                  history.map(renderInteraction)
+                ) : (
+                  <p>Nenhuma alteração registrada.</p>
+                )}
+              </CommentHistory>
+            </div>
+          </details>
+          <section className="enterprise-interaction-history enterprise-interaction-comments">
             <h3>
-              Histórico de interações <b>{network.history.length}</b>
+              <MessageSquareText size={17} /> Comentários{" "}
+              <b>{comments.length}</b>
             </h3>
             <div className="enterprise-timeline">
               <CommentHistory>
-                {network.history.length === 0 ? (
-                  <p>Nenhuma interação registrada.</p>
+                {comments.length ? (
+                  comments.map(renderInteraction)
                 ) : (
-                  network.history
-                    .slice()
-                    .reverse()
-                    .map((entry) => (
-                      <article
-                        data-reminder-entity-id={entry.id}
-                        key={entry.id}
-                      >
-                        <i />
-                        <div>
-                          <strong>{entry.title || entry.type}</strong>
-                          <small>
-                            {entry.type} · {dateTime(entry.createdAt)} ·{" "}
-                            {entry.user}
-                            {entry.unitId
-                              ? ` · ${network.units.find((networkUnit) => networkUnit.id === entry.unitId)?.name ?? "Unidade"}`
-                              : ""}
-                          </small>
-                          {entry.participants && (
-                            <em>Participantes: {entry.participants}</em>
-                          )}
-                          <p>
-                            <CommentContent text={entry.text} />
-                          </p>
-                          {entry.scheduledFor && (
-                            <span>
-                              <CalendarDays size={13} /> Agendado para{" "}
-                              {dateTime(entry.scheduledFor)}
-                            </span>
-                          )}
-                          {entry.meetingLink && (
-                            <a
-                              href={entry.meetingLink}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              <ExternalLink size={13} /> Abrir link da reunião
-                            </a>
-                          )}
-                        </div>
-                      </article>
-                    ))
+                  <p>Nenhum comentário registrado.</p>
                 )}
               </CommentHistory>
             </div>

@@ -52,6 +52,7 @@ public sealed class CommercialFollowupService(OperationsDbContext db, IOperation
             throw new DomainException("Confirme o ganho antes de encaminhar o acompanhamento.", 409);
         var detail = CommissionConfirmationService.Detail(lead.Description);
         if (detail["kind"]?.ToString() != "commercialLead") throw new DomainException("Os dados comerciais do card são inválidos.");
+        var observation = command.CommercialObservation?.Trim() ?? detail["saleObservation"]?.ToString() ?? "";
         var customerName = FirstText(detail["customer"]?.ToString(), lead.CustomerName);
         var isLia = command.Track == "lia";
         var targetModule = isLia ? "lia" : "cs";
@@ -80,10 +81,9 @@ public sealed class CommercialFollowupService(OperationsDbContext db, IOperation
         {
             var agendaId = command.AgendaId ?? throw new DomainException("Selecione uma agenda ativa.");
             var responsible = command.ResponsibleUserId ?? throw new DomainException("Selecione o responsável pelo agendamento.");
-            // Resolve the existing catalog on the server. Old workspace snapshots
-            // must not silently prevent the request or select an unrelated type.
-            var type = await db.AgendaTypes.AsNoTracking().FirstOrDefaultAsync(x => x.Active && x.Name.Trim().ToLower() == "treinamento", ct)
-                ?? throw new DomainException("O tipo Treinamento precisa estar ativo no cadastro da Agenda.");
+            var typeId = command.AgendaTypeId ?? throw new DomainException("Selecione o tipo de agendamento.");
+            var type = await db.AgendaTypes.AsNoTracking().SingleOrDefaultAsync(x => x.Active && x.Id == typeId, ct)
+                ?? throw new DomainException("O tipo de agendamento selecionado não está ativo. Atualize os tipos da Agenda e selecione novamente.");
             var status = await db.AgendaStatuses.AsNoTracking().FirstOrDefaultAsync(x => x.Active && x.Name.Trim().ToLower() == "agendado", ct)
                 ?? throw new DomainException("O status Agendado precisa estar ativo no cadastro da Agenda.");
             var startsAt = command.StartsAt!.Value;
@@ -123,6 +123,7 @@ public sealed class CommercialFollowupService(OperationsDbContext db, IOperation
                     ? $"Cliente enviado para acompanhamento de {trackLabel} com Kick off agendado em {date} às {time}."
                     : $"Cliente enviado para acompanhamento de {trackLabel}.", ["createdAt"] = now, ["actor"] = actor.DisplayName })
             };
+        journey["saleObservation"] = observation;
         var journeyId = await operations.CreateWorkItemAsync(new(isLia ? "lia" : "cs",
             isLia ? "Projeto LIA" : command.Track == "activation" ? "Acompanhamento de ativação" : "Acompanhamento de retenção",
             lead.Title, lead.CustomerId, customerName, owner, isLia ? "LIA" : $"Sucesso do Cliente · {trackLabel}",
@@ -133,6 +134,7 @@ public sealed class CommercialFollowupService(OperationsDbContext db, IOperation
                 version.Length == 0 ? null : version, null, null, null, null, null, null, null, null, null, null, null, null, null, null), actor, ct);
         if (clientId.Length > 0) detail["clientId"] = clientId;
         if (version.Length > 0) detail["version"] = version;
+        detail["saleObservation"] = observation;
         if (retentionContact)
         {
             var config = CommissionConfirmationService.Detail(funnels.FirstOrDefault(x => x.Name == detail["funnel"]?.ToString())?.Description ?? "{}");

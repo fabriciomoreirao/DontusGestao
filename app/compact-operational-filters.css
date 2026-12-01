@@ -118,7 +118,7 @@
 .app-shell
   .content
   .compact-operational-filters.lia-compact-filters
-  > label:first-child {
+  > label:first-child:not(.lia-search-filter) {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -128,7 +128,7 @@
   border: 1px solid var(--border);
   border-radius: 9px;
 }
-.app-shell .content .lia-compact-filters > label:first-child input {
+.app-shell .content .lia-compact-filters > label:first-child:not(.lia-search-filter) input {
   padding: 0;
   border: 0;
   background: transparent;

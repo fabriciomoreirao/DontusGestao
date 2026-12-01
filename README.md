@@ -42,6 +42,9 @@ são separadas por mês, mesmo quando a consulta abrange vários meses.
 Em **Contas estratégicas**, **Abrir acompanhamento** mantém a evolução,
 agendamentos, conferência e finalização dentro da própria unidade, sem criar um
 card em Acompanhamentos. Os vínculos antigos continuam disponíveis pela unidade.
+Nas interações da rede, os comentários e contatos manuais ficam em **Comentários**.
+Atualizações internas e demais alterações aparecem em **Histórico**, recolhido
+inicialmente, com contagem e expansão próprias. Os registros anteriores são preservados.
 No **Processo seletivo**, o quadro usa as etapas do processo, com etapas padrão
 quando não houver configuração, e mantém visíveis candidaturas de etapas antigas.
 O card mostra contato, currículo e evolução, com **Agendar entrevista** no topo.
@@ -50,9 +53,14 @@ Depois, selecione somente o tipo de acompanhamento: **Enviar sem agendamento**
 encaminha o card sem exigir ID e versão nem criar um compromisso. **Verificar
 horários disponíveis** mantém as regras de dias úteis, feriados, bloqueios e três
 compromissos por horário. Ao selecionar o horário, **Agendar e enviar** abre o
-modal de versão e ID. O backend usa os cadastros ativos **Treinamento** e
+modal de versão, ID e **Tipo de agendamento**, com os tipos ativos cadastrados nas
+configurações da Agenda. O backend valida o tipo selecionado e o status
 **Agendado**; reserva, encaminhamento e atualização do cliente são confirmados
 juntos. Falhas aparecem no modal, preservam o preenchimento e desfazem a operação.
+O encaminhamento também permite preencher **Observação comercial**, com ou sem
+agendamento. O texto é preservado no acompanhamento de destino e aparece no mesmo
+bloco **Observação da venda** usado na venda direta. No agendamento, essa observação
+pode ser revisada no modal, junto aos dados do cliente.
 Na **Agenda**, somente os status **Agendado** e **Concluído** ocupam o horário do
 responsável; os demais liberam esse horário. A troca para um status que ocupa
 horário também verifica conflitos.
@@ -62,6 +70,15 @@ em uso e Plus permanecem visíveis nos cards a partir de **Acompanhamento**, inc
 na conferência e após o encerramento. As seleções são preservadas nas mudanças de
 etapa e só podem ser alteradas em **Acompanhamento** ou **Conferência**, com
 salvamento automático e validação da regra pelo servidor.
+Nos indicadores desses acompanhamentos, a aba **Evolução de features** mostra
+cada alteração, scores, funcionalidades, responsável e autor. Os filtros usam a
+data da evolução e o responsável registrado naquele momento. Registros antigos
+sem responsável no histórico usam o responsável atual, com essa indicação na tela.
+
+Os indicadores do **CRM Retenção** reconhecem como sucesso o envio para onboarding,
+as etapas configuradas como ganho e os encaminhamentos registrados. O período é
+o mesmo do kanban: criação ou última atualização do card. Totais e resultados por
+colaborador consideram todos os registros filtrados antes da paginação.
 
 As listas oferecem o seletor **10 / 30 / 50 / 100** no canto superior esquerdo,
 com dez registros por padrão e retorno a dez ao reabrir a página. Pesquisa, filtros
@@ -592,6 +609,10 @@ foco e recolhida ao sair; os textos são lidos diretamente do formulário no env
 inclusive ao pressionar Enter sem sair do campo.
 
 ### Validação e cadastro do Acompanhamento LIA
+
+O mesmo ID de cliente pode aparecer em vários acompanhamentos LIA independentes,
+inclusive na inserção manual, na importação de concluídos e em encaminhamentos de
+cards comerciais distintos.
 
 Clientes encaminhados pelo Comercial entram em **1. Validação**, com responsável
 **Fila compartilhada**, inclusive quando já existe um Kick off agendado. Gere o

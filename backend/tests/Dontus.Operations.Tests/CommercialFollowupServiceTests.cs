@@ -9,6 +9,48 @@ namespace Dontus.Operations.Tests;
 public sealed class CommercialFollowupServiceTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Activation_preserves_the_commercial_observation_with_or_without_a_booking(bool scheduled)
+    {
+        await using var db = Context();
+        var (lead, actor, calendar) = await Seed(db);
+        var type = new AgendaType { Name = "Reunião" };
+        db.AddRange(type, new AgendaStatus { Name = "Agendado" });
+        await db.SaveChangesAsync();
+        var user = await db.Users.SingleAsync();
+        const string observation = "Cliente precisa priorizar a agenda.\nAlinhar com a gerente.";
+        var command = new SendCommercialFollowupCommand(lead.Id, lead.Version, "activation", "123456", "Essencial", "CS",
+            scheduled ? calendar.Id : null, scheduled ? user.Id : null,
+            scheduled ? DateTimeOffset.Parse("2026-11-27T14:00:00-03:00") : null,
+            "Instrução exclusiva do compromisso", scheduled ? type.Id : null, observation);
+        var journeyId = await Service(db).SendAsync(command, actor);
+        db.ChangeTracker.Clear();
+        var journey = await db.WorkItems.SingleAsync(item => item.Id == journeyId);
+        Assert.Equal(observation, JsonNode.Parse(journey.Description)!["saleObservation"]!.ToString());
+        var source = await db.WorkItems.SingleAsync(item => item.Id == lead.Id);
+        Assert.Equal(observation, JsonNode.Parse(source.Description)!["saleObservation"]!.ToString());
+        Assert.Equal(scheduled ? 1 : 0, await db.AgendaCommitments.CountAsync());
+        if (scheduled) Assert.Equal("Instrução exclusiva do compromisso", (await db.AgendaCommitments.SingleAsync()).Description);
+    }
+
+    [Fact]
+    public async Task Sending_from_a_different_commercial_card_can_create_another_lia_journey_for_the_same_client()
+    {
+        await using var db = Context();
+        var (firstLead, actor, _) = await Seed(db);
+        firstLead.Description = """{"kind":"commercialLead","stage":"Ganho","products":[{"product":"LIA","plan":"Essencial"}]}""";
+        var secondLead = new WorkItem { Module = "commercial", RecordType = firstLead.RecordType, Title = "Outro projeto", Owner = firstLead.Owner, Status = firstLead.Status, Description = firstLead.Description, CreatedBy = actor.Email };
+        db.WorkItems.Add(secondLead); await db.SaveChangesAsync();
+        foreach (var lead in new[] { firstLead, secondLead })
+            await Service(db).SendAsync(new(lead.Id, lead.Version, "lia", "123456", "Essencial", "CS", null, null, null, null), actor);
+        var cards = await db.WorkItems.Where(item => item.Module == "lia").ToArrayAsync();
+        Assert.Equal(2, cards.Length);
+        Assert.All(cards, item => Assert.Equal("123456", JsonNode.Parse(item.Description)!["clientId"]!.ToString()));
+        Assert.Equal(409, (await Assert.ThrowsAsync<DomainException>(() => Service(db).SendAsync(new(firstLead.Id, firstLead.Version, "lia", "123456", "Essencial", "CS", null, null, null, null), actor))).StatusCode);
+    }
+
+    [Theory]
     [InlineData("activation")]
     [InlineData("retention")]
     [InlineData("lia")]
@@ -36,18 +78,18 @@ public sealed class CommercialFollowupServiceTests
     [Theory]
     [InlineData("activation")]
     [InlineData("retention")]
-    public async Task Scheduling_resolves_training_and_scheduled_status_from_the_current_database_and_links_the_journey(string track)
+    public async Task Scheduling_uses_the_selected_active_type_without_requiring_training_and_links_the_journey(string track)
     {
         await using var db = Context();
         var (lead, actor, calendar) = await Seed(db);
-        var type = new AgendaType { Name = "Treinamento" };
+        var type = new AgendaType { Name = "Kick off personalizado" };
         var status = new AgendaStatus { Name = "Agendado" };
         db.AddRange(type, status, new AgendaType { Name = "Apresentação comercial" }, new AgendaStatus { Name = "Aguardando" });
         await db.SaveChangesAsync();
         var responsible = await db.Users.SingleAsync();
         var start = DateTimeOffset.Parse("2026-11-27T14:00:00-03:00");
         var result = await Service(db).SendAsync(new(lead.Id, lead.Version, track, "123456", "Essencial", "Coordenação CS",
-            calendar.Id, responsible.Id, start, "Preparar treinamento"), actor);
+            calendar.Id, responsible.Id, start, "Preparar reunião", type.Id), actor);
         var booking = Assert.Single(await db.AgendaCommitments.ToArrayAsync());
         Assert.Equal(type.Id, booking.AgendaTypeId); Assert.Equal(status.Id, booking.AgendaStatusId);
         Assert.Equal(start, booking.StartsAt); Assert.Equal(start.AddHours(1), booking.EndsAt);
@@ -62,18 +104,37 @@ public sealed class CommercialFollowupServiceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_missing_active_training_or_scheduled_status_returns_a_clear_error_before_creating_records(bool missingStatus)
+    public async Task An_inactive_selected_type_or_missing_scheduled_status_returns_an_error_before_creating_records(bool missingStatus)
     {
         await using var db = Context();
         var (lead, actor, calendar) = await Seed(db);
-        db.Add(new AgendaType { Name = "Treinamento", Active = missingStatus });
+        var type = new AgendaType { Name = "Reunião", Active = missingStatus };
+        db.Add(type);
         db.Add(new AgendaStatus { Name = "Agendado", Active = !missingStatus });
         await db.SaveChangesAsync();
         var user = await db.Users.SingleAsync();
         var error = await Assert.ThrowsAsync<DomainException>(() => Service(db).SendAsync(new(lead.Id, lead.Version, "activation", "123456", "Essencial", "CS",
-            calendar.Id, user.Id, DateTimeOffset.Parse("2026-11-27T14:00:00-03:00"), null), actor));
-        Assert.Contains(missingStatus ? "Agendado" : "Treinamento", error.Message);
+            calendar.Id, user.Id, DateTimeOffset.Parse("2026-11-27T14:00:00-03:00"), null, type.Id), actor));
+        Assert.Contains(missingStatus ? "Agendado" : "tipo de agendamento", error.Message);
         Assert.Empty(await db.AgendaCommitments.ToArrayAsync()); Assert.Single(await db.WorkItems.ToArrayAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Missing_or_unknown_type_does_not_fall_back_to_training(bool unknown)
+    {
+        await using var db = Context();
+        var (lead, actor, calendar) = await Seed(db);
+        db.AddRange(new AgendaType { Name = "Treinamento" }, new AgendaStatus { Name = "Agendado" });
+        await db.SaveChangesAsync();
+        var user = await db.Users.SingleAsync();
+        var error = await Assert.ThrowsAsync<DomainException>(() => Service(db).SendAsync(new(lead.Id, lead.Version, "activation", "123456", "Essencial", "CS",
+            calendar.Id, user.Id, DateTimeOffset.Parse("2026-11-27T14:00:00-03:00"), null, unknown ? Guid.NewGuid() : null), actor));
+        Assert.Equal(400, error.StatusCode);
+        Assert.Contains("tipo de agendamento", error.Message);
+        Assert.Empty(await db.AgendaCommitments.ToArrayAsync());
+        Assert.Single(await db.WorkItems.ToArrayAsync());
     }
 
     [Theory]

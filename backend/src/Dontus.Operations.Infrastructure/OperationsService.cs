@@ -1095,8 +1095,8 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
 
         if (TryReadJourneyIdentity(command.Description, out var journeyKind, out var clientId, out var journeyTrack) &&
             !string.IsNullOrWhiteSpace(clientId) &&
-            !(journeyKind.Equals("csJourney", StringComparison.OrdinalIgnoreCase) && journeyTrack.Equals("retention", StringComparison.OrdinalIgnoreCase)) &&
-            (journeyKind.Equals("csJourney", StringComparison.OrdinalIgnoreCase) || journeyKind.Equals("liaJourney", StringComparison.OrdinalIgnoreCase)))
+            journeyKind.Equals("csJourney", StringComparison.OrdinalIgnoreCase) &&
+            !journeyTrack.Equals("retention", StringComparison.OrdinalIgnoreCase))
         {
             var module = command.Module.Trim();
             var candidates = await db.WorkItems.AsNoTracking()
@@ -1165,14 +1165,6 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
                 if (LiaJourneyValidationPolicy.FromCommercial(liaDetail)) item.Owner = LiaJourneyValidationPolicy.SharedQueue;
                 liaDetail.Remove("validationConfirmedAt"); liaDetail.Remove("validationConfirmedBy");
                 item.Description = liaDetail.ToJsonString();
-                var liaClientId = liaDetail["clientId"]?.ToString()?.Trim();
-                if (!string.IsNullOrEmpty(liaClientId))
-                {
-                    var descriptions = await db.WorkItems.AsNoTracking().Where(entry => entry.Module == "lia" && entry.RecordType != "Ajuste de Prompt")
-                        .Select(entry => entry.Description).ToListAsync(cancellationToken);
-                    if (descriptions.Any(description => CommissionConfirmationService.Detail(description)["clientId"]?.ToString()?.Trim() == liaClientId))
-                        throw new DomainException("Este ID de cliente já está no acompanhamento LIA.", 409);
-                }
                 if (item.Status == "Concluida" && !await db.Users.AnyAsync(user => user.Active && user.BlockedAt == null && user.DisplayName == item.Owner, cancellationToken))
                     throw new DomainException("Selecione um colaborador ativo como responsável pelo cliente importado.");
             }

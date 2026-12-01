@@ -5,6 +5,7 @@ import PaginatedItems from "@/app/PaginatedItems";
 import CustomerSelect from "@/app/CustomerSelect";
 
 import "./task-search-filters.css";
+import "./task-detail-workspace.css";
 import {
   taskDeliveryDate,
   taskPriorityRequest,
@@ -18,6 +19,7 @@ import CommentInput, { CommentContent } from "@/app/CommentInput";
 import CommentEditor from "@/app/CommentEditor";
 import FormattedText from "@/app/FormattedText";
 import ReminderAction, { openAgendaComposer } from "@/app/ReminderAction";
+import { BaseAccessButton } from "@/app/BaseAccess";
 import DepartmentApproverFields from "@/app/DepartmentApproverFields";
 
 import { beginKanbanDrag, readKanbanDrop } from "@/lib/kanban-drag";
@@ -34,7 +36,7 @@ import { useReminderFilter } from "@/app/ReminderFilters";
 
 import {
   ClipboardList,
-  Zap,
+  MoreHorizontal,
   FileSpreadsheet,
   Layers,
   Flag,
@@ -74,7 +76,6 @@ import {
   FormEvent,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -830,7 +831,8 @@ export default function TasksModule({
             <footer className="operation-board-footer filter-row-summary">
               <div className="task-board-summary">
                 <span>
-                  <b>{filtered.length}</b> {filtered.length === 1 ? "tarefa" : "tarefas"}
+                  <b>{filtered.length}</b>{" "}
+                  {filtered.length === 1 ? "tarefa" : "tarefas"}
                 </span>
               </div>
               <div className="task-board-view-controls">
@@ -1901,6 +1903,85 @@ function EditTaskModal({
   );
 }
 
+function TaskDirectEdit({
+  value,
+  label,
+  multiline = false,
+  disabled,
+  onSave,
+}: {
+  value: string;
+  label: string;
+  multiline?: boolean;
+  disabled: boolean;
+  onSave: (draft: string) => Promise<boolean>;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const dirty = useRef(false);
+  const saved = useRef(value);
+  useEffect(() => {
+    saved.current = value;
+    if (!dirty.current) setDraft(value);
+  }, [value]);
+  const save = async () => {
+    if (saving || disabled || draft === saved.current) return;
+    if (multiline && !draft.trim()) {
+      setError("A descrição é obrigatória.");
+      return;
+    }
+    if (!multiline && draft && !Number.isFinite(Date.parse(draft))) {
+      setError("Informe uma data válida.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      if (await onSave(draft)) {
+        dirty.current = false;
+        saved.current = draft;
+      } else
+        setError(
+          "Não foi possível salvar. Edite o campo e saia dele para tentar novamente.",
+        );
+    } catch {
+      setError(
+        "Não foi possível salvar. Seu texto foi mantido para tentar novamente.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+  const props = {
+    value: draft,
+    "aria-label": label,
+    "aria-invalid": Boolean(error),
+    disabled: disabled || saving,
+    onChange: (
+      event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+    ) => {
+      dirty.current = true;
+      setDraft(event.target.value);
+      setError("");
+    },
+    onBlur: () => {
+      void save();
+    },
+  };
+  return (
+    <div className="task-direct-edit">
+      {multiline ? (
+        <textarea {...props} rows={3} />
+      ) : (
+        <input {...props} type="datetime-local" />
+      )}
+      {saving && <small role="status">Salvando…</small>}
+      {error && <small role="alert">{error}</small>}
+    </div>
+  );
+}
+
 export function TaskDetail({
   linkedDevelopmentItems = [],
   task,
@@ -1949,18 +2030,6 @@ export function TaskDetail({
   const [commentLimit, setCommentLimit] = useState(5);
   const [historyLimit, setHistoryLimit] = useState(5);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const historyCard = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const card = historyCard.current;
-    if (!historyOpen || !card) return;
-    const reveal = () =>
-      card.scrollIntoView({ block: "nearest", behavior: "instant" });
-    const observer = new ResizeObserver(reveal);
-    observer.observe(card);
-    if (card.parentElement) observer.observe(card.parentElement);
-    reveal();
-    return () => observer.disconnect();
-  }, [historyOpen]);
   const commentsByDate = useMemo(
     () =>
       [...task.comments].sort(
@@ -2025,6 +2094,34 @@ export function TaskDetail({
       collaborator.email.toLocaleLowerCase() === user.email.toLocaleLowerCase(),
   );
   const currentUserId = currentCollaborator?.id;
+  const canEditDetails = Boolean(
+    currentUserId && task.creatorUserId === currentUserId,
+  );
+  const localDeadline = (() => {
+    const deadline = taskDeliveryDate(task);
+    if (!deadline) return "";
+    const date = new Date(deadline);
+    date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+    return date.toISOString().slice(0, 16);
+  })();
+  const saveDetail = async (field: "description" | "dueAt", draft: string) => {
+    if (!canEditDetails || busy) return false;
+    const result = await operate(
+      {
+        action: "updateTaskDetails",
+        taskId: task.id,
+        version: task.version,
+        taskDetailField: field,
+        ...(field === "description"
+          ? { description: draft.trim() }
+          : { dueAt: draft ? new Date(draft).toISOString() : null }),
+      },
+      field === "description"
+        ? "Descrição atualizada."
+        : "Prazo de entrega atualizado.",
+    );
+    return Boolean(result);
+  };
   const canRequestPriority = canRequestTaskPriority(
     canEdit,
     user.isCoordinator,
@@ -2115,6 +2212,7 @@ export function TaskDetail({
   };
   return (
     <Overlay
+      className="task-detail-workspace"
       title={task.title}
       titleAccessory={
         <>
@@ -2123,7 +2221,6 @@ export function TaskDetail({
             <UsersRound size={15} />
             {task.departmentName || "Setor não informado"}
           </span>
-          <TaskDeliveryDeadline task={task} />
           <TaskPriorityBadge history={task.history} />
         </>
       }
@@ -2134,10 +2231,7 @@ export function TaskDetail({
       detail
       headerMeta={
         <>
-          <TaskClientStateBadge state={task.clientNotificationState} />
-          <span className="task-header-subtitle">
-            Última atualização em {dt(task.updatedAt)}
-          </span>
+          <span className="task-current-status">{task.statusName}</span>
         </>
       }
       headerActions={
@@ -2165,6 +2259,51 @@ export function TaskDetail({
               }}
               compact={false}
             />
+          )}
+          {canSchedule && (
+            <button
+              type="button"
+              className="task-agenda-action agenda-detail-action"
+              onClick={() =>
+                openAgendaComposer({
+                  module: "tasks",
+                  entityId: task.id,
+                  clientId: task.customerCode,
+                  customerName: task.customerName,
+                  title: task.title,
+                  summary: task.description,
+                })
+              }
+            >
+              <CalendarDays size={15} />
+              Agendar
+            </button>
+          )}
+          <BaseAccessButton
+            clientId={task.customerCode}
+            customerId={task.customerId}
+            customerName={task.customerName}
+            title={task.title}
+            className="task-agenda-action"
+          />
+          {canRequestPriority && (
+            <button
+              type="button"
+              className="task-priority-action"
+              disabled={busy}
+              onClick={() =>
+                void operate(
+                  {
+                    action: "generateTaskPriority",
+                    taskId: task.id,
+                    version: task.version,
+                  },
+                  "Aviso de prioridade enviado ao responsável, aprovador e coordenadores do setor.",
+                )
+              }
+            >
+              <Flag size={15} /> Gerar prioridade
+            </button>
           )}
           {linkedDevelopment || developmentSubtaskId ? (
             <button
@@ -2201,409 +2340,430 @@ export function TaskDetail({
               </button>
             )
           )}
-          {canSchedule && (
-            <button
-              type="button"
-              className="task-agenda-action agenda-detail-action"
-              onClick={() =>
-                openAgendaComposer({
-                  module: "tasks",
-                  entityId: task.id,
-                  clientId: task.customerCode,
-                  customerName: task.customerName,
-                  title: task.title,
-                  summary: task.description,
-                })
-              }
-            >
-              <CalendarDays size={15} />
-              Agendar
-            </button>
-          )}
-          {canRequestPriority && (
-            <button
-              type="button"
-              className="task-priority-action"
-              disabled={busy}
-              onClick={() =>
-                void operate(
-                  {
-                    action: "generateTaskPriority",
-                    taskId: task.id,
-                    version: task.version,
-                  },
-                  "Aviso de prioridade enviado ao responsável, aprovador e coordenadores do setor.",
-                )
-              }
-            >
-              <Flag size={15} />
-              Gerar prioridade
-            </button>
-          )}
-        </>
-      }
-      headerWorkflow={
-        <>
-          {(canApprove || directComplete) &&
-            finalStatus &&
-            (awaitingApproval || (directComplete && !task.completedAt)) && (
-              <button
-                className="task-complete-button"
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void operate(
-                    {
-                      action: "changeTaskStatus",
-                      taskId: task.id,
-                      statusId: finalStatus.id,
-                      justification: directComplete
-                        ? "Concluída pelo coordenador responsável."
-                        : "Aprovada pela coordenação.",
-                      version: task.version,
-                    },
-                    directComplete
-                      ? "Tarefa concluída com sucesso."
-                      : "Tarefa aprovada e concluída com sucesso.",
-                  )
-                }
-              >
-                <CheckCircle2 size={17} />{" "}
-                {directComplete ? "Concluir tarefa" : "Aprovar e concluir"}
-              </button>
-            )}
-          {canApprove && task.completedAt && resumeStatus && (
-            <button
-              className="task-resume-control"
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                void operate(
-                  {
-                    action: "changeTaskStatus",
-                    taskId: task.id,
-                    statusId: resumeStatus.id,
-                    justification: "Tarefa retomada.",
-                    version: task.version,
-                  },
-                  "Tarefa retomada com sucesso.",
-                )
-              }
-            >
-              <RotateCcw size={16} /> Retomar tarefa
-            </button>
-          )}
         </>
       }
     >
       <div className="task-detail-layout">
         <main className="task-detail-main-column">
           {" "}
-          <section className="task-description-card">
-            <div className="task-description-surface">
-              <h3>
-                <FileText size={22} /> Descrição da tarefa
-              </h3>
-              <p>{task.description}</p>
-            </div>
-          </section>
-          <section className="task-files-panel">
-            <header>
-              <h3>
-                <button
-                  type="button"
-                  className="task-attachment-trigger"
-                  disabled={!canEdit || busy}
-                  onClick={() => attachmentInput.current?.click()}
-                  title={
-                    canEdit
-                      ? "Adicionar imagens, vídeos ou documentos"
-                      : "Anexos da tarefa"
-                  }
-                >
-                  <Paperclip size={21} />
-                  Anexos
-                </button>
-              </h3>
-              <span>
-                {task.attachments?.length ?? 0}{" "}
-                {(task.attachments?.length ?? 0) === 1 ? "arquivo" : "arquivos"}
-              </span>
-            </header>
-            <input
-              key={fileInputKey}
-              ref={attachmentInput}
-              type="file"
-              hidden
-              multiple
-              disabled={!canEdit || busy}
-              onChange={(event) =>
-                void selectAndUploadAttachments(
-                  Array.from(event.currentTarget.files ?? []),
-                )
-              }
-            />
-            {task.attachments?.length ? (
-              <div
-                className={`task-attachment-grid ${task.attachments.length > 1 ? "multiple" : "single"}`}
-              >
-                {task.attachments.map((attachment) => (
-                  <TaskAttachmentPreview
-                    key={attachment.id}
-                    attachment={attachment}
-                    canDelete={canEdit}
-                    busy={busy}
-                    onDelete={deleteAttachment}
-                    onPreview={setAttachmentPreview}
-                  />
-                ))}
+          <div className="task-content-card">
+            <dl className="task-overview-strip" aria-label="Resumo da tarefa">
+              <div>
+                <dt>
+                  <UserRound size={18} /> ID do cliente
+                </dt>
+                <dd>{task.customerCode || "Não vinculado"}</dd>
               </div>
-            ) : (
-              <p className="task-attachment-empty">
-                Nenhum arquivo anexado.
-                {canEdit && " Clique em Anexos para adicionar."}
-              </p>
-            )}
-            {attachmentFiles.length > 0 && (
-              <div className="task-upload-pending" role="status">
+              <div>
+                <dt>
+                  <CalendarDays size={18} /> Criação
+                </dt>
+                <dd>{dt(task.createdAt)}</dd>
+              </div>
+              <div
+                className={
+                  "task-overview-priority " +
+                  (/alta|urgente|cr[ií]tica/i.test(task.priorityName)
+                    ? "high"
+                    : "")
+                }
+              >
+                <dt>
+                  <Flag size={18} /> Prioridade
+                </dt>
+                <dd>{task.priorityName}</dd>
+              </div>
+              <div>
+                <dt>
+                  <CalendarDays size={18} /> Entrega
+                </dt>
+                <dd>
+                  {canEditDetails ? (
+                    <TaskDirectEdit
+                      key={task.id + "-due"}
+                      label="Prazo de entrega"
+                      value={localDeadline}
+                      disabled={busy}
+                      onSave={(draft) => saveDetail("dueAt", draft)}
+                    />
+                  ) : (
+                    <span>
+                      {taskDeliveryDate(task)
+                        ? dt(taskDeliveryDate(task))
+                        : "Não definida"}
+                    </span>
+                  )}
+                </dd>
+              </div>
+            </dl>
+            <section className="task-description-card">
+              <div className="task-description-surface">
+                <div className="task-description-heading">
+                  <h3>
+                    <FileText size={19} /> Descrição
+                  </h3>
+                </div>
+                {canEditDetails ? (
+                  <TaskDirectEdit
+                    key={task.id + "-description"}
+                    multiline
+                    label="Descrição da tarefa"
+                    value={task.description}
+                    disabled={busy}
+                    onSave={(draft) => saveDetail("description", draft)}
+                  />
+                ) : (
+                  <p>
+                    <FormattedText text={task.description} />
+                  </p>
+                )}
+              </div>
+            </section>
+            <section className="task-files-panel">
+              <header>
+                <h3>
+                  <Paperclip size={18} /> Anexos
+                </h3>
                 <span>
-                  {attachmentFiles.length} arquivo(s){" "}
-                  {busy ? "em envio" : "pendente(s)"}
+                  {task.attachments?.length ?? 0}{" "}
+                  {(task.attachments?.length ?? 0) === 1
+                    ? "arquivo"
+                    : "arquivos"}
                 </span>
-                {!busy && (
+                {canEdit && (
                   <button
                     type="button"
-                    onClick={() =>
-                      void selectAndUploadAttachments(attachmentFiles)
+                    className="task-attachment-trigger"
+                    disabled={!canEdit || busy}
+                    onClick={() => attachmentInput.current?.click()}
+                    title={
+                      canEdit
+                        ? "Adicionar imagens, vídeos ou documentos"
+                        : "Anexos da tarefa"
                     }
                   >
-                    Reenviar
+                    <Plus size={15} />
+                    Adicionar
+                  </button>
+                )}
+              </header>
+              <input
+                key={fileInputKey}
+                ref={attachmentInput}
+                type="file"
+                hidden
+                multiple
+                disabled={!canEdit || busy}
+                onChange={(event) =>
+                  void selectAndUploadAttachments(
+                    Array.from(event.currentTarget.files ?? []),
+                  )
+                }
+              />
+              {task.attachments?.length ? (
+                <div
+                  className={`task-attachment-grid ${task.attachments.length > 1 ? "multiple" : "single"}`}
+                >
+                  {task.attachments.map((attachment) => (
+                    <TaskAttachmentPreview
+                      key={attachment.id}
+                      attachment={attachment}
+                      canDelete={canEdit}
+                      busy={busy}
+                      onDelete={deleteAttachment}
+                      onPreview={setAttachmentPreview}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <p className="task-attachment-empty">
+                  Nenhum arquivo anexado.
+                  {canEdit && " Clique em Adicionar para anexar arquivos."}
+                </p>
+              )}
+              {attachmentFiles.length > 0 && (
+                <div className="task-upload-pending" role="status">
+                  <span>
+                    {attachmentFiles.length} arquivo(s){" "}
+                    {busy ? "em envio" : "pendente(s)"}
+                  </span>
+                  {!busy && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void selectAndUploadAttachments(attachmentFiles)
+                      }
+                    >
+                      Reenviar
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+          </div>
+          <section className="task-conversation-card">
+            <div
+              className="task-activity-tabs"
+              role="tablist"
+              aria-label="Atividade da tarefa"
+              onKeyDown={(event) => {
+                if (
+                  !["ArrowLeft", "ArrowRight", "Home", "End"].includes(
+                    event.key,
+                  )
+                )
+                  return;
+                event.preventDefault();
+                const next =
+                  event.key === "Home"
+                    ? false
+                    : event.key === "End"
+                      ? true
+                      : !historyOpen;
+                setHistoryOpen(next);
+                event.currentTarget
+                  .querySelectorAll<HTMLButtonElement>('[role="tab"]')
+                  [next ? 1 : 0]?.focus();
+              }}
+            >
+              <button
+                type="button"
+                role="tab"
+                id={"task-comments-tab-" + task.id}
+                aria-selected={!historyOpen}
+                aria-controls={"task-comments-panel-" + task.id}
+                tabIndex={historyOpen ? -1 : 0}
+                onClick={() => setHistoryOpen(false)}
+              >
+                <MessageSquareText size={18} /> Comentários{" "}
+                <span>{task.comments.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id={"task-history-tab-" + task.id}
+                aria-selected={historyOpen}
+                aria-controls={"task-history-" + task.id}
+                tabIndex={historyOpen ? 0 : -1}
+                onClick={() => setHistoryOpen(true)}
+              >
+                <History size={18} /> Histórico
+              </button>
+            </div>
+            <div
+              className="task-activity-panel"
+              role="tabpanel"
+              id={"task-comments-panel-" + task.id}
+              aria-labelledby={"task-comments-tab-" + task.id}
+              hidden={historyOpen}
+            >
+              <div className="task-comments">
+                {task.comments.length === 0 ? (
+                  <p className="task-empty-message">
+                    Nenhum comentário registrado.
+                  </p>
+                ) : (
+                  commentsByDate.slice(-commentLimit).map((c) => (
+                    <article
+                      key={c.id}
+                      className={`task-comment-entry${currentUserId === c.authorUserId ? " own" : ""}`}
+                    >
+                      <CollaboratorAvatar
+                        collaborator={module.collaborators.find(
+                          (item) => item.id === c.authorUserId,
+                        )}
+                      />
+                      <div>
+                        <header className="task-comment-head">
+                          <b>{c.authorName}</b>
+                          <time>{dt(c.createdAt)}</time>
+                          {canInteract &&
+                            currentUserId === c.authorUserId &&
+                            editingCommentId !== c.id && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCommentId(c.id);
+                                  setEditingCommentBody(c.body);
+                                }}
+                                aria-label="Editar comentário"
+                              >
+                                <Pencil size={13} />
+                              </button>
+                            )}
+                        </header>
+                        {canInteract && editingCommentId === c.id ? (
+                          <div
+                            data-comment-composer="true"
+                            className="task-comment-editor"
+                          >
+                            <CommentInput
+                              data-comment-input="true"
+                              value={editingCommentBody}
+                              onChange={(event) =>
+                                setEditingCommentBody(event.target.value)
+                              }
+                              rows={3}
+                            />
+                            <span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCommentId("");
+                                  setEditingCommentBody("");
+                                }}
+                              >
+                                Cancelar
+                              </button>
+                              <button
+                                type="button"
+                                className="primary-button"
+                                disabled={busy || !editingCommentBody.trim()}
+                                onClick={async () => {
+                                  const result = await operate(
+                                    {
+                                      action: "updateTaskComment",
+                                      taskId: task.id,
+                                      id: c.id,
+                                      body: editingCommentBody,
+                                    },
+                                    "Comentário atualizado.",
+                                  );
+                                  if (result) {
+                                    setEditingCommentId("");
+                                    setEditingCommentBody("");
+                                  }
+                                }}
+                              >
+                                Salvar
+                              </button>
+                            </span>
+                          </div>
+                        ) : (
+                          c.body && (
+                            <p>
+                              <CommentContent text={c.body} />
+                            </p>
+                          )
+                        )}
+                        {c.attachments?.length > 0 && (
+                          <div className="comment-attachments">
+                            {c.attachments.map((file) => (
+                              <div key={file.id} className="task-comment-file">
+                                {isImageFile(file.fileName) ||
+                                isVideoFile(file.fileName) ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setAttachmentPreview({
+                                        url: file.url,
+                                        name: file.fileName,
+                                        video: isVideoFile(file.fileName),
+                                      })
+                                    }
+                                  >
+                                    <Paperclip size={13} /> Visualizar{" "}
+                                    {file.fileName}
+                                  </button>
+                                ) : (
+                                  <a
+                                    href={file.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    <Paperclip size={13} /> {file.fileName}
+                                  </a>
+                                )}
+                                {canEdit && (
+                                  <button
+                                    type="button"
+                                    className="task-comment-file-delete"
+                                    disabled={busy}
+                                    aria-label={
+                                      "Excluir anexo " + file.fileName
+                                    }
+                                    title="Excluir anexo"
+                                    onClick={() =>
+                                      void deleteAttachment(file.id)
+                                    }
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  ))
+                )}
+              </div>
+              {task.comments.length > commentLimit && (
+                <button
+                  type="button"
+                  className="task-see-more"
+                  onClick={() => setCommentLimit((value) => value + 5)}
+                >
+                  <ChevronDown size={15} />
+                  Ver mais comentários ({task.comments.length - commentLimit})
+                </button>
+              )}
+              {canEdit && (
+                <TaskCommentComposer
+                  key={task.id}
+                  taskId={task.id}
+                  busy={busy}
+                  operate={operate}
+                  uploadAttachments={uploadAttachments}
+                  onPreview={setAttachmentPreview}
+                />
+              )}
+            </div>
+            <section
+              className="task-history-card task-activity-panel"
+              role="tabpanel"
+              id={"task-history-" + task.id}
+              aria-labelledby={"task-history-tab-" + task.id}
+              hidden={!historyOpen}
+            >
+              <div className="task-history-content" hidden={!historyOpen}>
+                <div className="task-history">
+                  {historyByDate.slice(0, historyLimit).map((h) => (
+                    <article key={h.id}>
+                      <i />
+                      <div>
+                        <b>{h.summary}</b>
+                        <small>
+                          {h.actorName} · {dt(h.createdAt)}
+                        </small>
+                        {h.justification && (
+                          <p>Justificativa: {h.justification}</p>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+                {task.history.length > historyLimit && (
+                  <button
+                    type="button"
+                    className="task-see-more"
+                    onClick={() => setHistoryLimit((value) => value + 5)}
+                  >
+                    <ChevronDown size={15} />
+                    Ver mais histórico ({task.history.length - historyLimit})
                   </button>
                 )}
               </div>
-            )}
-          </section>
-          <section className="task-conversation-card">
-            <header>
-              <h3>
-                <MessageSquareText size={17} /> Comentários
-              </h3>
-              <span>
-                ({Math.min(commentLimit, task.comments.length)} últimos)
-              </span>
-            </header>
-            <div className="task-comments">
-              {task.comments.length === 0 ? (
-                <p className="task-empty-message">
-                  Nenhum comentário registrado.
-                </p>
-              ) : (
-                commentsByDate.slice(-commentLimit).map((c) => (
-                  <article
-                    key={c.id}
-                    className={`task-comment-entry${currentUserId === c.authorUserId ? " own" : ""}`}
-                  >
-                    <CollaboratorAvatar
-                      collaborator={module.collaborators.find(
-                        (item) => item.id === c.authorUserId,
-                      )}
-                    />
-                    <div>
-                      <header className="task-comment-head">
-                        <b>{c.authorName}</b>
-                        <time>{dt(c.createdAt)}</time>
-                        {canInteract &&
-                          currentUserId === c.authorUserId &&
-                          editingCommentId !== c.id && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingCommentId(c.id);
-                                setEditingCommentBody(c.body);
-                              }}
-                              aria-label="Editar comentário"
-                            >
-                              <Pencil size={13} />
-                            </button>
-                          )}
-                      </header>
-                      {canInteract && editingCommentId === c.id ? (
-                        <div
-                          data-comment-composer="true"
-                          className="task-comment-editor"
-                        >
-                          <CommentInput
-                            data-comment-input="true"
-                            value={editingCommentBody}
-                            onChange={(event) =>
-                              setEditingCommentBody(event.target.value)
-                            }
-                            rows={3}
-                          />
-                          <span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingCommentId("");
-                                setEditingCommentBody("");
-                              }}
-                            >
-                              Cancelar
-                            </button>
-                            <button
-                              type="button"
-                              className="primary-button"
-                              disabled={busy || !editingCommentBody.trim()}
-                              onClick={async () => {
-                                const result = await operate(
-                                  {
-                                    action: "updateTaskComment",
-                                    taskId: task.id,
-                                    id: c.id,
-                                    body: editingCommentBody,
-                                  },
-                                  "Comentário atualizado.",
-                                );
-                                if (result) {
-                                  setEditingCommentId("");
-                                  setEditingCommentBody("");
-                                }
-                              }}
-                            >
-                              Salvar
-                            </button>
-                          </span>
-                        </div>
-                      ) : (
-                        c.body && (
-                          <p>
-                            <CommentContent text={c.body} />
-                          </p>
-                        )
-                      )}
-                      {c.attachments?.length > 0 && (
-                        <div className="comment-attachments">
-                          {c.attachments.map((file) =>
-                            isImageFile(file.fileName) ||
-                            isVideoFile(file.fileName) ? (
-                              <button
-                                type="button"
-                                key={file.id}
-                                onClick={() =>
-                                  setAttachmentPreview({
-                                    url: file.url,
-                                    name: file.fileName,
-                                    video: isVideoFile(file.fileName),
-                                  })
-                                }
-                              >
-                                <Paperclip size={13} /> Visualizar{" "}
-                                {file.fileName}
-                              </button>
-                            ) : (
-                              <a
-                                href={file.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                key={file.id}
-                              >
-                                <Paperclip size={13} /> {file.fileName}
-                              </a>
-                            ),
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </article>
-                ))
-              )}
-            </div>
-            {task.comments.length > commentLimit && (
-              <button
-                type="button"
-                className="task-see-more"
-                onClick={() => setCommentLimit((value) => value + 5)}
-              >
-                <ChevronDown size={15} />
-                Ver mais comentários ({task.comments.length - commentLimit})
-              </button>
-            )}
-            {canEdit && (
-              <TaskCommentComposer
-                key={task.id}
-                taskId={task.id}
-                busy={busy}
-                operate={operate}
-                uploadAttachments={uploadAttachments}
-                onPreview={setAttachmentPreview}
-              />
-            )}
+            </section>
           </section>
         </main>
         <aside className="task-detail-side-column">
-          <section className="task-detail-summary">
-            <header>
-              <Clipboard size={18} />
-              <strong>Resumo</strong>
-            </header>
-            <div>
-              <FileText size={18} />
-              <span>
-                <small>ID</small>
-                <strong>{task.customerCode || "Não vinculado"}</strong>
-              </span>
-            </div>
-            <div>
-              <Layers size={18} />
-              <span>
-                <small>Tipo</small>
-                <strong>{task.typeName}</strong>
-              </span>
-            </div>
-            <div
-              className={`task-summary-priority ${/alta|urgente|cr[ií]tica/i.test(task.priorityName) ? "high" : ""}`}
-            >
-              <Flag size={18} />
-              <span>
-                <small>Prioridade</small>
-                <strong>{task.priorityName}</strong>
-              </span>
-            </div>
-            <div>
-              <CalendarDays size={18} />
-              <span>
-                <small>Criação</small>
-                <strong>{dt(task.createdAt)}</strong>
-              </span>
-            </div>
-            <div>
-              <History size={18} />
-              <span>
-                <small>Atualização</small>
-                <strong>{dt(task.updatedAt)}</strong>
-              </span>
-            </div>
-            <div className="task-summary-owner">
-              <UserRound size={18} />
-              <span>
-                <small>Responsável</small>
-                <strong>{task.assigneeName}</strong>
-              </span>
-            </div>
-          </section>{" "}
           <section className="task-actions-panel">
             <header>
-              <div>
-                <span>AÇÕES DA TAREFA</span>
-                <h3>
-                  <Zap size={22} />
-                  Ações da tarefa
-                </h3>
-              </div>
-              <p>
-                Use os controles abaixo para alterar o fluxo ou solicitar uma
-                ação.
-              </p>
+              <h3>
+                <Settings size={19} /> Gestão da tarefa
+              </h3>
             </header>
             <div className="task-action-fields">
               <div className="task-responsible-transfer">
@@ -2766,60 +2926,57 @@ export function TaskDetail({
                 </label>
               )}
             </div>
-            <div className="task-action-buttons">
-              <button
-                className={`contact-action ${task.clientNotificationState === "Avisar Cliente" ? "selected" : ""}`}
-                type="button"
-                disabled={busy || !canInteract}
-                onClick={() => setClientNoticeOpen(true)}
-              >
-                <Bell size={15} /> Avisar cliente
-              </button>
-              <button
-                className="whatsapp-action"
-                onClick={() => {
-                  const url = desktopWhatsappUrl(task.clientWhatsApp);
-                  if (url) window.location.href = url;
-                }}
-              >
-                <MessageSquareText size={15} /> Abrir no WhatsApp
-              </button>
-              <button
-                className={`notify-action ${task.clientNotificationState === "Cliente Informado" ? "selected" : ""}`}
-                disabled={busy || !canInteract}
-                onClick={() =>
-                  void operate(
-                    {
-                      action: "communicateWithClient",
-                      taskId: task.id,
-                      clientAction: "clientInformed",
-                      channel: "Interno",
-                      message: `Cliente informado sobre a tarefa ${task.protocol}.`,
-                    },
-                    "Cliente marcado como informado.",
-                  )
-                }
-              >
-                <CheckCircle2 size={15} /> Cliente informado
-              </button>
-              <button
-                className={`no-need-action ${task.clientNotificationState === "Sem Necessidade" ? "selected" : ""}`}
-                disabled={busy || !canInteract}
-                onClick={() =>
-                  void operate(
-                    {
-                      action: "communicateWithClient",
-                      taskId: task.id,
-                      clientAction: "noNeed",
-                      channel: "Interno",
-                      message: "Sem necessidade de comunicação com o cliente.",
-                    },
-                    "Tarefa marcada sem necessidade de aviso.",
-                  )
-                }
-              >
-                <Check size={15} /> Sem necessidade
-              </button>
+            <div className="task-workflow-actions">
+              {(canApprove || directComplete) &&
+                finalStatus &&
+                (awaitingApproval || (directComplete && !task.completedAt)) && (
+                  <button
+                    className="task-complete-button"
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void operate(
+                        {
+                          action: "changeTaskStatus",
+                          taskId: task.id,
+                          statusId: finalStatus.id,
+                          justification: directComplete
+                            ? "Concluída pelo coordenador responsável."
+                            : "Aprovada pela coordenação.",
+                          version: task.version,
+                        },
+                        directComplete
+                          ? "Tarefa concluída com sucesso."
+                          : "Tarefa aprovada e concluída com sucesso.",
+                      )
+                    }
+                  >
+                    <CheckCircle2 size={17} />{" "}
+                    {directComplete ? "Concluir tarefa" : "Aprovar e concluir"}
+                  </button>
+                )}
+              {canApprove && task.completedAt && resumeStatus && (
+                <button
+                  className="task-resume-control"
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void operate(
+                      {
+                        action: "changeTaskStatus",
+                        taskId: task.id,
+                        statusId: resumeStatus.id,
+                        justification: "Tarefa retomada.",
+                        version: task.version,
+                      },
+                      "Tarefa retomada com sucesso.",
+                    )
+                  }
+                >
+                  <RotateCcw size={16} /> Retomar tarefa
+                </button>
+              )}
+
               {canRunWorkflow &&
                 approvalStatus &&
                 !task.completedAt &&
@@ -2845,54 +3002,69 @@ export function TaskDetail({
                   </button>
                 )}
             </div>
-          </section>{" "}
-          <section ref={historyCard} className="task-history-card">
-            <header>
-              <h3>
-                <History size={17} /> Histórico
-              </h3>
-              <button
-                type="button"
-                className="task-history-toggle"
-                aria-expanded={historyOpen}
-                aria-controls={`task-history-${task.id}`}
-                onClick={() => setHistoryOpen((value) => !value)}
-              >
-                {historyOpen ? "Recolher" : "Abrir"}
-                <ChevronDown size={15} />
-              </button>
-            </header>
-            <div
-              className="task-history-content"
-              id={`task-history-${task.id}`}
-              hidden={!historyOpen}
-            >
-              <div className="task-history">
-                {historyByDate.slice(0, historyLimit).map((h) => (
-                  <article key={h.id}>
-                    <i />
-                    <div>
-                      <b>{h.summary}</b>
-                      <small>
-                        {h.actorName} · {dt(h.createdAt)}
-                      </small>
-                      {h.justification && (
-                        <p>Justificativa: {h.justification}</p>
-                      )}
-                    </div>
-                  </article>
-                ))}
-              </div>
-              {task.history.length > historyLimit && (
+            <div className="task-client-communication">
+              <header>
+                <h3>
+                  <MessageSquareText size={18} /> Comunicação com o cliente
+                </h3>
+                <TaskClientStateBadge state={task.clientNotificationState} />
+              </header>
+              <div className="task-action-buttons">
                 <button
+                  className={`contact-action ${task.clientNotificationState === "Avisar Cliente" ? "selected" : ""}`}
                   type="button"
-                  className="task-see-more"
-                  onClick={() => setHistoryLimit((value) => value + 5)}
+                  disabled={busy || !canInteract}
+                  onClick={() => setClientNoticeOpen(true)}
                 >
-                  <ChevronDown size={15} />
-                  Ver mais histórico ({task.history.length - historyLimit})
+                  <Bell size={15} /> Avisar cliente
                 </button>
-              )}
+                <button
+                  className="whatsapp-action"
+                  onClick={() => {
+                    const url = desktopWhatsappUrl(task.clientWhatsApp);
+                    if (url) window.location.href = url;
+                  }}
+                >
+                  <MessageSquareText size={15} /> Abrir no WhatsApp
+                </button>
+                <button
+                  className={`notify-action ${task.clientNotificationState === "Cliente Informado" ? "selected" : ""}`}
+                  disabled={busy || !canInteract}
+                  onClick={() =>
+                    void operate(
+                      {
+                        action: "communicateWithClient",
+                        taskId: task.id,
+                        clientAction: "clientInformed",
+                        channel: "Interno",
+                        message: `Cliente informado sobre a tarefa ${task.protocol}.`,
+                      },
+                      "Cliente marcado como informado.",
+                    )
+                  }
+                >
+                  <CheckCircle2 size={15} /> Cliente informado
+                </button>
+                <button
+                  className={`no-need-action ${task.clientNotificationState === "Sem Necessidade" ? "selected" : ""}`}
+                  disabled={busy || !canInteract}
+                  onClick={() =>
+                    void operate(
+                      {
+                        action: "communicateWithClient",
+                        taskId: task.id,
+                        clientAction: "noNeed",
+                        channel: "Interno",
+                        message:
+                          "Sem necessidade de comunicação com o cliente.",
+                      },
+                      "Tarefa marcada sem necessidade de aviso.",
+                    )
+                  }
+                >
+                  <Check size={15} /> Sem necessidade
+                </button>
+              </div>
             </div>
           </section>
           {canForwardTask &&
@@ -2918,29 +3090,74 @@ export function TaskDetail({
                 </header>
               </section>
             )}
+          <details className="task-more-info" key={task.id}>
+            <summary>
+              <span>Mais informações</span>
+              <ChevronDown size={16} />
+            </summary>
+            <dl>
+              <div>
+                <dt>Tipo</dt>
+                <dd>{task.typeName}</dd>
+              </div>
+              <div>
+                <dt>Última atualização</dt>
+                <dd>{dt(task.updatedAt)}</dd>
+              </div>
+            </dl>
+          </details>
           <div className="task-detail-footer">
             {" "}
             {canEdit && task.canModify && (
               <section className="task-owner-controls">
-                <button onClick={() => setEditing(true)}>
-                  <Pencil size={15} /> Editar tarefa
-                </button>
-                <button
-                  className="delete"
-                  onClick={async () => {
-                    const result = await operate(
-                      {
-                        action: "deleteTask",
-                        taskId: task.id,
-                        version: task.version,
-                      },
-                      "Tarefa excluída com sucesso.",
-                    );
-                    if (result) onClose();
+                <span className="task-actions-label">Ações</span>
+                <details
+                  className="task-detail-more-actions"
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      event.currentTarget.removeAttribute("open");
+                      event.currentTarget.querySelector("summary")?.focus();
+                    }
                   }}
                 >
-                  <Trash2 size={15} /> Excluir tarefa
-                </button>
+                  <summary aria-label="Ações da tarefa" title="Ações da tarefa">
+                    <MoreHorizontal size={19} />
+                  </summary>
+                  <div className="task-detail-more-menu">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={(event) => {
+                        event.currentTarget
+                          .closest("details")
+                          ?.removeAttribute("open");
+                        setEditing(true);
+                      }}
+                    >
+                      <Pencil size={15} /> Editar tarefa
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="delete"
+                      onClick={async () => {
+                        const result = await operate(
+                          {
+                            action: "deleteTask",
+                            taskId: task.id,
+                            version: task.version,
+                          },
+                          "Tarefa excluída com sucesso.",
+                        );
+                        if (result) onClose();
+                      }}
+                    >
+                      <Trash2 size={15} /> Excluir tarefa
+                    </button>
+                  </div>
+                </details>
               </section>
             )}
           </div>
@@ -3111,73 +3328,119 @@ function TaskCommentComposer({
   };
   const [pendingCommentId, setPendingCommentId] = useState<string | null>(null);
   const [commentError, setCommentError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const sending = useRef(false);
   const submitComment = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || !comment.trim()) return;
-    try {
-      taskUploadBatches(commentFiles);
-    } catch (error) {
-      setCommentError(
-        error instanceof Error
-          ? error.message
-          : "Confira os arquivos selecionados.",
-      );
+    if (
+      busy ||
+      sending.current ||
+      (!pendingCommentId && !comment.trim() && commentFiles.length === 0)
+    )
       return;
-    }
-    setCommentError("");
-    const result = pendingCommentId
-      ? { id: pendingCommentId }
-      : await operate(
-          { action: "addTaskComment", taskId, body: comment },
-          "Comentário registrado.",
-        );
-    if (!result) return;
-    if (commentFiles.length) {
-      if (!result.id) {
+    sending.current = true;
+    setSubmitting(true);
+    try {
+      try {
+        taskUploadBatches(commentFiles);
+      } catch (error) {
         setCommentError(
-          "O comentário foi salvo, mas não foi possível vincular os arquivos. Reabra a tarefa para anexá-los.",
+          error instanceof Error
+            ? error.message
+            : "Confira os arquivos selecionados.",
         );
         return;
       }
-      setPendingCommentId(result.id);
-      if (
-        !(await uploadAttachments(taskId, commentFiles, result.id, (sent) =>
-          setCommentFiles((current) =>
-            current.filter((file) => !sent.includes(file)),
-          ),
-        ))
-      ) {
-        setCommentError(
-          "O comentário foi salvo. Reenvie os anexos pendentes para concluir.",
-        );
-        return;
+      setCommentError("");
+      const result = pendingCommentId
+        ? { id: pendingCommentId }
+        : await operate(
+            {
+              action: "addTaskComment",
+              taskId,
+              body: comment,
+              commentHasAttachments: commentFiles.length > 0,
+              commentAttachmentCount: commentFiles.length,
+            },
+            commentFiles.length
+              ? "Preparando anexos…"
+              : "Comentário registrado.",
+          );
+      if (!result) return;
+      if (commentFiles.length) {
+        if (!result.id) {
+          setCommentError(
+            "O comentário foi salvo, mas não foi possível vincular os arquivos. Reabra a tarefa para anexá-los.",
+          );
+          return;
+        }
+        setPendingCommentId(result.id);
+        if (
+          !(await uploadAttachments(taskId, commentFiles, result.id, (sent) =>
+            setCommentFiles((current) =>
+              current.filter((file) => !sent.includes(file)),
+            ),
+          ))
+        ) {
+          setCommentError(
+            "O comentário ainda não foi publicado. Reenvie os anexos pendentes para concluir.",
+          );
+          return;
+        }
       }
+      if (pendingCommentId || commentFiles.length) {
+        if (
+          !(await operate(
+            { action: "publishTaskComment", taskId, id: result.id },
+            "Comentário enviado com os anexos.",
+          ))
+        ) {
+          setCommentError(
+            "Os arquivos estão salvos. Clique em enviar para concluir a publicação.",
+          );
+          return;
+        }
+      }
+      setPendingCommentId(null);
+      setComment("");
+      setCommentFiles([]);
+      setShowEmojis(false);
+    } catch {
+      setCommentError(
+        "Falha ao enviar. Tente novamente; os anexos pendentes foram mantidos.",
+      );
+    } finally {
+      sending.current = false;
+      setSubmitting(false);
     }
-    setPendingCommentId(null);
-    setComment("");
-    setCommentFiles([]);
-    setShowEmojis(false);
   };
 
   return (
     <>
       {commentError && <p role="alert">{commentError}</p>}
-      <form data-comment-composer="true" onSubmit={submitComment}>
+      {submitting && <p role="status">Enviando comentário e anexos…</p>}
+      <form
+        data-comment-composer="true"
+        onSubmit={submitComment}
+        aria-busy={submitting}
+      >
         <label htmlFor="task-comment" className="sr-only">
           Adicionar comentário
         </label>
         <CommentEditor
+          autoGrow
           data-comment-input="true"
           ref={commentInput}
           id="task-comment"
-          rows={2}
-          readOnly={!!pendingCommentId}
+          rows={1}
+          readOnly={!!pendingCommentId || submitting}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           placeholder="Escreva uma mensagem…"
         />
         <div className="task-comment-tools">
           <button
+            disabled={busy || submitting || !!pendingCommentId}
             className={showEmojis ? "active" : ""}
             type="button"
             onClick={() => setShowEmojis((value) => !value)}
@@ -3190,6 +3453,7 @@ function TaskCommentComposer({
             <Paperclip size={17} />
             <span className="sr-only">Anexar arquivos</span>
             <input
+              disabled={submitting || !!pendingCommentId}
               type="file"
               multiple
               onChange={(event) =>
@@ -3208,6 +3472,7 @@ function TaskCommentComposer({
                 (emoji) => (
                   <button
                     type="button"
+                    disabled={busy || submitting || !!pendingCommentId}
                     onClick={() => insertEmoji(emoji)}
                     key={emoji}
                     aria-label={`Inserir ${emoji}`}
@@ -3222,28 +3487,45 @@ function TaskCommentComposer({
         {commentFiles.length > 0 && (
           <div className="comment-selected-files">
             {commentFiles.map((file) => (
-              <button
-                type="button"
+              <div
+                className="task-selected-file"
                 key={`${file.name}-${file.lastModified}`}
-                onClick={() => {
-                  if (
-                    /^(image\/(png|jpeg|gif|webp|avif)|video\/(mp4|webm|ogg|quicktime))$/.test(
-                      file.type,
-                    )
-                  )
-                    onPreview({
-                      url: URL.createObjectURL(file),
-                      name: file.name,
-                      video: file.type.startsWith("video/"),
-                      temporary: true,
-                    });
-                  else downloadSelectedTaskFile(file);
-                }}
               >
-                <Paperclip size={13} />
-                {file.name}
-                <small>Clique para visualizar</small>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      /^(image\/(png|jpeg|gif|webp|avif)|video\/(mp4|webm|ogg|quicktime))$/.test(
+                        file.type,
+                      )
+                    )
+                      onPreview({
+                        url: URL.createObjectURL(file),
+                        name: file.name,
+                        video: file.type.startsWith("video/"),
+                        temporary: true,
+                      });
+                    else downloadSelectedTaskFile(file);
+                  }}
+                >
+                  <Paperclip size={13} />
+                  {file.name}
+                  <small>Clique para visualizar</small>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || submitting || !!pendingCommentId}
+                  aria-label={"Remover " + file.name}
+                  title="Remover arquivo selecionado"
+                  onClick={() =>
+                    setCommentFiles((current) =>
+                      current.filter((item) => item !== file),
+                    )
+                  }
+                >
+                  <X size={14} />
+                </button>
+              </div>
             ))}
           </div>
         )}
@@ -3251,7 +3533,16 @@ function TaskCommentComposer({
           <small>
             {comment.length} caracteres · {commentFiles.length} arquivo(s)
           </small>
-          <button data-comment-submit="true" disabled={busy || !comment.trim()}>
+          <button
+            data-comment-submit="true"
+            disabled={
+              busy ||
+              submitting ||
+              (!pendingCommentId &&
+                !comment.trim() &&
+                commentFiles.length === 0)
+            }
+          >
             <Send size={17} />
             <span className="sr-only">Enviar</span>
           </button>
@@ -4783,6 +5074,7 @@ function TaskCreatedModal({
 
 function Overlay({
   title,
+  className = "",
   titleAccessory,
   eyebrow = "TAREFAS",
   subtitle,
@@ -4796,6 +5088,7 @@ function Overlay({
   children,
 }: {
   title: string;
+  className?: string;
   titleAccessory?: React.ReactNode;
   eyebrow?: string;
   subtitle?: string;
@@ -4810,7 +5103,7 @@ function Overlay({
 }) {
   return (
     <div
-      className={`task-overlay ${side ? "task-side-overlay" : ""} ${detail ? "task-detail-overlay task-reference-overlay" : ""}`}
+      className={`${className} task-overlay ${side ? "task-side-overlay" : ""} ${detail ? "task-detail-overlay task-reference-overlay" : ""}`}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div

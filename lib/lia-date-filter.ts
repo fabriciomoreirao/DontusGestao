@@ -1,17 +1,13 @@
 type LiaDateItem = {
-  status: string;
   created_at: string;
-  updated_at: string;
   description: string;
 };
 type LiaDates = {
   startDate?: string;
-  completedAt?: string;
-  history?: Array<{ at?: string; text?: string }>;
 };
 
 export function liaCalendarDate(value?: string): string {
-  if (!value) return "";
+  if (typeof value !== "string" || !value) return "";
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     const date = new Date(`${value}T12:00:00Z`);
     return Number.isFinite(date.getTime()) &&
@@ -43,28 +39,16 @@ export function matchesLiaDates(
   end: string,
 ): boolean {
   if (liaDateFilterError(start, end)) return false;
+  if (!start && !end) return true;
   let detail: LiaDates = {};
   try {
-    detail = JSON.parse(item.description) ?? {};
+    const parsed: unknown = JSON.parse(item.description);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+      detail = parsed as LiaDates;
   } catch {
     /* Registros legados usam a data de criação. */
   }
   const added =
     liaCalendarDate(detail.startDate) || liaCalendarDate(item.created_at);
-  if (start && (!added || added < start)) return false;
-  if (!end) return true;
-  if (item.status !== "Concluida") return false;
-  const history = Array.isArray(detail.history) ? detail.history : [];
-  const completion = [...history]
-    .reverse()
-    .find((entry) =>
-      /acompanhamento concluído|para Concluida\.|concluído importado/i.test(
-        entry.text ?? "",
-      ),
-    );
-  const completed =
-    liaCalendarDate(detail.completedAt) ||
-    liaCalendarDate(completion?.at) ||
-    liaCalendarDate(item.updated_at);
-  return Boolean(completed && completed <= end);
+  return Boolean(added && (!start || added >= start) && (!end || added <= end));
 }

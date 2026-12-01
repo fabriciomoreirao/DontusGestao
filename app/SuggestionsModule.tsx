@@ -382,8 +382,8 @@ export default function SuggestionsModule({
               <span className="eyebrow">MÓDULO DE MELHORIAS</span>
               <h1>Sugestões</h1>
               <p>
-                Registre ideias, acompanhe decisões e visualize a evolução de cada
-                sugestão.
+                Registre ideias, acompanhe decisões e visualize a evolução de
+                cada sugestão.
               </p>
             </span>
           </div>
@@ -451,11 +451,14 @@ export default function SuggestionsModule({
               ))}
             </select>
           </label>
-
-
         </div>
         <div className="operation-filter-bottom standard-filter-period suggestion-filter-footer">
-          <DateRangeFilter value={period} onChange={onPeriodChange} label="Datas" showClear={false} />
+          <DateRangeFilter
+            value={period}
+            onChange={onPeriodChange}
+            label="Datas"
+            showClear={false}
+          />
           <button
             type="button"
             className="secondary-button operation-filter-clear"
@@ -946,7 +949,7 @@ function SuggestionKanban({
                         {entry.priorityName}
                       </span>
                     </div>
-                    <h3>{entry.name}</h3>
+                    <h3 title={entry.name}>{entry.name}</h3>
                     <p>{entry.description || "Sem descrição informada."}</p>
                     <FlagBadges suggestion={entry} />
                     <footer>

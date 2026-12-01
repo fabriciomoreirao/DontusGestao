@@ -1216,7 +1216,7 @@ operations.MapPost("", async (
         case "sendCommercialAgendaFollowup":
             id = await commercialFollowup.SendAsync(new(request.Id ?? throw new DomainException("Card comercial obrigatório."),
                 request.Version ?? 0, request.CommercialFollowupTrack ?? "", request.CommercialClientId, request.ProductVersion,
-                request.Owner, request.AgendaId, request.ResponsibleUserId, request.StartsAt, request.Description), actor, cancellationToken);
+                request.Owner, request.AgendaId, request.ResponsibleUserId, request.StartsAt, request.Description, request.AgendaTypeId, request.CommercialObservation), actor, cancellationToken);
             break;
         case "routeServiceRequest":
             id = await serviceRequestRouting.RouteAsync(request.Id ?? throw new DomainException("Chamado obrigatório."),
@@ -1666,6 +1666,13 @@ operations.MapPost("", async (
                 request.AssigneeUserId, request.Version ?? 0), actor, cancellationToken);
             break;
 
+        case "updateTaskDetails":
+            await taskService.UpdateDetailsAsync(new UpdateTaskDetailsCommand(
+                request.TaskId ?? throw new DomainException("Tarefa obrigatória."),
+                request.TaskDetailField ?? "", request.Description, request.DueAt,
+                request.Version ?? 0), actor, cancellationToken);
+            break;
+
         case "updateTask":
             await taskService.UpdateAsync(new UpdateCorporateTaskCommand(
                 request.TaskId ?? request.Id ?? throw new DomainException("Tarefa obrigatória."),
@@ -1709,7 +1716,13 @@ operations.MapPost("", async (
         case "addTaskComment":
             id = await taskService.AddCommentAsync(new AddTaskCommentCommand(
                 request.TaskId ?? request.Id ?? throw new DomainException("Tarefa obrigatória."),
-                request.Body ?? "", request.MentionedUserIds), actor, cancellationToken);
+                request.Body ?? "", request.MentionedUserIds, request.CommentHasAttachments ?? false, request.CommentAttachmentCount ?? 0), actor, cancellationToken);
+            break;
+
+        case "publishTaskComment":
+            await taskService.PublishCommentAsync(
+                request.TaskId ?? throw new DomainException("Tarefa obrigatória."),
+                request.Id ?? throw new DomainException("Comentário obrigatório."), actor, cancellationToken);
             break;
 
         case "updateTaskComment":
@@ -1985,9 +1998,9 @@ operations.MapPost("", async (
         return Results.Ok(new { ok = true, id });
     if (request.Action is "markNoticeViewed" or "markNoticeRead")
         return Results.Ok(new { ok = true, noticesModule = await service.GetNoticesModuleAsync(actor, cancellationToken) });
-    if ((request.Action is "createTask" or "updateTask" or "deleteTask" or "changeTaskStatus" or "requestTaskApproval"
+    if ((request.Action is "createTask" or "updateTask" or "updateTaskDetails" or "deleteTask" or "changeTaskStatus" or "requestTaskApproval"
         or "generateTaskPriority" or "changeTaskPriority" or "changeTaskSla" or "transferTask" or "assignTask"
-        or "addTaskComment" or "updateTaskComment" or "communicateWithClient" or "markTaskNotificationRead")
+        or "addTaskComment" or "publishTaskComment" or "updateTaskComment" or "communicateWithClient" or "markTaskNotificationRead")
         && actor.HasPermission("tasks", "view"))
     {
         // A task mutation does not require rebuilding chats, calendars or administrative data.
@@ -2394,6 +2407,7 @@ public sealed class OperationsRequest
 {
     public string? CommercialFollowupTrack { get; init; }
     public string? CommercialClientId { get; init; }
+    public string? CommercialObservation { get; init; }
     public bool ChatMessageDelta { get; init; }
     public Dictionary<Guid, long>? KnownWorkItemVersions { get; init; }
     public Guid? CollaboratorId { get; init; }
@@ -2445,6 +2459,9 @@ public sealed class OperationsRequest
     public bool? CancellationRisk { get; init; }
     public string? Priority { get; init; }
     public string? Status { get; init; }
+    public int? CommentAttachmentCount { get; init; }
+    public bool? CommentHasAttachments { get; init; }
+    public string? TaskDetailField { get; init; }
     public DateTimeOffset? DueAt { get; init; }
     public DateTimeOffset? SlaDueAt { get; init; }
     public long? AmountCents { get; init; }
