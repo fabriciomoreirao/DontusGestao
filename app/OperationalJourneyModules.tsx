@@ -1504,10 +1504,6 @@ export function LiaJourneyModule(props: CommonProps) {
       )}
       {(creating || bulkOpen) && (
         <LiaClientEntryModal
-          existingIds={records.map(
-            (item) =>
-              parseDetail(item.description).clientId || item.customer_id || "",
-          )}
           employees={employees}
           catalogs={catalogs}
           currentUser={currentUser}

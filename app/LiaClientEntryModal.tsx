@@ -38,7 +38,6 @@ const makeRow = (): LiaClientRow => ({
 });
 
 export default function LiaClientEntryModal({
-  existingIds,
   employees,
   catalogs,
   currentUser,
@@ -47,7 +46,6 @@ export default function LiaClientEntryModal({
   onClose,
   onSave,
 }: {
-  existingIds: string[];
   employees: Employee[];
   catalogs: LiaCatalog[];
   currentUser: string;
@@ -77,14 +75,12 @@ export default function LiaClientEntryModal({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving.current || busy) return;
-    const seen = [...existingIds];
     for (const [index, row] of rows.entries()) {
-      const invalid = liaClientRowError(row, seen, todayKey());
+      const invalid = liaClientRowError(row, todayKey());
       if (invalid) {
         setError(`Cliente #${index + 1}: ${invalid}`);
         return;
       }
-      seen.push(row.clientId);
     }
     saving.current = true;
     setSending(true);
