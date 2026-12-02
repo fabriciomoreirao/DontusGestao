@@ -16872,24 +16872,26 @@ function CommercialLeadDrawer({
                 <ClipboardCheck size={18} />
                 {linkCopied ? "Link copiado" : "Copiar link"}
               </button>
-              <button
-                type="button"
-                className="record-won-button"
-                disabled={!canEdit || busy}
-                onClick={() => void markWon()}
-              >
-                <CheckCircle2 size={18} />
-                Ganho
-              </button>
-              <button
-                type="button"
-                className="record-lost-button"
-                disabled={!canEdit || busy}
-                onClick={() => setLossPrompt(true)}
-              >
-                <XCircle size={18} />
-                Perdido
-              </button>
+              <div className="record-outcome-actions">
+                <button
+                  type="button"
+                  className="record-won-button"
+                  disabled={!canEdit || busy}
+                  onClick={() => void markWon()}
+                >
+                  <CheckCircle2 size={18} />
+                  Ganho
+                </button>
+                <button
+                  type="button"
+                  className="record-lost-button"
+                  disabled={!canEdit || busy}
+                  onClick={() => setLossPrompt(true)}
+                >
+                  <XCircle size={18} />
+                  Perdido
+                </button>
+              </div>
               <RecordOptionsMenu name="Opções do CRM comercial">
                 <RecordContextActions context={recordContext} />
                 <button
@@ -21251,20 +21253,14 @@ function EnterpriseNetworkDrawer({
             data-layout-owned="enterprise"
             data-card-detail-id={item.id}
           >
-            <div className="enterprise-network-topline">
-              <button type="button" onClick={onClose}>
-                <ArrowLeft size={20} />
-                Contas Estratégicas
-              </button>
-              <button
-                type="button"
-                className="enterprise-network-close icon-button"
-                onClick={onClose}
-                aria-label="Fechar"
-              >
-                <X size={20} />
-              </button>
-            </div>
+            <button
+              type="button"
+              className="enterprise-network-close icon-button"
+              onClick={onClose}
+              aria-label="Fechar"
+            >
+              <X size={20} />
+            </button>
             <div className="enterprise-network-heading">
               <div className="enterprise-network-identity">
                 <span className="enterprise-network-symbol">

@@ -777,7 +777,7 @@ function ServiceEntryModal({
         role="dialog"
         aria-modal="true"
       >
-        <header className="modal-head">
+        <header className="modal-head standard-record-header">
           <div>
             <span className="eyebrow">
               <Layers3 size={14} />{" "}
