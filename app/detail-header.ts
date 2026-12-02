@@ -9,9 +9,14 @@ const INJECTED_ACTIONS =
 
 export function normalizeDetailHeader(header: HTMLElement) {
   if (
-    ["task", "enterprise", "marketing"].includes(
-      header.dataset?.layoutOwned || "",
-    )
+    [
+      "task",
+      "enterprise",
+      "marketing",
+      "commercial",
+      "retention",
+      "suggestion",
+    ].includes(header.dataset?.layoutOwned || "")
   )
     return;
   // Preserve React-owned controls; only collect the actions added by enhancers.

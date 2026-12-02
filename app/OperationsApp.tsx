@@ -10,6 +10,10 @@ import {
 import CustomerSelect from "@/app/CustomerSelect";
 
 import PaginatedItems from "@/app/PaginatedItems";
+import RecordOptionsMenu, {
+  RecordContextActions,
+  RecordCopyLink,
+} from "@/app/RecordOptionsMenu";
 import RecordPagesProvider from "@/app/RecordPagesProvider";
 import { OperationsContextProvider, BaseAccessButton } from "@/app/BaseAccess";
 import { mergeRecordPage } from "@/lib/record-pages";
@@ -105,6 +109,7 @@ import SearchablePeopleSelect from "@/app/SearchablePeopleSelect";
 import {
   Building2,
   Layers,
+  Tag,
   Ban,
   FileText,
   Activity,
@@ -16615,6 +16620,35 @@ function CommercialLeadDrawer({
       onClose();
     }
   };
+  const recordContext: ReminderContext = {
+    module: "commercial",
+    entityId: item.id,
+    clientId: lead.clientId || lead.onboarding?.clientId,
+    customerName: lead.customer || item.customer_name || item.title,
+    title: item.title,
+  };
+  const markWon = async () => {
+    if (!canEdit || busy) return;
+    const saved = await saveLead({
+      ...lead,
+      stage: wonStage,
+      follows: [
+        ...lead.follows,
+        {
+          type: "Resultado comercial",
+          text: "Lead marcado como ganho. Comissão comercial disponibilizada para conferência.",
+          author: currentUserName || item.owner,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    });
+    if (saved) {
+      setCheckingSlots(false);
+      setShowAvailability(false);
+      setSlot("");
+      setShowOnboarding(true);
+    }
+  };
   const confirmLoss = async () => {
     if (!lossReason) return;
     const label = flow === "qualification" ? "desqualificado" : "perdido";
@@ -16737,7 +16771,12 @@ function CommercialLeadDrawer({
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
       <aside
-        className={`drawer commercial-lead-drawer ${flow === "crm" ? "commercial-original-layout" : ""}`}
+        className={`drawer commercial-lead-drawer ${flow === "crm" ? "commercial-original-layout reference-commercial-modal reference-record-modal" : ""}`}
+        data-reminder-enhanced={flow === "crm" ? "true" : undefined}
+        data-detail-enhancement={flow === "crm" ? "disabled" : undefined}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Detalhes da oportunidade comercial"
         data-reminder-source-module="commercial"
         data-reminder-source-entity-id={item.id}
         data-reminder-source-client-id={
@@ -16748,8 +16787,16 @@ function CommercialLeadDrawer({
         }
         data-reminder-source-title={item.title}
       >
-        <header className="drawer-head simple">
-          <div>
+        <header
+          className="drawer-head simple reference-record-header"
+          data-layout-owned={flow === "crm" ? "commercial" : undefined}
+        >
+          {flow === "crm" && (
+            <span className="reference-record-icon">
+              <UsersRound size={32} />
+            </span>
+          )}
+          <div className="reference-record-heading">
             <span className="eyebrow">
               {commercialFlowLabel(flow)} · {lead.stage || "Sem etapa"}
             </span>
@@ -16805,70 +16852,158 @@ function CommercialLeadDrawer({
             </div>
             <p>{lead.customer || "Lead sem cliente vinculado"}</p>
           </div>
-          <div className="lead-header-actions">
-            {flow !== "crm" && (
-              <details className="crm-actions-menu">
-                <summary>
-                  Ações <ChevronDown size={15} />
-                </summary>
-                <div
-                  onClick={(event) => {
-                    if ((event.target as HTMLElement).closest("button"))
-                      event.currentTarget
-                        .closest("details")
-                        ?.removeAttribute("open");
+          {flow === "crm" ? (
+            <div className="lead-header-actions reference-record-actions">
+              <button
+                className="secondary-button commercial-copy-link"
+                type="button"
+                onClick={() => void copyLeadLink()}
+              >
+                <ClipboardCheck size={18} />
+                {linkCopied ? "Link copiado" : "Copiar link"}
+              </button>
+              <button
+                type="button"
+                className="record-won-button"
+                disabled={!canEdit || busy}
+                onClick={() => void markWon()}
+              >
+                <CheckCircle2 size={18} />
+                Ganho
+              </button>
+              <button
+                type="button"
+                className="record-lost-button"
+                disabled={!canEdit || busy}
+                onClick={() => setLossPrompt(true)}
+              >
+                <XCircle size={18} />
+                Perdido
+              </button>
+              <RecordOptionsMenu name="Opções do CRM comercial">
+                <RecordContextActions context={recordContext} />
+                <button
+                  type="button"
+                  disabled={!canEdit || busy || !labelCatalogs.length}
+                  onClick={() => setLabelPicker(true)}
+                >
+                  <Tag size={18} />
+                  Etiquetar
+                </button>
+                <button
+                  type="button"
+                  disabled={!canEdit || busy}
+                  onClick={() => {
+                    setShowAvailability(true);
+                    setCheckingSlots(true);
+                    setClientIdError("");
                   }}
                 >
-                  {canEdit && (
-                    <button
-                      className="secondary-button commercial-transfer-trigger"
-                      type="button"
-                      aria-expanded={showTransfer}
-                      onClick={() => setShowTransfer((current) => !current)}
-                    >
-                      <ArrowRightLeft size={15} /> Transferir CRM
-                    </button>
-                  )}
-                  {canEdit && (
-                    <button
-                      className="secondary-button"
-                      onClick={() => setEditing(true)}
-                    >
-                      <Pencil size={15} /> Editar
-                    </button>
-                  )}
-                  {canDelete && (
-                    <button
-                      className="secondary-button danger-action"
-                      disabled={busy}
-                      onClick={() => void onDelete()}
-                    >
-                      <Trash2 size={15} /> Excluir
-                    </button>
-                  )}
-                </div>
-              </details>
-            )}
-            <button
-              className="secondary-button commercial-copy-link"
-              type="button"
-              onClick={() => void copyLeadLink()}
-            >
-              <ClipboardCheck size={15} />{" "}
-              {linkCopied ? "Link copiado" : "Copiar link"}
-            </button>
-            <button
-              className="icon-button"
-              onClick={onClose}
-              aria-label="Fechar"
-            >
-              <X size={20} />
-            </button>
-          </div>
+                  <CalendarDays size={18} />
+                  Verificar horários CS
+                </button>
+                <button
+                  type="button"
+                  disabled={!canEdit || busy}
+                  onClick={() => setShowTransfer(true)}
+                >
+                  <ArrowRightLeft size={18} />
+                  Transferir CRM
+                </button>
+                <button
+                  type="button"
+                  disabled={!canEdit || busy}
+                  onClick={() => setEditing(true)}
+                >
+                  <Pencil size={18} />
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  className="danger-action"
+                  disabled={!canDelete || busy}
+                  onClick={() => void onDelete()}
+                >
+                  <Trash2 size={18} />
+                  Excluir
+                </button>
+              </RecordOptionsMenu>
+              <button
+                type="button"
+                className="icon-button reference-record-close"
+                onClick={onClose}
+                aria-label="Fechar"
+              >
+                <X size={26} />
+              </button>
+            </div>
+          ) : (
+            <div className="lead-header-actions">
+              {
+                <details className="crm-actions-menu">
+                  <summary>
+                    Ações <ChevronDown size={15} />
+                  </summary>
+                  <div
+                    onClick={(event) => {
+                      if ((event.target as HTMLElement).closest("button"))
+                        event.currentTarget
+                          .closest("details")
+                          ?.removeAttribute("open");
+                    }}
+                  >
+                    {canEdit && (
+                      <button
+                        className="secondary-button commercial-transfer-trigger"
+                        type="button"
+                        aria-expanded={showTransfer}
+                        onClick={() => setShowTransfer((current) => !current)}
+                      >
+                        <ArrowRightLeft size={15} /> Transferir CRM
+                      </button>
+                    )}
+                    {canEdit && (
+                      <button
+                        className="secondary-button"
+                        onClick={() => setEditing(true)}
+                      >
+                        <Pencil size={15} /> Editar
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        className="secondary-button danger-action"
+                        disabled={busy}
+                        onClick={() => void onDelete()}
+                      >
+                        <Trash2 size={15} /> Excluir
+                      </button>
+                    )}
+                  </div>
+                </details>
+              }
+              <button
+                className="secondary-button commercial-copy-link"
+                type="button"
+                onClick={() => void copyLeadLink()}
+              >
+                <ClipboardCheck size={15} />{" "}
+                {linkCopied ? "Link copiado" : "Copiar link"}
+              </button>
+              <button
+                className="icon-button"
+                onClick={onClose}
+                aria-label="Fechar"
+              >
+                <X size={20} />
+              </button>
+            </div>
+          )}
         </header>
         <div className="commercial-lead-drawer-content">
           <section className="lead-summary-grid">
             <div>
+              <UsersRound className="record-summary-icon" size={30} />
               <span>Contato</span>
               <div className="crm-contact-inline">
                 {inlineEdit === "phone" ? (
@@ -16925,18 +17060,20 @@ function CommercialLeadDrawer({
               <small>{lead.source || "Origem não definida"}</small>
             </div>
             <div>
+              <UserRound className="record-summary-icon" size={30} />
               <span>Responsável</span>
               <strong>{crmResponsible(item) || "Não definido"}</strong>
               <small>{lead.temperature || "Sem temperatura"}</small>
             </div>
             <div>
+              <Layers className="record-summary-icon" size={30} />
               <span>Valor estimado</span>
               <strong>
                 {item.amount_cents ? formatMoney(item.amount_cents) : "—"}
               </strong>
               <small>Score {"★".repeat(lead.score || 0) || "—"}</small>
             </div>
-            {(lead.clientId || lead.onboarding?.clientId) && (
+            {flow !== "crm" && (lead.clientId || lead.onboarding?.clientId) && (
               <div className="lead-client-id-summary">
                 <span>ID do cliente</span>
                 <strong>{lead.clientId || lead.onboarding?.clientId}</strong>
@@ -16955,8 +17092,10 @@ function CommercialLeadDrawer({
           </section>
           {flow === "crm" && (
             <section className="lead-drawer-section commercial-campaign-profile">
-              <span className="eyebrow">ORIGEM DA CAMPANHA</span>
-              <h3>Qualificação e atribuição do lead</h3>
+              <h3 className="record-section-heading">
+                <Target size={28} /> Origem da campanha
+              </h3>
+              <h4>Qualificação e atribuição do lead</h4>
               <p>
                 Classifique o lead e relacione a campanha publicada que gerou a
                 oportunidade.
@@ -17052,40 +17191,42 @@ function CommercialLeadDrawer({
               </div>
             </section>
           )}
-          <section className="lead-drawer-section lead-labels-section">
-            <div className="panel-header">
-              <div>
-                <span className="eyebrow">ETIQUETAS</span>
-                <h3>Classificar lead</h3>
-                <p>As etiquetas selecionadas ficam visíveis no card.</p>
+          {flow !== "crm" && (
+            <section className="lead-drawer-section lead-labels-section">
+              <div className="panel-header">
+                <div>
+                  <span className="eyebrow">ETIQUETAS</span>
+                  <h3>Classificar lead</h3>
+                  <p>As etiquetas selecionadas ficam visíveis no card.</p>
+                </div>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={!canEdit || busy || labelCatalogs.length === 0}
+                  onClick={() => setLabelPicker(true)}
+                >
+                  <Plus size={15} /> Selecionar etiquetas
+                </button>
               </div>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={!canEdit || busy || labelCatalogs.length === 0}
-                onClick={() => setLabelPicker(true)}
-              >
-                <Plus size={15} /> Selecionar etiquetas
-              </button>
-            </div>
-            {lead.labels.length > 0 && (
-              <div className="selected-label-list">
-                {lead.labels.map((label) => (
-                  <span
-                    key={label}
-                    style={
-                      {
-                        "--label-color": commercialLabelColor(label),
-                      } as CSSProperties
-                    }
-                  >
-                    <i />
-                    {label}
-                  </span>
-                ))}
-              </div>
-            )}
-          </section>
+              {lead.labels.length > 0 && (
+                <div className="selected-label-list">
+                  {lead.labels.map((label) => (
+                    <span
+                      key={label}
+                      style={
+                        {
+                          "--label-color": commercialLabelColor(label),
+                        } as CSSProperties
+                      }
+                    >
+                      <i />
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
           {flow === "crm" && (
             <section
               className="lead-network-panel"
@@ -17225,118 +17366,67 @@ function CommercialLeadDrawer({
               ) : null}
             </section>
           )}
-          {(flow === "crm" || lossPrompt) && (
-            <section className="lead-drawer-section commercial-outcome-section">
-              {flow === "crm" && !lossPrompt && (
-                <>
-                  <span className="eyebrow">RESULTADO COMERCIAL</span>
-                  <h3>Fechar oportunidade</h3>
-                  <div className="drawer-actions">
-                    <button
-                      className="primary-button"
-                      disabled={!canEdit || busy}
-                      onClick={() => {
-                        void saveLead({
-                          ...lead,
-                          stage: wonStage,
-                          follows: [
-                            ...lead.follows,
-                            {
-                              type: "Resultado comercial",
-                              text: "Lead marcado como ganho. Comissão comercial disponibilizada para conferência.",
-                              author: currentUserName || item.owner,
-                              createdAt: new Date().toISOString(),
-                            },
-                          ],
-                        }).then((saved) => {
-                          if (saved) {
-                            setCheckingSlots(false);
-                            setShowAvailability(false);
-                            setSlot("");
-                            setShowOnboarding(true);
-                          }
-                        });
-                      }}
-                    >
-                      Ganho
-                    </button>
-                    <button
-                      className="secondary-button danger-action"
-                      disabled={!canEdit || busy}
-                      onClick={() => setLossPrompt(true)}
-                    >
-                      Perdido
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      aria-expanded={showAvailability || showOnboarding}
-                      aria-controls={`commercial-availability-${item.id}`}
-                      onClick={() => {
-                        setShowAvailability(true);
-                        setCheckingSlots(true);
-                        setClientIdError("");
-                      }}
-                    >
-                      <CalendarDays size={15} />
-                      Verificar horários do CS
-                    </button>
-                  </div>
-                </>
-              )}
-              {lossPrompt && (
-                <div className="lead-control-grid">
-                  <label className="wide">
-                    Motivo da perda
-                    <select
-                      autoFocus
-                      value={lossReason}
-                      onChange={(event) => setLossReason(event.target.value)}
-                    >
-                      <option value="">Selecione o motivo</option>
-                      {lossReasons.map((entry) => (
-                        <option key={entry.id}>{entry.name}</option>
-                      ))}
-                    </select>
-                    {lossReasons.length === 0 && (
-                      <small>
-                        Cadastre os motivos em Comercial › Configuração ›
-                        Motivos de perda.
-                      </small>
-                    )}
-                  </label>
-                  <div className="drawer-actions wide">
-                    <button
-                      className="secondary-button"
-                      onClick={() => setLossPrompt(false)}
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      className="secondary-button danger-action"
-                      disabled={!lossReason || busy}
-                      onClick={() => void confirmLoss()}
-                    >
-                      Confirmar perda
-                    </button>
-                  </div>
+          {lossPrompt && (
+            <ModalShell
+              className="record-action-dialog"
+              title="Motivo da perda"
+              eyebrow={commercialFlowLabel(flow)}
+              subtitle="Selecione o motivo para registrar o resultado da oportunidade."
+              onClose={() => setLossPrompt(false)}
+            >
+              <div className="lead-control-grid">
+                <label className="wide">
+                  Motivo da perda
+                  <select
+                    autoFocus
+                    value={lossReason}
+                    onChange={(event) => setLossReason(event.target.value)}
+                  >
+                    <option value="">Selecione o motivo</option>
+                    {lossReasons.map((entry) => (
+                      <option key={entry.id}>{entry.name}</option>
+                    ))}
+                  </select>
+                  {lossReasons.length === 0 && (
+                    <small>
+                      Cadastre os motivos em Comercial › Configuração › Motivos
+                      de perda.
+                    </small>
+                  )}
+                </label>
+                <div className="drawer-actions wide">
+                  <button
+                    className="secondary-button"
+                    onClick={() => setLossPrompt(false)}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    className="secondary-button danger-action"
+                    disabled={!lossReason || busy}
+                    onClick={() => void confirmLoss()}
+                  >
+                    Confirmar perda
+                  </button>
                 </div>
-              )}
-            </section>
+              </div>
+            </ModalShell>
           )}
           {flow === "crm" && (showOnboarding || showAvailability) && (
-            <section
-              id={`commercial-availability-${item.id}`}
-              className="lead-drawer-section commercial-onboarding-box"
+            <ModalShell
+              className="record-action-dialog commercial-routing-dialog"
+              eyebrow={commercialFlowLabel(flow)}
+              subtitle="Defina o acompanhamento e consulte os horários disponíveis."
+              title={
+                showOnboarding ? "Direcionar acompanhamento" : "Horários do CS"
+              }
+              onClose={() => {
+                setShowOnboarding(false);
+                setShowAvailability(false);
+                setCheckingSlots(false);
+              }}
             >
-              <span className="eyebrow">
-                {showOnboarding ? "ENCAMINHAMENTO" : "CONSULTA DE AGENDA"}
-              </span>
-              <h3>
-                {showOnboarding
-                  ? "Direcionar acompanhamento"
-                  : "Horários do CS"}
-              </h3>
+              {" "}
               <div className="commercial-routing-grid">
                 <label className="commercial-followup-track">
                   Tipo de acompanhamento *
@@ -17515,94 +17605,61 @@ function CommercialLeadDrawer({
                   Fechar consulta
                 </button>
               )}
-            </section>
+            </ModalShell>
           )}
-          {flow === "crm" && (canEdit || canDelete) && (
-            <section
-              className={`lead-drawer-section commercial-drawer-management${showTransfer ? " transfer-open" : ""}`}
+          {flow === "crm" && showTransfer && canEdit && (
+            <ModalShell
+              className="record-action-dialog"
+              title="Transferir CRM"
+              eyebrow={commercialFlowLabel(flow)}
+              subtitle="Selecione o CRM e a etapa de destino."
+              onClose={() => setShowTransfer(false)}
             >
-              <div>
-                <span className="eyebrow">GESTÃO DA OPORTUNIDADE</span>
-                <h3>Editar ou excluir lead</h3>
-                <p>
-                  As ações permanecem disponíveis para os usuários autorizados.
-                </p>
-              </div>
-              <div className="drawer-actions">
-                {canEdit && (
-                  <button
-                    className="secondary-button commercial-transfer-trigger"
-                    type="button"
-                    aria-expanded={showTransfer}
-                    onClick={() => setShowTransfer((current) => !current)}
+              {" "}
+              <div className="commercial-transfer-controls">
+                <label>
+                  CRM / funil de destino
+                  <select
+                    value={transferFunnelId}
+                    onChange={(event) =>
+                      setTransferFunnelId(event.target.value)
+                    }
                   >
-                    <ArrowRightLeft size={15} /> Transferir CRM
-                  </button>
-                )}
-                {canEdit && (
-                  <button
-                    className="secondary-button"
-                    onClick={() => setEditing(true)}
-                  >
-                    <Pencil size={15} /> Editar
-                  </button>
-                )}
-                {canDelete && (
-                  <button
-                    className="secondary-button danger-action"
-                    disabled={busy}
-                    onClick={() => void onDelete()}
-                  >
-                    <Trash2 size={15} /> Excluir
-                  </button>
-                )}
-              </div>
-              {showTransfer && (
-                <div className="commercial-transfer-controls">
-                  <label>
-                    CRM / funil de destino
-                    <select
-                      value={transferFunnelId}
-                      onChange={(event) =>
-                        setTransferFunnelId(event.target.value)
-                      }
-                    >
-                      <option value="">Selecionar CRM</option>
-                      {transferableFunnels.map(
-                        ({ entry, details: targetDetails }) => (
-                          <option key={entry.id} value={entry.id}>
-                            {targetDetails.functionality} · {entry.name}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  </label>
-                  <label>
-                    Etapa de destino
-                    <select
-                      value={transferStage}
-                      disabled={!transferFunnelId}
-                      onChange={(event) => setTransferStage(event.target.value)}
-                    >
-                      <option value="">Selecionar etapa</option>
-                      {transferStages.map((entry) => (
-                        <option key={entry.name} value={entry.name}>
-                          {entry.name}
+                    <option value="">Selecionar CRM</option>
+                    {transferableFunnels.map(
+                      ({ entry, details: targetDetails }) => (
+                        <option key={entry.id} value={entry.id}>
+                          {targetDetails.functionality} · {entry.name}
                         </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    className="primary-button"
-                    disabled={busy || !transferFunnelId || !transferStage}
-                    onClick={() => void transferLead()}
+                      ),
+                    )}
+                  </select>
+                </label>
+                <label>
+                  Etapa de destino
+                  <select
+                    value={transferStage}
+                    disabled={!transferFunnelId}
+                    onChange={(event) => setTransferStage(event.target.value)}
                   >
-                    Confirmar transferência <ChevronRight size={16} />
-                  </button>
-                </div>
-              )}
-            </section>
+                    <option value="">Selecionar etapa</option>
+                    {transferStages.map((entry) => (
+                      <option key={entry.name} value={entry.name}>
+                        {entry.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={busy || !transferFunnelId || !transferStage}
+                  onClick={() => void transferLead()}
+                >
+                  Confirmar transferência <ChevronRight size={16} />
+                </button>
+              </div>
+            </ModalShell>
           )}
           {flow !== "crm" && showTransfer && (canEdit || canDelete) && (
             <section
@@ -17659,8 +17716,10 @@ function CommercialLeadDrawer({
             data-comment-composer="true"
             className="lead-drawer-section commercial-interactions"
           >
-            <span className="eyebrow">INTERAÇÕES</span>
-            <h3>Follow-up e comentários</h3>
+            <h3 className="record-interactions-title">
+              <MessageSquareText size={25} /> Interações
+            </h3>
+            <h4>Follow-up e comentários</h4>
             <div className="lead-control-grid">
               <label>
                 Tipo de follow-up
@@ -18288,6 +18347,13 @@ function RetentionLeadDetail({
   onSave: (lead: CommercialLead) => Promise<OperationResult>;
   onSendToOnboarding: () => Promise<void>;
 }) {
+  const recordContext: ReminderContext = {
+    module: "commercial",
+    entityId: item.id,
+    clientId: lead.clientId || lead.onboarding?.clientId,
+    customerName: lead.customer || item.customer_name || item.title,
+    title: item.title,
+  };
   const commentTypes = catalogs.filter(
     (entry) => entry.active && entry.catalog === "retentionCommentType",
   );
@@ -18382,7 +18448,9 @@ function RetentionLeadDetail({
           role="dialog"
           aria-modal="true"
           aria-label="Detalhes do cliente de retenção"
-          className="retention-detail-page"
+          className="retention-detail-page reference-retention-modal reference-record-modal"
+          data-reminder-enhanced="true"
+          data-detail-enhancement="disabled"
           data-reminder-source-module="commercial"
           data-reminder-source-entity-id={item.id}
           data-reminder-source-client-id={
@@ -18393,51 +18461,51 @@ function RetentionLeadDetail({
           }
           data-reminder-source-title={item.title}
         >
-          <header>
-            <div>
-              <span
-                className="retention-detail-dot"
-                style={{ background: statusColor }}
-              />
-              <h2>Cliente #{lead.clientId || item.title}</h2>
-              <small>· {lead.stage || "Sem etapa"}</small>
+          <header
+            className="reference-record-header"
+            data-layout-owned="retention"
+          >
+            <span className="reference-record-icon">
+              <UserRound size={32} />
+            </span>
+            <div className="reference-record-heading">
+              <h2 title={"Cliente #" + (lead.clientId || item.title)}>
+                <i
+                  className="retention-detail-dot"
+                  style={{ background: statusColor }}
+                />
+                Cliente #{lead.clientId || item.title}
+              </h2>
+              <span className="reference-stage-badge">
+                {lead.stage || "Sem etapa"}
+              </span>
             </div>
-            <div className="lead-header-actions">
+            <div className="reference-record-actions lead-header-actions">
+              <RecordCopyLink module="commercial" id={item.id} />
+              <RecordOptionsMenu name="Opções do CRM retenção">
+                <RecordContextActions
+                  context={recordContext}
+                  retention
+                  customerId={item.customer_id}
+                />
+              </RecordOptionsMenu>
               <button
                 type="button"
-                className="secondary-button agenda-detail-action"
-                onClick={() =>
-                  openAgendaComposer({
-                    module: "commercial",
-                    entityId: item.id,
-                    clientId: lead.clientId || lead.onboarding?.clientId,
-                    customerName:
-                      lead.customer || item.customer_name || item.title,
-                    title: item.title,
-                  })
-                }
-              >
-                <CalendarDays size={16} /> Agendar
-              </button>
-              <BaseAccessButton
-                clientId={lead.clientId || lead.onboarding?.clientId}
-                customerId={item.customer_id}
-                customerName={lead.customer || item.customer_name || item.title}
-              />
-              <button
-                type="button"
-                className="icon-button"
+                className="icon-button reference-record-close"
                 onClick={onClose}
                 aria-label="Fechar"
               >
-                <X size={20} />
+                <X size={26} />
               </button>
             </div>
           </header>
           <div className="retention-detail-grid">
             <main>
               <section className="retention-detail-panel">
-                <span className="eyebrow">INFORMAÇÕES DO CLIENTE</span>
+                <h3>
+                  <FileText size={22} />
+                  Informações do cliente
+                </h3>
                 <dl>
                   <div>
                     <dt>ID</dt>
@@ -18484,57 +18552,15 @@ function RetentionLeadDetail({
                   </div>
                 </dl>
               </section>
-              <section className="retention-detail-panel">
-                <span className="eyebrow">MOVER ENTRE ETAPAS</span>
-                <div className="retention-stage-actions">
-                  {stages.map((stage) => (
-                    <button
-                      type="button"
-                      key={stage.name}
-                      className={lead.stage === stage.name ? "active" : ""}
-                      style={{ "--stage-color": stage.color } as CSSProperties}
-                      disabled={!canEdit || busy || lead.stage === stage.name}
-                      onClick={() => void onMove(stage.name)}
-                    >
-                      {stage.name}
-                    </button>
-                  ))}
-                </div>
-              </section>
-              <section className="retention-forward-panel">
-                <span className="eyebrow">
-                  <UserPlus size={14} /> ENCAMINHAMENTO
-                </span>
-                <p>
-                  Encaminhe este cliente para o Onboarding Retenção preservando
-                  ID, versão, responsável e histórico.
-                </p>
-                <button
-                  className="primary-button"
-                  type="button"
-                  disabled={
-                    !canEdit ||
-                    busy ||
-                    !/^\d{6}$/.test(lead.clientId || "") ||
-                    !lead.version ||
-                    Boolean(lead.onboarding)
-                  }
-                  onClick={() => void onSendToOnboarding()}
-                >
-                  <UserPlus size={15} />
-                  {lead.onboarding
-                    ? "Cliente já encaminhado"
-                    : "Encaminhar para Onboarding Retenção"}
-                </button>
-              </section>
               <form
                 data-comment-composer="true"
                 className="retention-comment-form retention-detail-panel"
                 onSubmit={(event) => void submitComment(event)}
               >
-                <span className="eyebrow">
-                  <MessageSquareText size={14} /> ADICIONAR COMENTÁRIO
-                </span>
+                <h3>
+                  <MessageSquareText size={22} />
+                  Adicionar comentário
+                </h3>
                 <label>
                   Tipo *
                   <select
@@ -18589,9 +18615,10 @@ function RetentionLeadDetail({
               </form>
             </main>
             <aside>
-              <span className="eyebrow">
-                HISTÓRICO DE TRATATIVAS ({history.length})
-              </span>
+              <h3>
+                <CalendarDays size={22} />
+                Histórico de tratativas ({history.length})
+              </h3>
               <div className="retention-history-list">
                 <CommentHistory>
                   {history.length ? (
@@ -18648,6 +18675,47 @@ function RetentionLeadDetail({
             </aside>
           </div>
           <footer className="retention-detail-footer">
+            {canEdit && (
+              <>
+                <button
+                  type="button"
+                  className="secondary-button retention-send-onboarding"
+                  disabled={
+                    busy ||
+                    !/^\d{6}$/.test(lead.clientId || "") ||
+                    !lead.version ||
+                    Boolean(lead.onboarding)
+                  }
+                  onClick={() => void onSendToOnboarding()}
+                >
+                  <UserPlus size={18} />
+                  {lead.onboarding
+                    ? "Cliente já encaminhado"
+                    : "Enviar para onboarding"}
+                </button>
+                <RecordOptionsMenu
+                  label="Alterar etapa"
+                  name="Alterar etapa do CRM retenção"
+                  icon={<Layers size={18} />}
+                  upward
+                >
+                  {stages.map((stage) => (
+                    <button
+                      type="button"
+                      key={stage.name}
+                      aria-current={
+                        lead.stage === stage.name ? "step" : undefined
+                      }
+                      disabled={busy || lead.stage === stage.name}
+                      onClick={() => void onMove(stage.name)}
+                    >
+                      <i style={{ background: stage.color }} />
+                      {stage.name}
+                    </button>
+                  ))}
+                </RecordOptionsMenu>
+              </>
+            )}
             {canEdit && (
               <button
                 type="button"

@@ -1,6 +1,8 @@
 "use client";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import PaginatedItems from "@/app/PaginatedItems";
+import ReminderAction, { openAgendaComposer } from "@/app/ReminderAction";
+import { RecordCopyLink } from "@/app/RecordOptionsMenu";
 
 import CustomerSelect from "@/app/CustomerSelect";
 
@@ -21,6 +23,10 @@ import {
   CheckCircle2,
   CircleDot,
   Columns3,
+  CalendarDays,
+  Layers,
+  UsersRound,
+  Send,
   Copy,
   Flag,
   Hash,
@@ -1342,6 +1348,13 @@ function SuggestionDetailsModal({
   const [editingCommentBody, setEditingCommentBody] = useState("");
   const [attachmentPreview, setAttachmentPreview] =
     useState<SuggestionAttachment | null>(null);
+  const recordContext = {
+    module: "suggestions",
+    entityId: suggestion.id,
+    customerName: suggestion.customerName,
+    title: suggestion.name,
+    summary: suggestion.description,
+  };
   const approved = /aprovad/i.test(
     `${suggestion.statusName} ${suggestion.kanbanColumn}`,
   );
@@ -1350,27 +1363,42 @@ function SuggestionDetailsModal({
       className="modal-backdrop suggestion-side-overlay"
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
-      <div className="modal suggestion-detail-modal suggestion-side-panel">
-        <div className="modal-header suggestion-detail-header">
+      <div
+        className="modal suggestion-detail-modal suggestion-side-panel reference-suggestion-modal reference-record-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={suggestion.name}
+        data-reminder-enhanced="true"
+        data-detail-enhancement="disabled"
+      >
+        <div
+          className="modal-header suggestion-detail-header reference-record-header"
+          data-layout-owned="suggestion"
+        >
+          <span className="reference-record-icon">
+            <MessageSquareText size={32} />
+          </span>
           <div className="suggestion-detail-heading">
             <span className="eyebrow">{suggestion.protocol}</span>
             <h2 title={suggestion.name}>{suggestion.name}</h2>
           </div>
           <div className="suggestion-detail-actions">
-            {approved && canEdit && (
-              <button
-                type="button"
-                className="primary-button"
-                disabled={busy}
-                onClick={() => void onSendToDevelopment()}
-                aria-label="Enviar para desenvolvimento"
-                title="Enviar para desenvolvimento"
-              >
-                <ArrowRight size={16} />
-                <span>Enviar para desenvolvimento</span>
-              </button>
-            )}
-            <button type="button" onClick={onClose} aria-label="Fechar">
+            <RecordCopyLink module="suggestions" id={suggestion.id} />
+            <ReminderAction context={recordContext} compact={false} />
+            <button
+              type="button"
+              className="secondary-button agenda-detail-action"
+              onClick={() => openAgendaComposer(recordContext)}
+            >
+              <CalendarDays size={19} />
+              Agendar
+            </button>
+            <button
+              type="button"
+              className="icon-button reference-record-close"
+              onClick={onClose}
+              aria-label="Fechar"
+            >
               <X size={20} />
             </button>
           </div>
@@ -1378,6 +1406,7 @@ function SuggestionDetailsModal({
         <div className="modal-body suggestion-detail-body">
           <div className="suggestion-detail-summary">
             <div>
+              <Layers className="record-summary-icon" size={26} />
               <small>Status</small>
               {canEdit ? (
                 <select
@@ -1403,7 +1432,15 @@ function SuggestionDetailsModal({
                 </span>
               )}
             </div>
-            <div>
+            <div
+              className="suggestion-priority-summary"
+              style={
+                {
+                  "--priority-accent": suggestion.priorityColor,
+                } as CSSProperties
+              }
+            >
+              <Layers className="record-summary-icon" size={26} />
               <small>Prioridade</small>
               {canEdit ? (
                 <select
@@ -1439,12 +1476,14 @@ function SuggestionDetailsModal({
               )}
             </div>
             <div>
+              <UserRound className="record-summary-icon" size={26} />
               <small>Cliente</small>
               <strong title={suggestion.customerName}>
-                {suggestion.customerName}
+                {suggestion.customerName || "Não informado"}
               </strong>
             </div>
             <div>
+              <UsersRound className="record-summary-icon" size={26} />
               <small>Responsável</small>
               <span className="suggestion-owner">
                 <Avatar
@@ -1463,7 +1502,10 @@ function SuggestionDetailsModal({
           <main className="suggestion-detail-main">
             <section className="suggestion-description">
               <div className="suggestion-description-heading">
-                <h3>Descrição da sugestão</h3>
+                <h3>
+                  <FileText size={25} />
+                  Descrição da sugestão
+                </h3>
                 <small>Criada em {dateTime(suggestion.createdAt)}</small>
               </div>
               <p>{suggestion.description || "Nenhuma descrição informada."}</p>
@@ -1621,12 +1663,27 @@ function SuggestionDetailsModal({
                   className="primary-button"
                   disabled={busy || !comment.trim()}
                 >
-                  <MessageSquareText size={16} /> Comentar
+                  <Send size={23} />
+                  <span className="sr-only">Comentar</span>
                 </button>
               </form>
             </section>
             {(canEdit || canDelete) && (
               <footer className="suggestion-side-actions suggestion-detail-footer">
+                {" "}
+                {approved && canEdit && (
+                  <button
+                    type="button"
+                    className="primary-button"
+                    disabled={busy}
+                    onClick={() => void onSendToDevelopment()}
+                    aria-label="Enviar para desenvolvimento"
+                    title="Enviar para desenvolvimento"
+                  >
+                    <ArrowRight size={16} />
+                    <span>Enviar para desenvolvimento</span>
+                  </button>
+                )}
                 {canEdit && (
                   <button
                     type="button"
@@ -1634,7 +1691,7 @@ function SuggestionDetailsModal({
                     disabled={busy}
                     onClick={onEdit}
                   >
-                    <Pencil size={16} /> Editar sugestão
+                    <Pencil size={18} /> Editar
                   </button>
                 )}
                 {canDelete && (
@@ -1644,7 +1701,7 @@ function SuggestionDetailsModal({
                     disabled={busy}
                     onClick={onDelete}
                   >
-                    <Trash2 size={16} /> Excluir sugestão
+                    <Trash2 size={18} /> Excluir
                   </button>
                 )}
               </footer>
