@@ -1122,7 +1122,17 @@ export default function OperationsApp() {
     const item = data.items.find((item) => item.id === id);
     if (!item || item.module !== active) return;
     sharedOpened.current = id;
+    const hasMarketingDrawer =
+      active === "marketing" &&
+      (() => {
+        try {
+          return JSON.parse(item.description).kind === "marketingRequest";
+        } catch {
+          return false;
+        }
+      })();
     if (
+      hasMarketingDrawer ||
       ["ti", "serviceRequests", "serviceFollowup"].includes(active) ||
       (active === "cs" && csCardFlow(item.description))
     )

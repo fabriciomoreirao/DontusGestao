@@ -2,6 +2,8 @@
 import { uploadWorkspaceFile } from "@/lib/workspace-upload";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import PaginatedItems from "@/app/PaginatedItems";
+import RecordOptionsMenu from "@/app/RecordOptionsMenu";
+import useDialogFocus from "@/app/useDialogFocus";
 
 import CommentHistory from "@/app/CommentHistory";
 import CommentInput, { CommentContent, openFile } from "@/app/CommentInput";
@@ -39,12 +41,12 @@ import {
   TrendingUp,
   Upload,
   UserCheck,
+  UsersRound,
   X,
   XCircle,
 } from "lucide-react";
 import { FormEvent, useMemo, useRef, useState } from "react";
 import type { AgendaModuleData } from "@/app/AgendaModule";
-import ReminderAction from "@/app/ReminderAction";
 import IndicatorTabs from "@/app/IndicatorTabs";
 
 type Operation = (
@@ -1733,6 +1735,7 @@ function MarketingDrawer({
   const [copied, setCopied] = useState(false);
   const [reviewReason, setReviewReason] = useState("");
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   const [preview, setPreview] = useState<Attachment | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const stage = marketingStage(item.status);
@@ -1851,17 +1854,6 @@ function MarketingDrawer({
             <span>{detail.campaign || "Sem campanha"}</span>
           </div>
           <div className="marketing-drawer-head-actions">
-            <ReminderAction
-              compact={false}
-              context={{
-                module: "marketing",
-                entityId: item.id,
-                customerName: item.customer_name || item.title,
-                title: item.title,
-                summary: detail.summary,
-                recipientName: item.owner,
-              }}
-            />
             <button
               type="button"
               className="secondary-button card-copy-link"
@@ -1875,36 +1867,52 @@ function MarketingDrawer({
             >
               <Copy size={17} /> {copied ? "Link copiado" : "Copiar link"}
             </button>
-            {canEdit && (
-              <>
-                <button
-                  className="secondary-button agenda-detail-action"
-                  onClick={() => setScheduleOpen(true)}
-                >
-                  <CalendarDays size={17} /> Agendar
-                </button>
-                <button
-                  className="primary-button marketing-assume-action"
-                  disabled={busy || item.owner === currentUser.displayName}
-                  onClick={() => void assume()}
-                >
-                  <UserCheck size={17} />
-                  {item.owner === currentUser.displayName
-                    ? "Tarefa assumida"
-                    : "Assumir tarefa"}
-                </button>
-                <select
-                  aria-label="Etapa do marketing"
-                  value={stage}
-                  disabled={busy}
-                  onChange={(event) => void onStage(event.target.value)}
-                >
-                  {STAGES.map((entry) => (
-                    <option key={entry}>{entry}</option>
-                  ))}
-                </select>
-              </>
-            )}
+            <select
+              aria-label="Alterar etapa do marketing"
+              value={stage}
+              disabled={busy || !canEdit}
+              onChange={(event) => void onStage(event.target.value)}
+            >
+              {STAGES.map((entry) => (
+                <option key={entry}>{entry}</option>
+              ))}
+            </select>
+            <RecordOptionsMenu name="Opções de marketing">
+              <button
+                type="button"
+                disabled={busy || !canEdit}
+                onClick={() => setScheduleOpen(true)}
+              >
+                <CalendarDays size={18} />
+                Agendar
+              </button>
+              <button
+                type="button"
+                disabled={
+                  busy || !canEdit || item.owner === currentUser.displayName
+                }
+                onClick={() => void assume()}
+              >
+                <UserCheck size={18} />
+                Assumir tarefa
+              </button>
+              <button
+                type="button"
+                disabled={
+                  busy ||
+                  !canEdit ||
+                  !employees.some(
+                    (person) =>
+                      person.active && person.displayName !== item.owner,
+                  )
+                }
+                onClick={() => setTransferOpen(true)}
+              >
+                <UsersRound size={18} />
+                Transferir responsável
+              </button>
+            </RecordOptionsMenu>
+
             <button
               className="icon-button marketing-reference-close"
               onClick={onClose}
@@ -1943,24 +1951,6 @@ function MarketingDrawer({
             </h3>
             <p>{detail.summary}</p>
           </section>
-          {canEdit && (
-            <section className="journey-action-card">
-              <label>
-                <span>
-                  <Layers size={22} /> Alterar etapa
-                </span>
-                <select
-                  value={stage}
-                  disabled={busy}
-                  onChange={(event) => void onStage(event.target.value)}
-                >
-                  {STAGES.map((entry) => (
-                    <option key={entry}>{entry}</option>
-                  ))}
-                </select>
-              </label>
-            </section>
-          )}
           {stage === "Em revisão" && currentUser.isCoordinator && canEdit && (
             <section className="marketing-review-panel">
               <header>
@@ -2175,6 +2165,34 @@ function MarketingDrawer({
           )}
         </footer>
       </aside>
+      {transferOpen && canEdit && (
+        <MarketingResponsibleModal
+          employees={employees}
+          owner={item.owner}
+          busy={busy}
+          onClose={() => setTransferOpen(false)}
+          onConfirm={async (person) => {
+            const saved = await onSave(
+              {
+                ...detail,
+                comments: [
+                  ...detail.comments,
+                  {
+                    id: crypto.randomUUID(),
+                    text: `Responsável transferido de ${item.owner || "Fila de Marketing"} para ${person.displayName}.`,
+                    at: new Date().toISOString(),
+                    by: currentUser.displayName,
+                    kind: "comment",
+                  },
+                ],
+              },
+              person.displayName,
+            );
+            if (saved) setTransferOpen(false);
+            return saved;
+          }}
+        />
+      )}
       {scheduleOpen && (
         <MarketingScheduleModal
           item={item}
@@ -2204,6 +2222,124 @@ function MarketingDrawer({
           </section>
         </div>
       )}
+    </div>
+  );
+}
+
+function MarketingResponsibleModal({
+  employees,
+  owner,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  employees: Employee[];
+  owner: string;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (person: Employee) => Promise<boolean>;
+}) {
+  const dialog = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialog, onClose);
+  const [selectedId, setSelectedId] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const inFlight = useRef(false);
+  const choices = employees
+    .filter((person) => person.active && person.displayName !== owner)
+    .sort((a, b) => a.displayName.localeCompare(b.displayName, "pt-BR"));
+  const selected = choices.find((person) => person.id === selectedId);
+  return (
+    <div
+      className="modal-backdrop marketing-responsible-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialog}
+        className="modal marketing-responsible-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Transferir responsável"
+        tabIndex={-1}
+        data-reminder-enhanced="true"
+        data-detail-enhancement="disabled"
+      >
+        <header className="modal-head" data-layout-owned="marketing">
+          <div>
+            <span className="eyebrow">GESTÃO DE MARKETING</span>
+            <h2>Transferir responsável</h2>
+            <p>Selecione quem ficará responsável por este item.</p>
+          </div>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Fechar"
+            disabled={submitting}
+            onClick={onClose}
+          >
+            <X size={20} />
+          </button>
+        </header>
+        <form
+          className="form-grid"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (!selected || busy || inFlight.current) return;
+            inFlight.current = true;
+            setSubmitting(true);
+            try {
+              await onConfirm(selected);
+            } finally {
+              inFlight.current = false;
+              setSubmitting(false);
+            }
+          }}
+        >
+          <p className="wide">
+            Responsável atual: <strong>{owner || "Fila de Marketing"}</strong>
+          </p>
+          <label className="wide">
+            Novo responsável *
+            <SearchablePeopleSelect
+              searchLabel="Novo responsável do marketing"
+              value={selectedId}
+              disabled={busy || submitting}
+              onChange={(event) => setSelectedId(event.target.value)}
+            >
+              <option value="">Selecione o responsável</option>
+              {choices.map((person) => (
+                <option key={person.id} value={person.id}>
+                  {person.displayName}
+                </option>
+              ))}
+            </SearchablePeopleSelect>
+          </label>
+          {!choices.length && (
+            <p className="wide" role="status">
+              Nenhum outro responsável ativo disponível.
+            </p>
+          )}
+          <div className="form-actions wide">
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={submitting}
+              onClick={onClose}
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={!selected || busy || submitting}
+            >
+              <UsersRound size={18} />
+              {submitting ? "Transferindo…" : "Confirmar transferência"}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
