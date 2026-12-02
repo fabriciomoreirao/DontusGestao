@@ -2,7 +2,7 @@
 import DateRangeFilter from "@/app/DateRangeFilter";
 import PaginatedItems from "@/app/PaginatedItems";
 import ReminderAction, { openAgendaComposer } from "@/app/ReminderAction";
-import { RecordCopyLink } from "@/app/RecordOptionsMenu";
+import RecordOptionsMenu, { RecordCopyLink } from "@/app/RecordOptionsMenu";
 
 import CustomerSelect from "@/app/CustomerSelect";
 
@@ -1384,15 +1384,17 @@ function SuggestionDetailsModal({
           </div>
           <div className="suggestion-detail-actions">
             <RecordCopyLink module="suggestions" id={suggestion.id} />
-            <ReminderAction context={recordContext} compact={false} />
-            <button
-              type="button"
-              className="secondary-button agenda-detail-action"
-              onClick={() => openAgendaComposer(recordContext)}
-            >
-              <CalendarDays size={19} />
-              Agendar
-            </button>
+            <RecordOptionsMenu name="Opções da sugestão">
+              <ReminderAction context={recordContext} compact={false} />
+              <button
+                type="button"
+                className="secondary-button agenda-detail-action"
+                onClick={() => openAgendaComposer(recordContext)}
+              >
+                <CalendarDays size={19} />
+                Agendar
+              </button>
+            </RecordOptionsMenu>
             <button
               type="button"
               className="icon-button reference-record-close"

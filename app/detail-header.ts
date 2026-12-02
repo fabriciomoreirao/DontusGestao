@@ -1,7 +1,7 @@
 export const COPY_LINK_SELECTOR =
   ".copy-task-link,.card-copy-link,.commercial-copy-link";
 export const DETAIL_HEADER_SELECTOR =
-  ".modal>.modal-head,.standard-modal>.modal-head,.modal-shell>header,.task-modal>header,.marketing-drawer>header,.development-drawer>header,.drawer-head,.suggestion-side-panel>.modal-header,.journey-drawer>header,.goal-detail-modal .modal-head,.commission-decision-modal .modal-head,.enterprise-detail-shell>.drawer-head,.retention-detail-page>header,.referral-drawer>header,.cancellation-drawer>header,.cs-drawer>header,.cs-pipeline-drawer>header";
+  ".modal .modal-head,.standard-modal>.modal-head,.modal-shell>.modal-head,.modal>header,.modal>.modal-header,.standard-modal>header,[role=dialog]>header,[role=dialog]>.modal-head,[role=dialog]>.modal-header,.service-file-preview>section>header,.modal-shell>header,.task-modal>header,.marketing-drawer>header,.development-drawer>header,.drawer-head,.suggestion-side-panel>.modal-header,.journey-drawer>header,.goal-detail-modal .modal-head,.commission-decision-modal .modal-head,.enterprise-detail-shell>.drawer-head,.retention-detail-page>header,.referral-drawer>header,.cancellation-drawer>header,.cs-drawer>header,.cs-pipeline-drawer>header";
 const ACTION_HOST_SELECTOR =
   ".customer-drawer-actions,.lead-header-actions,.development-drawer-head-actions,.task-overlay-header-actions,.suggestion-detail-actions,.marketing-drawer-head-actions,.cs-drawer-head-actions,.button-row,.detail-header-actions";
 const INJECTED_ACTIONS =
@@ -16,6 +16,7 @@ export function normalizeDetailHeader(header: HTMLElement) {
       "commercial",
       "retention",
       "suggestion",
+      "cs",
     ].includes(header.dataset?.layoutOwned || "")
   )
     return;
