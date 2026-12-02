@@ -9,6 +9,27 @@ namespace Dontus.Operations.Tests;
 public sealed class InternalChatServiceTests
 {
     [Fact]
+    public async Task Pinned_messages_outside_history_window_are_available_for_navigation_and_unpinning_removes_them()
+    {
+        await using var db = CreateContext();
+        var sender = AddUser(db, "old-pin@test", "Coordenação"); sender.IsCoordinator = true;
+        var reader = AddUser(db, "old-reader@test", "Leitor"); var outsider = AddUser(db, "old-outsider@test", "Outro");
+        await db.SaveChangesAsync(); var service = CreateService(db);
+        var room = await service.CreateRoomAsync(new("Equipe", null, true, [reader.Id]), Actor(sender));
+        var id = await service.SendMessageAsync(new(room, "Mensagem antiga fixada", "text"), Actor(sender));
+        await service.SetMessagePinnedAsync(new(room, id, true), Actor(sender));
+        var original = await db.InternalChatMessages.SingleAsync(message => message.Id == id);
+        original.CreatedAt = original.UpdatedAt = DateTimeOffset.UtcNow.AddDays(-90);
+        foreach (var member in db.InternalChatRoomMembers) member.JoinedAt = DateTimeOffset.UtcNow.AddDays(-100);
+        await db.SaveChangesAsync();
+        var loaded = Assert.Single((await service.GetModuleAsync(Actor(reader))).Rooms);
+        Assert.True(Assert.Single(loaded.Messages, message => message.Id == id).IsPinned);
+        Assert.Empty((await service.GetModuleAsync(Actor(outsider), roomId: room)).Rooms);
+        await service.SetMessagePinnedAsync(new(room, id, false), Actor(sender));
+        Assert.DoesNotContain(Assert.Single((await service.GetModuleAsync(Actor(reader))).Rooms).Messages, message => message.Id == id);
+    }
+
+    [Fact]
     public async Task Sending_projection_returns_only_the_confirmed_message_and_keeps_membership_checks()
     {
         await using var db = CreateContext();

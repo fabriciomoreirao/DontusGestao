@@ -29,6 +29,7 @@ type AccessContext = {
   customerId?: string | null;
   customerName?: string;
   title?: string;
+  clients?: { id: string; name: string }[];
 };
 type Selection = AccessContext & { identification: string; key: number };
 type AccessUser = {
@@ -89,7 +90,8 @@ function BaseAccessProvider({
       setSelection({
         ...context,
         identification: recordBaseIdentification(
-          context.clientId,
+          context.clientId ||
+            (context.clients?.length === 1 ? context.clients[0].id : undefined),
           context.customerId,
           customers,
         ),
@@ -146,7 +148,9 @@ function BaseAccessModal({
   const [identification, setIdentification] = useState(
     selection.identification,
   );
-  const [manual, setManual] = useState(!selection.identification);
+  const [manual, setManual] = useState(
+    !selection.identification && !selection.clients?.length,
+  );
   const [lookup, setLookup] = useState(selection.identification);
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
@@ -277,6 +281,37 @@ function BaseAccessModal({
       confirmDisabled={loadingUsers || !chosen}
       extraFields={
         <>
+          {Boolean(selection.clients?.length) && (
+            <label>
+              Unidade da rede
+              <select
+                aria-label="Unidade da rede para acesso"
+                value={identification}
+                disabled={opening}
+                onChange={(event) => {
+                  const id = baseIdentification(event.target.value);
+                  setIdentification(id);
+                  setLookup(id);
+                  setPage(1);
+                  setUsers(null);
+                  setUserId("");
+                  setLookupError("");
+                  setManual(false);
+                  setLoadingUsers(Boolean(id));
+                }}
+              >
+                <option value="">Selecione a unidade</option>
+                {selection.clients?.map((client, index) => (
+                  <option
+                    key={`${client.id}-${index}`}
+                    value={baseIdentification(client.id)}
+                  >
+                    {client.name} · ID {client.id}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {manual && (
             <p role="status" className="base-access-id-not-found">
               ID não encontrado no cadastro ou na consulta. Informe o ID

@@ -1,0 +1,32 @@
+.service-request-module .service-request-completed-filter {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+  width: auto !important;
+  flex: 0 0 auto;
+  min-height: 42px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+.service-request-module
+  .service-request-completed-filter
+  input[type="checkbox"] {
+  width: 16px !important;
+  height: 16px !important;
+  min-height: 0 !important;
+  margin: 0;
+  accent-color: var(--primary);
+}
+.service-request-board.triage.completed-only {
+  grid-template-columns: minmax(240px, 340px) !important;
+}
+.service-request-footer {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+@media (max-width: 400px) {
+  .service-request-board.triage.completed-only {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}

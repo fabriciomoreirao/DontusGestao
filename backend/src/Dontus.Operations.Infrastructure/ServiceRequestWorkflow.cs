@@ -76,6 +76,36 @@ public static class ServiceRequestWorkflow
         detail["followupId"] = followup.Id.ToString(); source.Description = detail.ToJsonString();
     }
 
+    public static async Task SynchronizeCommentsAsync(OperationsDbContext db, WorkItem changed, CancellationToken ct = default)
+    {
+        if (changed.Module is not ("serviceRequests" or "serviceFollowup")) return;
+        var detail = Read(changed.Description);
+        if (detail is null) return;
+        var sourceId = changed.Module == "serviceRequests" ? changed.Id : Guid.TryParse(detail["sourceRequestId"]?.ToString(), out var parsed) ? parsed : Guid.Empty;
+        if (sourceId == Guid.Empty) return;
+        var key = sourceId.ToString();
+        var related = await db.WorkItems.Where(item => item.Id == sourceId || item.Module == "serviceFollowup" && (item.OriginId == sourceId || item.Description.Contains(key))).ToListAsync(ct);
+        related = related.Where(item => item.Id == sourceId && item.Module == "serviceRequests" || item.Module == "serviceFollowup" && (item.OriginId == sourceId || Read(item.Description)?["sourceRequestId"]?.ToString() == key)).ToList();
+        if (!related.Any(item => item.Id == changed.Id)) related.Add(changed);
+        var comments = new Dictionary<string, JsonObject>();
+        foreach (var item in related.OrderBy(item => item.Id == changed.Id ? 1 : 0))
+            if (Read(item.Description)?["comments"] is JsonArray entries)
+                foreach (var entry in entries.OfType<JsonObject>())
+                {
+                    var id = entry["id"]?.ToString();
+                    if (!string.IsNullOrEmpty(id)) comments[id] = (JsonObject)entry.DeepClone();
+                }
+        var combined = new JsonArray(comments.Values.OrderBy(entry => entry["at"]?.ToString()).Select(entry => (JsonNode)entry.DeepClone()).ToArray());
+        foreach (var item in related)
+        {
+            var value = Read(item.Description);
+            if (value is null || value["kind"]?.ToString() is not ("serviceRequest" or "serviceRequestFollowup")) continue;
+            if (JsonNode.DeepEquals(value["comments"], combined)) continue;
+            value["comments"] = combined.DeepClone(); item.Description = value.ToJsonString();
+            if (item.Id != changed.Id) { item.Version++; item.UpdatedAt = changed.UpdatedAt; }
+        }
+    }
+
     public static async Task ReconcileExistingAsync(OperationsDbContext db, CancellationToken ct = default)
     {
         await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
@@ -87,6 +117,7 @@ public static class ServiceRequestWorkflow
             var sources = await db.WorkItems.Where(x => x.Module == "serviceRequests").ToListAsync(ct);
             foreach (var source in sources)
             {
+                if (source.Status == "Concluído") continue;
                 var detail = Read(source.Description);
                 if (detail?["kind"]?.ToString() != "serviceRequest" || detail["followupId"] is not null) continue;
                 var classification = DepartmentFor(source.Status) is not null ? source.Status : detail["aiClassification"]?.ToString() ?? "";

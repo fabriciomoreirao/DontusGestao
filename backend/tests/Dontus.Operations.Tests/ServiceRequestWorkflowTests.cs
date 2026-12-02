@@ -9,6 +9,90 @@ namespace Dontus.Operations.Tests;
 
 public sealed class ServiceRequestWorkflowTests
 {
+    [Fact]
+    public async Task Completing_a_request_preserves_its_classification_context_and_independent_followup()
+    {
+        await using var db = Context(); var replica = await Followup(db, "Tarefa"); replica.Status = "Em processo";
+        var source = await db.WorkItems.SingleAsync(x => x.Module == "serviceRequests");
+        var before = JsonNode.Parse(source.Description)!; var version = source.Version;
+        await new OperationsService(db).TransitionWorkItemAsync(new(source.Id, "Concluído", version, true, true), Actor("serviceRequests"));
+        var after = JsonNode.Parse(source.Description)!;
+        Assert.Equal("Concluído", source.Status); Assert.Equal(version + 1, source.Version);
+        Assert.True(DateTimeOffset.TryParse(after["completedAt"]?.ToString(), out _));
+        Assert.Equal("Pessoa Teste", after["completedBy"]?.ToString());
+        foreach (var key in new[] { "classification", "followupId", "summary", "comments", "attachments" })
+            Assert.True(JsonNode.DeepEquals(before[key], after[key]), key);
+        Assert.Contains(after["history"]!.AsArray(), entry => entry?["text"]?.ToString() == "Chamado concluído.");
+        Assert.Single(db.WorkItems.Where(x => x.Module == "serviceFollowup"));
+        Assert.Equal("Em processo", replica.Status); Assert.Equal("Tarefa", JsonNode.Parse(replica.Description)!["classification"]!.ToString());
+    }
+
+    [Fact]
+    public async Task Completing_twice_does_not_change_the_original_completion_date_or_duplicate_history()
+    {
+        await using var db = Context(); await Followup(db);
+        var source = await db.WorkItems.SingleAsync(x => x.Module == "serviceRequests"); var operations = new OperationsService(db);
+        await operations.TransitionWorkItemAsync(new(source.Id, "Concluído", source.Version, true, true), Actor("serviceRequests"));
+        var description = source.Description; var version = source.Version;
+        await operations.TransitionWorkItemAsync(new(source.Id, "Concluído", version, true, true), Actor("serviceRequests"));
+        Assert.Equal(description, source.Description); Assert.Equal(version, source.Version);
+        await Assert.ThrowsAsync<DomainException>(() => operations.TransitionWorkItemAsync(new(source.Id, "Concluído", version - 1, true, true), Actor("serviceRequests")));
+    }
+
+    [Fact]
+    public async Task Completion_requires_permission_and_can_be_reopened_without_duplicating_the_followup()
+    {
+        await using var db = Context(); await Followup(db);
+        var source = await db.WorkItems.SingleAsync(x => x.Module == "serviceRequests"); var operations = new OperationsService(db);
+        await Assert.ThrowsAsync<DomainException>(() => operations.TransitionWorkItemAsync(new(source.Id, "Concluído", source.Version, true, true), Actor("serviceFollowup")));
+        Assert.Equal("Desenvolvimento", source.Status);
+        await operations.TransitionWorkItemAsync(new(source.Id, "Concluído", source.Version, true, true), Actor("serviceRequests"));
+        await operations.TransitionWorkItemAsync(new(source.Id, "Tarefa", source.Version, true, true), Actor("serviceRequests"));
+        Assert.Equal("Tarefa", source.Status); var detail = JsonNode.Parse(source.Description)!;
+        Assert.Null(detail["completedAt"]); Assert.Null(detail["completedBy"]);
+        Assert.Single(db.WorkItems.Where(x => x.Module == "serviceFollowup"));
+    }
+
+    [Fact]
+    public async Task Startup_reconciliation_never_reopens_completed_requests()
+    {
+        await using var db = Context(); var source = Source(); source.Status = "Concluído"; source.Description = Detail().ToJsonString();
+        db.WorkItems.Add(source); await db.SaveChangesAsync();
+        await ServiceRequestWorkflow.ReconcileExistingAsync(db);
+        Assert.Equal("Concluído", source.Status); Assert.Empty(db.WorkItems.Where(x => x.Module == "serviceFollowup"));
+    }
+
+    [Theory]
+    [InlineData("Em espera")]
+    [InlineData("Em processo")]
+    [InlineData("Concluído")]
+    [InlineData("Descartado")]
+    public async Task Comments_follow_the_request_in_both_directions_without_replacing_progress_or_other_requests(string stage)
+    {
+        await using var db = Context(); var replica = await Followup(db); replica.Status = stage;
+        var source = await db.WorkItems.SingleAsync(item => item.Module == "serviceRequests");
+        var unrelated = Source(); unrelated.Description = Detail().ToJsonString(); db.WorkItems.Add(unrelated); await db.SaveChangesAsync();
+        var operations = new OperationsService(db);
+        async Task Comment(WorkItem item, string id, string text)
+        {
+            var detail = JsonNode.Parse(item.Description)!;
+            var comments = detail["comments"] as JsonArray ?? new JsonArray();
+            if (detail["comments"] is null) detail["comments"] = comments;
+            comments.Add(new JsonObject { ["id"] = id, ["text"] = text, ["by"] = "Pessoa Teste", ["at"] = DateTimeOffset.UtcNow.ToString("O") });
+            await operations.UpdateWorkItemAsync(new(item.Id, item.Title, item.Owner, 0, detail.ToJsonString(), null, item.CustomerName, item.Version), Actor(item.Module));
+        }
+        await Comment(source, "source-comment", "Comentário da triagem");
+        Assert.Single(JsonNode.Parse(replica.Description)!["comments"]!.AsArray());
+        await Comment(replica, "replica-comment", "Evolução do setor");
+        Assert.Equal(2, JsonNode.Parse(source.Description)!["comments"]!.AsArray().Count);
+        Assert.Equal(JsonNode.Parse(source.Description)!["comments"]!.ToJsonString(), JsonNode.Parse(replica.Description)!["comments"]!.ToJsonString());
+        Assert.Equal(stage, replica.Status); Assert.Equal("Desenvolvimento", source.Status);
+        Assert.Equal(source.Id.ToString(), JsonNode.Parse(replica.Description)!["sourceRequestId"]!.ToString());
+        Assert.Null(JsonNode.Parse(unrelated.Description)!["comments"]);
+        await ServiceRequestWorkflow.SynchronizeCommentsAsync(db, replica); await db.SaveChangesAsync();
+        Assert.Equal(2, JsonNode.Parse(source.Description)!["comments"]!.AsArray().Count);
+    }
+
     private static OperationsDbContext Context() => new(new DbContextOptionsBuilder<OperationsDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
     private static ActorContext Actor(params string[] modules) => new("user@test.local", "Pessoa Teste", "Colaborador", "Suporte",
         modules.Select(module => new EffectivePermission(module, true, module != "serviceFollowup", true, false, false)).ToArray());

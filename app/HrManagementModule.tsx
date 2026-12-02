@@ -668,7 +668,12 @@ function HrEmployeeDrawer({
               </p>
             </span>
           </div>
-          <button className="icon-button" onClick={onClose}>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+            aria-label="Fechar"
+          >
             <X />
           </button>
         </header>

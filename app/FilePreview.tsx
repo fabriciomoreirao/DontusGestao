@@ -152,7 +152,7 @@ export default function FilePreview({
               </div>
             </section>
           </div>,
-          document.body,
+          document.querySelector(".app-shell") || document.body,
         )}
     </span>
   );

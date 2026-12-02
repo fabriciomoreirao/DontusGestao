@@ -8,6 +8,28 @@ namespace Dontus.Operations.Tests;
 public sealed partial class SuggestionServiceTests
 {
     [Fact]
+    public async Task Inline_priority_change_requires_coordinator_edit_and_checks_active_priority_and_version()
+    {
+        await using var db = CreateContext(); var coordinator = AddUser(db, "inline-coord@test", "Coordenação");
+        var employee = AddUser(db, "inline-user@test", "Colaborador"); employee.IsCoordinator = false;
+        await db.SaveChangesAsync(); var service = new SuggestionService(db); await service.InitializeAsync();
+        var priorities = await db.SuggestionPriorities.OrderBy(entry => entry.DisplayOrder).ToListAsync();
+        var created = await service.CreateSuggestionAsync(new("Sugestão do time", "Contexto preservado", null, priorities[0].Id, false, false), Actor(employee));
+        var suggestion = await db.Suggestions.SingleAsync(); var version = suggestion.Version;
+        var command = new ChangeSuggestionPriorityCommand(created.Id, priorities[1].Id, version);
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.ChangePriorityAsync(command, Actor(employee)))).StatusCode);
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.ChangePriorityAsync(command, Actor(coordinator) with { Permissions = [new("suggestions", true, false, false, false, false)] }))).StatusCode);
+        Assert.Equal(409, (await Assert.ThrowsAsync<DomainException>(() => service.ChangePriorityAsync(command with { Version = 99 }, Actor(coordinator)))).StatusCode);
+        priorities[1].Active = false; await db.SaveChangesAsync();
+        await Assert.ThrowsAsync<DomainException>(() => service.ChangePriorityAsync(command, Actor(coordinator)));
+        priorities[1].Active = true; await db.SaveChangesAsync();
+        await service.ChangePriorityAsync(command, Actor(coordinator));
+        Assert.Equal(priorities[1].Id, suggestion.PriorityId); Assert.Equal(version + 1, suggestion.Version);
+        Assert.Equal("Contexto preservado", suggestion.Description); Assert.Equal(employee.Id, suggestion.ResponsibleUserId);
+        Assert.Single(db.AuditEvents.Where(entry => entry.Action == "PriorityChange"));
+    }
+
+    [Fact]
     public async Task Responsible_and_administrative_permissions_do_not_replace_the_coordinator_requirement()
     {
         await using var db = CreateContext(); var user = AddUser(db, "owner@test", "Responsável"); user.IsCoordinator = false;

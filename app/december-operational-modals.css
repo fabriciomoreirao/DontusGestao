@@ -1,0 +1,629 @@
+/* Operational details follow the supplied task and marketing references. */
+.app-shell .internal-chat-pinned-panel article > button:first-child {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 8px;
+  cursor: pointer;
+}
+.app-shell .chat-message-jump-highlight {
+  outline: 2px solid var(--primary, #1688e7);
+  outline-offset: 4px;
+  border-radius: 12px;
+  background: #e9f3ff;
+}
+.app-shell .enterprise-card-access {
+  padding: 0 16px 14px;
+}
+.app-shell .enterprise-card-access > button {
+  width: 100%;
+  justify-content: center;
+}
+.app-shell .suggestion-detail-modal .suggestion-detail-header {
+  display: flex !important;
+  align-items: center;
+  flex-wrap: nowrap !important;
+  gap: 16px;
+}
+.app-shell .suggestion-detail-header .suggestion-detail-heading {
+  flex: 1;
+  min-width: 0;
+}
+.app-shell
+  .suggestion-detail-header.detail-header-normalized
+  > .suggestion-detail-heading,
+.app-shell
+  .retention-detail-page
+  > header.detail-header-normalized
+  > div:first-child,
+.app-shell
+  .service-request-drawer
+  > .drawer-head.detail-header-normalized
+  > div:first-child {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+.app-shell
+  .suggestion-detail-header.detail-header-normalized
+  .suggestion-detail-actions,
+.app-shell
+  .retention-detail-page
+  > header.detail-header-normalized
+  .lead-header-actions,
+.app-shell
+  .service-request-drawer
+  > .drawer-head.detail-header-normalized
+  .detail-header-actions {
+  flex: 0 0 auto !important;
+  min-width: 0;
+  width: auto;
+  max-width: 100%;
+}
+.app-shell
+  .service-request-drawer
+  > .drawer-head.detail-header-normalized
+  .detail-header-actions {
+  overflow: visible !important;
+}
+.app-shell .suggestion-detail-header h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 4px 0;
+}
+.app-shell .suggestion-detail-header .suggestion-detail-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.app-shell .retention-detail-page > header {
+  display: flex;
+  flex-wrap: nowrap !important;
+  gap: 14px;
+}
+.app-shell .retention-detail-page > header > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.app-shell .retention-detail-page > header .lead-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap !important;
+  align-items: center;
+  gap: 8px;
+}
+.app-shell .service-request-drawer {
+  width: min(1320px, 96vw) !important;
+  max-width: 96vw !important;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.app-shell .service-request-drawer > .drawer-head {
+  display: flex !important;
+  align-items: center;
+  flex-wrap: nowrap !important;
+  gap: 12px;
+}
+.app-shell .service-request-drawer > .drawer-head > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.app-shell .service-request-drawer .drawer-head h2 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 4px 0;
+}
+.app-shell .service-request-drawer .drawer-head > button {
+  flex-shrink: 0;
+}
+.app-shell .service-request-drawer-body {
+  min-height: 0;
+  overflow-y: auto;
+  flex: 1;
+}
+.app-shell .service-request-summary {
+  display: block !important;
+}
+.app-shell .service-request-summary > p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 10px 0 20px;
+}
+.app-shell .service-request-summary > dl {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 10px;
+}
+.app-shell .service-request-summary > dl > div {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line, #d8e4f2);
+  border-radius: 10px;
+  background: var(--surface, #f5f8fc);
+}
+.app-shell .service-request-summary dd {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+.app-shell .service-request-file-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+}
+.app-shell .service-request-file-grid > button {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  text-align: left;
+  padding: 12px;
+  min-width: 0;
+  border: 1px solid var(--line, #d8e4f2);
+  border-radius: 12px;
+  background: var(--surface, white);
+  color: inherit;
+}
+.app-shell .service-request-file-grid img {
+  width: 100%;
+  height: 150px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #edf3f9;
+}
+.app-shell .service-request-file-grid span {
+  display: grid;
+  gap: 5px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.app-shell .service-request-comments .shared-comment-rows {
+  display: grid;
+  gap: 14px;
+  padding: 5px;
+}
+.app-shell .service-request-comments .shared-comment-rows > article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 14px;
+  min-width: 0;
+  width: fit-content;
+  max-width: 94%;
+  padding: 13px 16px;
+  border: 1px solid var(--line, #d8e4f2);
+  background: var(--surface, #f1f6fc);
+  border-radius: 14px 14px 14px 3px;
+  box-shadow: 0 2px 6px #153f6510;
+}
+.app-shell .service-request-comments .shared-comment-rows > article time {
+  font-size: 11px;
+  color: var(--muted);
+}
+.app-shell .service-request-comments .shared-comment-rows > article p {
+  grid-column: 1 / -1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 4px 0 0;
+}
+.app-shell .service-request-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 22px;
+  border-top: 1px solid var(--line, #d8e4f2);
+  background: var(--surface, white);
+}
+.service-file-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  padding: 20px;
+  background: #04172fd9;
+  display: grid;
+  place-items: center;
+}
+.service-file-preview > section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  max-width: 95vw;
+  max-height: 94dvh;
+  border-radius: 14px;
+  background: var(--surface, white);
+}
+.service-file-preview header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  overflow-wrap: anywhere;
+}
+.service-file-preview :is(img, video) {
+  min-height: 0;
+  max-width: 85vw;
+  max-height: 70dvh;
+  object-fit: contain;
+}
+.service-file-preview iframe {
+  width: 80vw;
+  height: 70dvh;
+  border: 0;
+}
+.app-shell .marketing-reference-backdrop {
+  display: grid !important;
+  place-items: center !important;
+  padding: 16px !important;
+  background: #08325a8c;
+  backdrop-filter: blur(5px);
+}
+.app-shell .marketing-reference-drawer.journey-drawer {
+  width: min(1440px, 98vw) !important;
+  max-width: 98vw !important;
+  height: min(1080px, 97dvh) !important;
+  max-height: 97dvh;
+  border-radius: 24px !important;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface, #fff);
+  box-shadow: 0 24px 70px #063f7266;
+}
+.app-shell .marketing-reference-drawer > .marketing-reference-header {
+  overflow: clip;
+  position: relative;
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center;
+  gap: 18px;
+  min-height: 156px;
+  padding: 58px 28px 26px !important;
+  color: white;
+  background:
+    radial-gradient(ellipse at 76% 135%, #0787eb 0%, transparent 55%),
+    linear-gradient(120deg, #0865cf, #134889 65%, #0871d7);
+  border: 0;
+  isolation: isolate;
+  flex-shrink: 0;
+}
+.app-shell .marketing-reference-drawer > .marketing-reference-header::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 30% -12% -100% 30%;
+  border-radius: 50% 45% 0 0;
+  transform: rotate(-10deg);
+  background: linear-gradient(150deg, #158ef055, #0064d8a0);
+  pointer-events: none;
+}
+.app-shell .marketing-reference-header .marketing-header-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 62px;
+  height: 62px;
+  border-radius: 16px;
+  background: linear-gradient(140deg, #2097ff, #0953c7);
+  box-shadow: 0 5px 12px #002b7250;
+  color: white;
+}
+.app-shell .marketing-reference-heading {
+  flex: 1;
+  min-width: 150px;
+  border-left: 1px solid #a4d6ff;
+  padding-left: 22px;
+}
+.app-shell .marketing-reference-heading :is(.eyebrow, h2, span) {
+  color: white !important;
+}
+.app-shell .marketing-reference-heading .eyebrow {
+  letter-spacing: 0.1em;
+  font-size: 11px;
+  margin: 0 0 5px;
+}
+.app-shell .marketing-reference-heading h2 {
+  margin: 0 0 5px;
+  font-size: 23px;
+  line-height: 1.25;
+  white-space: nowrap !important;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.app-shell .marketing-reference-heading > span {
+  font-size: 13px;
+}
+.app-shell .marketing-reference-drawer .marketing-drawer-head-actions {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  gap: 8px;
+  align-items: center;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 0 0 16px;
+  border-left: 1px solid #a4d6ff;
+}
+.app-shell
+  .marketing-reference-drawer
+  .marketing-drawer-head-actions
+  > :is(button, select) {
+  position: static !important;
+  min-height: 40px !important;
+  width: auto;
+  max-width: 200px;
+  margin: 0;
+  padding: 8px 12px !important;
+  border: 1px solid #d9e8fc;
+  border-radius: 10px;
+  background: #f9fcff;
+  color: #0647af;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+  font-size: 12px !important;
+  box-shadow: 0 3px 8px #00245824;
+  order: 0;
+}
+.app-shell
+  .marketing-reference-drawer
+  .marketing-drawer-head-actions
+  > .marketing-assume-action {
+  background: #0a62d4;
+  color: white;
+}
+.app-shell
+  .marketing-reference-drawer
+  .marketing-drawer-head-actions
+  > .marketing-reference-close {
+  position: absolute !important;
+  top: 14px !important;
+  right: 16px !important;
+  padding: 6px !important;
+  width: 34px;
+  min-height: 34px !important;
+  background: transparent;
+  color: white;
+  box-shadow: none;
+  border: 0;
+}
+.app-shell .marketing-reference-drawer .journey-drawer-body {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  padding: 26px 30px;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  background: var(--surface, #fff);
+  border-radius: 22px 22px 0 0;
+  margin-top: -1px;
+  z-index: 1;
+}
+.app-shell .marketing-reference-drawer .journey-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 15px;
+  margin: 0;
+}
+.app-shell .marketing-reference-drawer .journey-summary-grid > div {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 4px 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #cbdcf3;
+  border-radius: 14px;
+  background: linear-gradient(120deg, #fff, #eef4fc);
+}
+.app-shell .marketing-reference-drawer .journey-summary-grid svg {
+  grid-row: 1/3;
+  align-self: center;
+  color: #0978f7;
+}
+.app-shell
+  .marketing-reference-drawer
+  .journey-summary-grid
+  :is(small, strong) {
+  overflow-wrap: anywhere;
+  color: var(--ink, #102f51);
+}
+.app-shell
+  .marketing-reference-drawer
+  :is(.journey-action-card, .marketing-assets, .marketing-comments) {
+  padding: 20px 24px;
+  border: 1px solid #cbdcf3;
+  border-radius: 15px;
+  background: linear-gradient(
+    115deg,
+    var(--surface, #fff),
+    var(--panel, #f0f6fd)
+  );
+  margin: 0;
+}
+.app-shell
+  .marketing-reference-drawer
+  :is(h3, .journey-action-card label > span) {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 18px;
+  margin: 0 0 10px;
+}
+.app-shell .marketing-reference-drawer h3 svg,
+.app-shell .marketing-reference-drawer .journey-action-card label svg {
+  color: #086fff;
+  flex-shrink: 0;
+}
+.app-shell .marketing-reference-drawer .journey-action-card p {
+  margin: 0 0 0 38px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.app-shell .marketing-reference-drawer .journey-action-card select {
+  width: 100%;
+  min-height: 42px;
+  background: var(--surface, white);
+}
+.app-shell .marketing-reference-drawer .marketing-assets > header {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.app-shell .marketing-reference-drawer .marketing-assets > header p {
+  margin: 0 0 0 34px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.app-shell .marketing-upload-dropzone {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  padding: 16px;
+  border: 1px dashed #a6c5ec;
+  border-radius: 12px;
+  background: #edf5ff;
+  color: #0968d4;
+}
+.app-shell .marketing-upload-dropzone span {
+  display: grid;
+  text-align: left;
+  gap: 5px;
+  color: #17345b;
+}
+.app-shell .marketing-upload-dropzone small {
+  font-size: 12px;
+}
+.app-shell
+  .marketing-reference-drawer
+  .marketing-comments
+  > div[data-comment-composer] {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  margin: 20px 0;
+}
+.app-shell
+  .marketing-reference-drawer
+  .marketing-comments
+  > div[data-comment-composer]
+  > .comment-input-wrap {
+  flex: 1;
+  min-width: 0;
+}
+.app-shell
+  .marketing-reference-drawer
+  .marketing-comments
+  > div[data-comment-composer]
+  > button {
+  flex-shrink: 0;
+  height: 46px;
+  min-width: 48px;
+  border-radius: 10px;
+}
+.app-shell .marketing-reference-drawer .marketing-drawer-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  gap: 12px;
+  padding: 18px 30px;
+  border-top: 1px solid #e1eaf7;
+  background: var(--surface, #fff);
+}
+.app-shell .marketing-reference-drawer .marketing-drawer-footer button {
+  min-width: 135px;
+  padding: 11px 18px;
+  border: 1px solid #b8cfee;
+  border-radius: 10px;
+}
+@media (max-width: 1200px) {
+  .app-shell .marketing-reference-drawer > .marketing-reference-header {
+    flex-wrap: wrap !important;
+    gap: 14px;
+  }
+  .app-shell .marketing-reference-drawer .marketing-drawer-head-actions {
+    flex: 1 1 100%;
+    border-left: 0;
+    padding-left: 0;
+    flex-wrap: wrap !important;
+  }
+  .app-shell .retention-detail-page > header {
+    flex-wrap: wrap !important;
+  }
+  .app-shell .retention-detail-page > header .lead-header-actions {
+    flex-wrap: wrap !important;
+  }
+}
+@media (max-width: 700px) {
+  .app-shell .marketing-reference-backdrop {
+    padding: 6px !important;
+  }
+  .app-shell .marketing-reference-drawer > .marketing-reference-header {
+    padding: 48px 16px 20px !important;
+  }
+  .app-shell .marketing-reference-heading {
+    padding-left: 12px;
+  }
+  .app-shell .marketing-reference-heading h2 {
+    font-size: 18px;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .app-shell .marketing-reference-header .marketing-header-icon {
+    flex-basis: 44px;
+    height: 44px;
+  }
+  .app-shell .marketing-reference-drawer .journey-drawer-body {
+    padding: 16px 12px;
+    gap: 14px;
+  }
+  .app-shell .marketing-reference-drawer .journey-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .app-shell .marketing-reference-drawer .journey-summary-grid > div {
+    padding: 10px;
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: 4px 8px;
+  }
+  .app-shell
+    .marketing-reference-drawer
+    :is(.journey-action-card, .marketing-assets, .marketing-comments) {
+    padding: 14px;
+  }
+  .app-shell .marketing-reference-drawer .marketing-assets > header {
+    align-items: start;
+    flex-direction: column;
+  }
+  .app-shell .marketing-reference-drawer .marketing-drawer-footer {
+    padding: 12px;
+  }
+  .app-shell .service-request-drawer > .drawer-head {
+    flex-wrap: wrap !important;
+  }
+  .app-shell .service-request-summary > dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .app-shell .suggestion-detail-modal .suggestion-detail-header {
+    flex-wrap: wrap !important;
+  }
+  .app-shell .suggestion-detail-header .suggestion-detail-heading {
+    flex: 1 1 100% !important;
+  }
+  .app-shell .suggestion-detail-header .suggestion-detail-actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}

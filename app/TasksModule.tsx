@@ -1,6 +1,8 @@
 "use client";
 import DateRangeFilter from "@/app/DateRangeFilter";
+import { taskVisibleInPeriod } from "@/lib/task-visibility";
 import PaginatedItems from "@/app/PaginatedItems";
+import RecordOptionsMenu from "@/app/RecordOptionsMenu";
 
 import CustomerSelect from "@/app/CustomerSelect";
 
@@ -36,7 +38,8 @@ import { useReminderFilter } from "@/app/ReminderFilters";
 
 import {
   ClipboardList,
-  MoreHorizontal,
+  Info,
+  Zap,
   FileSpreadsheet,
   Layers,
   Flag,
@@ -65,6 +68,7 @@ import {
   RotateCcw,
   Settings,
   Smile,
+  UploadCloud,
   Trash2,
   UserRound,
   UsersRound,
@@ -400,21 +404,6 @@ function TaskDeliveryDeadline({
   );
 }
 
-function TaskPriorityBadge({ history }: { history: TaskHistory[] }) {
-  const request = taskPriorityRequest(history);
-  if (!request) return null;
-  const label = `Prioridade solicitada por: ${request.actorName}`;
-  return (
-    <span
-      className="task-priority-requested-by"
-      title={`Prioridade solicitada por: ${request.actorName} · ${dt(request.createdAt)}`}
-    >
-      <Flag size={14} />
-      <span>{label}</span>
-    </span>
-  );
-}
-
 export default function TasksModule({
   linkedDevelopmentItems = [],
   module,
@@ -526,9 +515,17 @@ export default function TasksModule({
     ? assignee
     : "";
 
+  const periodTasks = useMemo(() => {
+    const statuses = new Map(
+      module.statuses.map((status) => [status.id, status]),
+    );
+    return module.tasks.filter((task) =>
+      taskVisibleInPeriod(task, month, statuses.get(task.statusId)),
+    );
+  }, [module.tasks, module.statuses, month]);
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("pt-BR");
-    return module.tasks.filter((task) => {
+    return periodTasks.filter((task) => {
       const text =
         `#${task.number} ${task.protocol} ${task.title} ${task.description} ${task.customerName}`.toLocaleLowerCase(
           "pt-BR",
@@ -561,7 +558,7 @@ export default function TasksModule({
       );
     });
   }, [
-    module.tasks,
+    periodTasks,
     module.statuses,
     approvalFilter,
     query,
@@ -792,8 +789,8 @@ export default function TasksModule({
                   <option value={state} key={state}>
                     {state === "Todos" ? "Todos os estados" : state} (
                     {state === "Todos"
-                      ? module.tasks.length
-                      : module.tasks.filter(
+                      ? periodTasks.length
+                      : periodTasks.filter(
                           (task) => task.clientNotificationState === state,
                         ).length}
                     )
@@ -896,23 +893,11 @@ export default function TasksModule({
             statuses={module.statuses}
             collaborators={module.collaborators}
             departmentId={departmentFilter}
-            canEdit={canEdit}
             canDrag={(task) => canDragTask(task, movementAccessFor(task))}
             canMoveTo={canMoveTo}
             busy={busy}
             onOpen={openTask}
-            onEdit={(task) => openTask(task, true)}
             onMove={move}
-            onDelete={(task) => {
-              void operate(
-                {
-                  action: "deleteTask",
-                  taskId: task.id,
-                  version: task.version,
-                },
-                "Tarefa excluída com sucesso.",
-              );
-            }}
           />
         )}
         {view === "list" && (
@@ -1000,27 +985,21 @@ function Kanban({
   statuses,
   collaborators,
   departmentId,
-  canEdit,
   canDrag,
   canMoveTo,
   busy,
   onOpen,
-  onEdit,
   onMove,
-  onDelete,
 }: {
   tasks: CorporateTask[];
   statuses: Status[];
   collaborators: Collaborator[];
   departmentId: string;
-  canEdit: boolean;
   canDrag: (task: CorporateTask) => boolean;
   canMoveTo: (task: CorporateTask, statusId: string) => boolean;
   busy: boolean;
   onOpen: (task: CorporateTask) => void;
-  onEdit: (task: CorporateTask) => void;
   onMove: (task: CorporateTask, statusId: string) => void;
-  onDelete: (task: CorporateTask) => void;
 }) {
   const [draggedId, setDraggedId] = useState("");
   const visibleStatuses = statuses
@@ -1164,35 +1143,6 @@ function Kanban({
                         />
                       </span>
                     </footer>
-                    {canEdit && task.canModify && (
-                      <div className="task-card-bottom-actions">
-                        <span className="task-card-actions">
-                          <button
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onEdit(task);
-                            }}
-                            title="Editar tarefa"
-                            aria-label="Editar tarefa"
-                          >
-                            <Pencil size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="delete"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onDelete(task);
-                            }}
-                            title="Excluir tarefa"
-                            aria-label="Excluir tarefa"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </span>
-                      </div>
-                    )}
                   </article>
                 ))}
               </PaginatedItems>
@@ -2212,30 +2162,15 @@ export function TaskDetail({
   };
   return (
     <Overlay
-      className="task-detail-workspace"
+      className="task-detail-workspace task-modern-reference"
       title={task.title}
       titleAccessory={
-        <>
-          <TaskProtocolChip protocol={task.protocol} />
-          <span className="task-current-department" title={task.departmentName}>
-            <UsersRound size={15} />
-            {task.departmentName || "Setor não informado"}
+        <span className="task-title-accessories">
+          <span className="task-current-status">
+            <i />
+            {task.statusName}
           </span>
-          <TaskPriorityBadge history={task.history} />
-        </>
-      }
-      eyebrow="Detalhes da tarefa"
-      onClose={onClose}
-      wide
-      side
-      detail
-      headerMeta={
-        <>
-          <span className="task-current-status">{task.statusName}</span>
-        </>
-      }
-      headerActions={
-        <>
+          <TaskProtocolChip protocol={task.protocol} />
           <button
             className="copy-task-link card-copy-link"
             onClick={async () => {
@@ -2247,101 +2182,15 @@ export function TaskDetail({
           >
             <Clipboard size={14} /> Copiar link
           </button>
-          {canRemind && (
-            <ReminderAction
-              context={{
-                module: "tasks",
-                entityId: task.id,
-                clientId: task.customerCode,
-                customerName: task.customerName,
-                title: task.title,
-                summary: task.description,
-              }}
-              compact={false}
-            />
-          )}
-          {canSchedule && (
-            <button
-              type="button"
-              className="task-agenda-action agenda-detail-action"
-              onClick={() =>
-                openAgendaComposer({
-                  module: "tasks",
-                  entityId: task.id,
-                  clientId: task.customerCode,
-                  customerName: task.customerName,
-                  title: task.title,
-                  summary: task.description,
-                })
-              }
-            >
-              <CalendarDays size={15} />
-              Agendar
-            </button>
-          )}
-          <BaseAccessButton
-            clientId={task.customerCode}
-            customerId={task.customerId}
-            customerName={task.customerName}
-            title={task.title}
-            className="task-agenda-action"
-          />
-          {canRequestPriority && (
-            <button
-              type="button"
-              className="task-priority-action"
-              disabled={busy}
-              onClick={() =>
-                void operate(
-                  {
-                    action: "generateTaskPriority",
-                    taskId: task.id,
-                    version: task.version,
-                  },
-                  "Aviso de prioridade enviado ao responsável, aprovador e coordenadores do setor.",
-                )
-              }
-            >
-              <Flag size={15} /> Gerar prioridade
-            </button>
-          )}
-          {linkedDevelopment || developmentSubtaskId ? (
-            <button
-              className="task-dev-detail-action"
-              type="button"
-              onClick={() => {
-                if (linkedDevelopment) setLinkedDrawer(true);
-                else
-                  window.location.href = `/?mod=ti&subtask=${developmentSubtaskId}`;
-              }}
-            >
-              <Code2 size={15} /> Acessar subtarefa de TI
-            </button>
-          ) : (
-            canEdit && (
-              <button
-                className="task-dev-detail-action"
-                type="button"
-                disabled={busy || sentToDevelopment}
-                title="Enviar esta tarefa para a triagem de desenvolvimento"
-                onClick={() => {
-                  void onSendToDevelopment(task).then((result) => {
-                    if (result) {
-                      setSentToDevelopment(true);
-                      setDevelopmentSubtaskId(result.id ?? "");
-                    }
-                  });
-                }}
-              >
-                <Code2 size={15} />{" "}
-                {sentToDevelopment
-                  ? "Enviada para Desenvolvimento"
-                  : "Enviar para Desenvolvimento"}
-              </button>
-            )
-          )}
-        </>
+        </span>
       }
+
+      eyebrow="Detalhes da tarefa"
+      subtitle={task.departmentName || "Setor não informado"}
+      onClose={onClose}
+      wide
+      side
+      detail
     >
       <div className="task-detail-layout">
         <main className="task-detail-main-column">
@@ -2475,11 +2324,31 @@ export function TaskDetail({
                     />
                   ))}
                 </div>
+              ) : canEdit ? (
+                <button
+                  type="button"
+                  className="task-attachment-dropzone"
+                  disabled={busy}
+                  onClick={() => attachmentInput.current?.click()}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    if (!busy)
+                      void selectAndUploadAttachments(
+                        Array.from(event.dataTransfer.files),
+                      );
+                  }}
+                >
+                  <UploadCloud size={30} />
+                  <span>
+                    <strong>
+                      Arraste e solte arquivos aqui ou clique para anexar
+                    </strong>
+                    <small>Imagens, vídeos e documentos</small>
+                  </span>
+                </button>
               ) : (
-                <p className="task-attachment-empty">
-                  Nenhum arquivo anexado.
-                  {canEdit && " Clique em Adicionar para anexar arquivos."}
-                </p>
+                <p className="task-attachment-empty">Nenhum arquivo anexado.</p>
               )}
               {attachmentFiles.length > 0 && (
                 <div className="task-upload-pending" role="status">
@@ -2559,9 +2428,14 @@ export function TaskDetail({
             >
               <div className="task-comments">
                 {task.comments.length === 0 ? (
-                  <p className="task-empty-message">
-                    Nenhum comentário registrado.
-                  </p>
+                  <div className="task-empty-message">
+                    <MessageSquareText size={48} />
+                    <strong>Nenhum comentário registrado.</strong>
+                    <span>
+                      Registre o primeiro comentário para iniciar o
+                      acompanhamento.
+                    </span>
+                  </div>
                 ) : (
                   commentsByDate.slice(-commentLimit).map((c) => (
                     <article
@@ -2768,11 +2642,7 @@ export function TaskDetail({
             <div className="task-action-fields">
               <div className="task-responsible-transfer">
                 <label>
-                  <span>
-                    {canTransferResponsible
-                      ? "Transferir responsável"
-                      : "Responsável"}
-                  </span>
+                  <span>Responsável</span>
                   {canClaim || canTransferResponsible ? (
                     <SearchablePeopleSelect
                       searchLabel="Responsável da tarefa"
@@ -2799,7 +2669,9 @@ export function TaskDetail({
                     />
                   )}
                 </label>
-                {(canClaim || canTransferResponsible) && (
+                {(canClaim ||
+                  (canTransferResponsible &&
+                    responsibleUserId !== task.assigneeUserId)) && (
                   <button
                     type="button"
                     aria-label={
@@ -3002,14 +2874,14 @@ export function TaskDetail({
                   </button>
                 )}
             </div>
-            <div className="task-client-communication">
-              <header>
-                <h3>
-                  <MessageSquareText size={18} /> Comunicação com o cliente
-                </h3>
-                <TaskClientStateBadge state={task.clientNotificationState} />
-              </header>
-              <div className="task-action-buttons">
+          </section>
+          <section className="task-client-communication task-secondary-card">
+            <header>
+              <h3>
+                <MessageSquareText size={23} />
+                Comunicação com o cliente
+              </h3>
+              <RecordOptionsMenu label="" name="Comunicação com o cliente">
                 <button
                   className={`contact-action ${task.clientNotificationState === "Avisar Cliente" ? "selected" : ""}`}
                   type="button"
@@ -3018,15 +2890,7 @@ export function TaskDetail({
                 >
                   <Bell size={15} /> Avisar cliente
                 </button>
-                <button
-                  className="whatsapp-action"
-                  onClick={() => {
-                    const url = desktopWhatsappUrl(task.clientWhatsApp);
-                    if (url) window.location.href = url;
-                  }}
-                >
-                  <MessageSquareText size={15} /> Abrir no WhatsApp
-                </button>
+
                 <button
                   className={`notify-action ${task.clientNotificationState === "Cliente Informado" ? "selected" : ""}`}
                   disabled={busy || !canInteract}
@@ -3064,68 +2928,147 @@ export function TaskDetail({
                 >
                   <Check size={15} /> Sem necessidade
                 </button>
-              </div>
-            </div>
+              </RecordOptionsMenu>
+            </header>
           </section>
-          {canForwardTask &&
-            module.departments.some(
-              (department) =>
-                department.active && department.id !== task.currentDepartmentId,
-            ) && (
-              <section className="task-transfer-card">
-                <header>
-                  <h3>
-                    <Network size={17} /> Encaminhar para outro setor
-                  </h3>
-                  <button
-                    type="button"
-                    className="task-transfer-trigger"
-                    aria-haspopup="dialog"
-                    aria-expanded={transferOpen}
-                    onClick={() => setTransferOpen(true)}
-                  >
-                    Encaminhar
-                    <ChevronRight size={15} />
-                  </button>
-                </header>
-              </section>
-            )}
-          <details className="task-more-info" key={task.id}>
+          <details className="task-more-info task-secondary-card" key={task.id}>
             <summary>
-              <span>Mais informações</span>
-              <ChevronDown size={16} />
+              <span>
+                <Info size={23} />
+                Mais informações
+              </span>
+              <ChevronDown size={18} />
             </summary>
             <dl>
               <div>
-                <dt>Tipo</dt>
-                <dd>{task.typeName}</dd>
+                <dt>
+                  <CalendarDays size={19} />
+                  Última atualização
+                </dt>
+                <dd>{dt(task.updatedAt)}</dd>
               </div>
               <div>
-                <dt>Última atualização</dt>
-                <dd>{dt(task.updatedAt)}</dd>
+                <dt>
+                  <CalendarDays size={19} />
+                  Data prazo
+                </dt>
+                <dd>
+                  {taskDeliveryDate(task)
+                    ? dt(taskDeliveryDate(task)!)
+                    : "Não definida"}
+                </dd>
+              </div>
+              <div>
+                <dt>
+                  <Layers size={19} />
+                  Tipo
+                </dt>
+                <dd>{task.typeName || "Não informado"}</dd>
               </div>
             </dl>
           </details>
-          <div className="task-detail-footer">
-            {" "}
-            {canEdit && task.canModify && (
-              <section className="task-owner-controls">
+          <section className="task-owner-controls task-secondary-card">
+            <header>
+              <h3>
+                <Zap size={23} />
                 <span className="task-actions-label">Ações</span>
-                <details
-                  className="task-detail-more-actions"
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape") {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      event.currentTarget.removeAttribute("open");
-                      event.currentTarget.querySelector("summary")?.focus();
+              </h3>
+              <RecordOptionsMenu label="" name="Ações da tarefa" upward>
+                {canRemind && (
+                  <ReminderAction
+                    context={{
+                      module: "tasks",
+                      entityId: task.id,
+                      clientId: task.customerCode,
+                      customerName: task.customerName,
+                      title: task.title,
+                      summary: task.description,
+                    }}
+                    compact={false}
+                  />
+                )}
+                {canSchedule && (
+                  <button
+                    type="button"
+                    className="task-agenda-action agenda-detail-action"
+                    onClick={() =>
+                      openAgendaComposer({
+                        module: "tasks",
+                        entityId: task.id,
+                        clientId: task.customerCode,
+                        customerName: task.customerName,
+                        title: task.title,
+                        summary: task.description,
+                      })
                     }
-                  }}
-                >
-                  <summary aria-label="Ações da tarefa" title="Ações da tarefa">
-                    <MoreHorizontal size={19} />
-                  </summary>
-                  <div className="task-detail-more-menu">
+                  >
+                    <CalendarDays size={15} />
+                    Agendar
+                  </button>
+                )}
+                <BaseAccessButton
+                  clientId={task.customerCode}
+                  customerId={task.customerId}
+                  customerName={task.customerName}
+                  title={task.title}
+                  className="task-agenda-action"
+                />
+                {canRequestPriority && (
+                  <button
+                    type="button"
+                    className="task-priority-action"
+                    disabled={busy}
+                    onClick={() =>
+                      void operate(
+                        {
+                          action: "generateTaskPriority",
+                          taskId: task.id,
+                          version: task.version,
+                        },
+                        "Aviso de prioridade enviado ao responsável, aprovador e coordenadores do setor.",
+                      )
+                    }
+                  >
+                    <Flag size={15} /> Gerar prioridade
+                  </button>
+                )}
+                {linkedDevelopment || developmentSubtaskId ? (
+                  <button
+                    className="task-dev-detail-action"
+                    type="button"
+                    onClick={() => {
+                      if (linkedDevelopment) setLinkedDrawer(true);
+                      else
+                        window.location.href = `/?mod=ti&subtask=${developmentSubtaskId}`;
+                    }}
+                  >
+                    <Code2 size={15} /> Acessar subtarefa de TI
+                  </button>
+                ) : (
+                  canEdit && (
+                    <button
+                      className="task-dev-detail-action"
+                      type="button"
+                      disabled={busy || sentToDevelopment}
+                      title="Enviar esta tarefa para a triagem de desenvolvimento"
+                      onClick={() => {
+                        void onSendToDevelopment(task).then((result) => {
+                          if (result) {
+                            setSentToDevelopment(true);
+                            setDevelopmentSubtaskId(result.id ?? "");
+                          }
+                        });
+                      }}
+                    >
+                      <Code2 size={15} />{" "}
+                      {sentToDevelopment
+                        ? "Enviada para Desenvolvimento"
+                        : "Enviar para Desenvolvimento"}
+                    </button>
+                  )
+                )}
+                {canEdit && task.canModify && (
+                  <>
                     <button
                       type="button"
                       disabled={busy}
@@ -3156,11 +3099,43 @@ export function TaskDetail({
                     >
                       <Trash2 size={15} /> Excluir tarefa
                     </button>
-                  </div>
-                </details>
-              </section>
-            )}
-          </div>
+                  </>
+                )}
+                {canForwardTask &&
+                  module.departments.some(
+                    (department) =>
+                      department.active &&
+                      department.id !== task.currentDepartmentId,
+                  ) && (
+                    <button
+                      type="button"
+                      className="task-transfer-trigger"
+                      aria-haspopup="dialog"
+                      aria-expanded={transferOpen}
+                      onClick={() => setTransferOpen(true)}
+                    >
+                      Encaminhar
+                      <ChevronRight size={15} />
+                    </button>
+                  )}{" "}
+                <button
+                  className="whatsapp-action"
+                  disabled={!desktopWhatsappUrl(task.clientWhatsApp)}
+                  title={
+                    desktopWhatsappUrl(task.clientWhatsApp)
+                      ? "Abrir conversa no WhatsApp"
+                      : "Cliente sem WhatsApp cadastrado"
+                  }
+                  onClick={() => {
+                    const url = desktopWhatsappUrl(task.clientWhatsApp);
+                    if (url) window.location.href = url;
+                  }}
+                >
+                  <MessageSquareText size={15} /> Abrir WhatsApp
+                </button>
+              </RecordOptionsMenu>
+            </header>
+          </section>
         </aside>
       </div>
       {transferOpen && canForwardTask && (
@@ -5122,17 +5097,23 @@ function Overlay({
               </span>
               <div>
                 <span className="eyebrow">{eyebrow}</span>
-                <h2>{title}</h2>
+                <h2 title={title}>{title}</h2>
+                {subtitle && <p className="task-detail-subtitle">{subtitle}</p>}
               </div>
               {titleAccessory}
             </div>
-            <div className="task-ideal-header-bottom">
-              <div className="task-header-meta">{headerMeta}</div>
-              <div className="task-overlay-header-actions">{headerActions}</div>
-              {headerWorkflow && (
-                <div className="task-header-workflow">{headerWorkflow}</div>
-              )}
-            </div>
+            {(headerMeta || headerActions || headerWorkflow) && (
+              <div className="task-ideal-header-bottom">
+                <div className="task-header-meta">{headerMeta}</div>
+                <div className="task-overlay-header-actions">
+                  {headerActions}
+                </div>
+                {headerWorkflow && (
+                  <div className="task-header-workflow">{headerWorkflow}</div>
+                )}
+              </div>
+            )}
+
             <button
               type="button"
               className="task-ideal-close"
