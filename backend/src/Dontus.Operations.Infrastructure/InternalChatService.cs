@@ -67,6 +67,20 @@ public sealed class InternalChatService(
             .OrderByDescending(message => message.CreatedAt)
             .ToListAsync(cancellationToken);
 
+        if (!changedMessageId.HasValue)
+        {
+            var pins = new Dictionary<Guid, bool>();
+            foreach (var pinEvent in messages.Where(message => message.Type == "pin").OrderBy(message => message.CreatedAt))
+            {
+                try { var pin = JsonSerializer.Deserialize<PinPayload>(pinEvent.Body, ChatJsonOptions); if (pin is not null) pins[pin.MessageId] = pin.Pinned; }
+                catch (JsonException) { }
+            }
+            var loadedIds = messages.Select(message => message.Id).ToHashSet();
+            var missing = pins.Where(pin => pin.Value && !loadedIds.Contains(pin.Key)).Select(pin => pin.Key).ToArray();
+            if (missing.Length > 0)
+                messages.AddRange(await db.InternalChatMessages.AsNoTracking().Where(message => roomIds.Contains(message.RoomId) && missing.Contains(message.Id) && message.DeletedAt == null).ToListAsync(cancellationToken));
+        }
+
         // Unread state must include messages older than the loaded history window.
         var unreadByRoom = await (from message in db.InternalChatMessages.AsNoTracking()
                                   join member in db.InternalChatRoomMembers.AsNoTracking() on message.RoomId equals member.RoomId

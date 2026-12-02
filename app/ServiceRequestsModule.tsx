@@ -1,6 +1,18 @@
 "use client";
+import Image from "next/image";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import PaginatedItems from "@/app/PaginatedItems";
+import RecordOptionsMenu, { RecordCopyLink } from "@/app/RecordOptionsMenu";
+import {
+  openAgendaComposer,
+  openReminderComposer,
+  type ReminderContext,
+} from "@/app/ReminderAction";
+import {
+  isCompletedServiceRequest,
+  serviceRequestVisibleInPeriod,
+} from "@/lib/service-request-visibility";
+import "./service-request-completion.css";
 
 import CommentHistory from "@/app/CommentHistory";
 import PhoneLink, { PhoneInput } from "@/app/PhoneLink";
@@ -12,11 +24,13 @@ import { useReminderFilter } from "@/app/ReminderFilters";
 
 import {
   AlertTriangle,
+  BellRing,
   ArrowRight,
   Bot,
   BriefcaseBusiness,
   Bug,
   Building2,
+  CalendarDays,
   CheckCircle2,
   CircleHelp,
   CirclePlus,
@@ -105,6 +119,8 @@ type Attachment = {
 type History = { text: string; at: string; by: string };
 type Comment = { id: string; text: string; at: string; by: string };
 export type ServiceRequestDetail = {
+  completedAt?: string;
+  completedBy?: string;
   kind: "serviceRequest" | "serviceRequestFollowup";
   protocol: string;
   clientId: string;
@@ -226,7 +242,6 @@ export default function ServiceRequestsModule({
 }: Props) {
   const moduleName = mode === "triage" ? "serviceRequests" : "serviceFollowup";
   const reminderFilter = useReminderFilter(moduleName);
-  const stages = mode === "triage" ? TRIAGE_STAGES : FOLLOWUP_STAGES;
   const records = useMemo(
     () =>
       items.filter(
@@ -234,7 +249,7 @@ export default function ServiceRequestsModule({
       ),
     [items, moduleName],
   );
-  const [selected, setSelected] = useState<WorkItem | null>(() =>
+  const [selectedSnapshot, setSelected] = useState<WorkItem | null>(() =>
     typeof window === "undefined"
       ? null
       : items.find(
@@ -245,6 +260,13 @@ export default function ServiceRequestsModule({
               (mode === "triage" ? "serviceRequest" : "serviceRequestFollowup"),
         ) || null,
   );
+  const selected = selectedSnapshot
+    ? items.find(
+        (item) =>
+          item.id === selectedSnapshot.id &&
+          item.version >= selectedSnapshot.version,
+      ) || selectedSnapshot
+    : null;
   const [taskRequest, setTaskRequest] = useState<{
     item: WorkItem;
     detail: ServiceRequestDetail;
@@ -253,9 +275,18 @@ export default function ServiceRequestsModule({
   const [sector, setSector] = useState("all");
   const [dragging, setDragging] = useState("");
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
+  const [completedOnly, setCompletedOnly] = useState(false);
+  const stages =
+    mode === "triage"
+      ? completedOnly
+        ? ["Concluído"]
+        : TRIAGE_STAGES
+      : FOLLOWUP_STAGES;
   const visible = records.filter((item) => {
     const detail = parse(item.description)!;
     return (
+      (mode !== "triage" ||
+        serviceRequestVisibleInPeriod(item, period, completedOnly)) &&
       (sector === "all" || (detail.sector || item.team) === sector) &&
       reminderFilter.matches({
         entityId: item.id,
@@ -270,7 +301,7 @@ export default function ServiceRequestsModule({
   });
   const move = async (item: WorkItem, status: string) => {
     if (!canEdit || item.status === status) return;
-    await operate(
+    const result = await operate(
       {
         action: "transitionWorkItem",
         id: item.id,
@@ -281,7 +312,7 @@ export default function ServiceRequestsModule({
       },
       `Chamado movido para ${status}.`,
     );
-    setSelected(null);
+    if (result) setSelected(null);
   };
   const remove = async (item: WorkItem) => {
     const result = await operate(
@@ -413,17 +444,31 @@ export default function ServiceRequestsModule({
               onClearPeriod();
               setQuery("");
               setSector("all");
+              setCompletedOnly(false);
               reminderFilter.setMode("all");
             }}
           >
             Limpar
           </button>
+          {mode === "triage" && (
+            <label className="service-request-completed-filter">
+              <input
+                type="checkbox"
+                checked={completedOnly}
+                onChange={(event) => setCompletedOnly(event.target.checked)}
+              />
+              <CheckCircle2 size={16} />
+              Concluídos no período
+            </label>
+          )}
           <div className="filter-row-summary" role="status">
             {visible.length} chamado(s)
           </div>
         </div>
       </div>
-      <section className={`service-request-board ${mode}`}>
+      <section
+        className={`service-request-board ${mode}${mode === "triage" && completedOnly ? " completed-only" : ""}`}
+      >
         {stages.map((stage) => (
           <div
             className="service-request-column"
@@ -450,6 +495,9 @@ export default function ServiceRequestsModule({
                   .map((item) => {
                     const detail = parse(item.description)!;
                     const Icon = stageIcon(stage);
+                    const cardDate = isCompletedServiceRequest(item)
+                      ? detail.completedAt || item.updated_at
+                      : item.updated_at;
                     return (
                       <article
                         data-reminder-entity-id={item.id}
@@ -490,7 +538,16 @@ export default function ServiceRequestsModule({
                             {detail.sector || item.team} ·{" "}
                             {detail.classification || detail.aiClassification}
                           </span>
-                          <time>{dt(item.updated_at)}</time>
+                          <time
+                            dateTime={cardDate}
+                            title={
+                              isCompletedServiceRequest(item)
+                                ? "Concluído em"
+                                : "Atualizado em"
+                            }
+                          >
+                            {dt(cardDate)}
+                          </time>
                         </footer>
                         {detail.routedTo && (
                           <em>
@@ -559,6 +616,7 @@ export default function ServiceRequestsModule({
                 version: selected.version + 1,
                 updated_at: at,
               });
+            return Boolean(result);
           }}
         />
       )}
@@ -972,10 +1030,14 @@ function ServiceRequestDrawer({
   onMove: (status: string) => Promise<void>;
   canCreateTargets: string[];
   onRoute: (target: string) => Promise<void>;
-  onComment: (text: string) => Promise<void>;
+  onComment: (text: string) => Promise<boolean>;
 }) {
   const [comment, setComment] = useState("");
-  const stages = mode === "triage" ? TRIAGE_STAGES : FOLLOWUP_STAGES;
+  const [preview, setPreview] = useState<
+    ServiceRequestDetail["attachments"][number] | null
+  >(null);
+  const stages =
+    mode === "triage" ? [...TRIAGE_STAGES, "Concluído"] : FOLLOWUP_STAGES;
   const destinations = [
     { label: "Tarefa", module: "tasks" },
     { label: "Desenvolvimento", module: "ti" },
@@ -994,37 +1056,80 @@ function ServiceRequestDrawer({
       "",
   );
   const attachmentRequestId = detail.sourceRequestId || item.id;
+  const recordContext: ReminderContext = {
+    module: item.module,
+    entityId: item.id,
+    clientId: detail.clientId,
+    customerName: detail.fullName,
+    title: item.title,
+    summary: detail.summary,
+  };
   return (
     <div
       className="drawer-backdrop"
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
-      <aside className="drawer service-request-drawer">
+      <aside
+        className="drawer service-request-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label={detail.fullName}
+        data-reminder-enhanced="true"
+        data-detail-enhancement="disabled"
+        data-reminder-source-module={item.module}
+        data-reminder-source-entity-id={item.id}
+        data-reminder-source-client-id={detail.clientId}
+        data-reminder-source-customer-name={detail.fullName}
+        data-reminder-source-title={item.title}
+      >
         <header className="drawer-head">
           <div>
             <span className="eyebrow">
               {detail.protocol} · {item.status.toUpperCase()}
             </span>
-            <h2>{detail.fullName}</h2>
+            <h2 title={detail.fullName}>{detail.fullName}</h2>
             <p>
               ID {detail.clientId} · <PhoneLink phone={detail.whatsapp} />
             </p>
           </div>
-          <button className="icon-button" onClick={onClose}>
+          <div className="service-request-header-actions">
+            <RecordCopyLink module={item.module} id={item.id} />
+            <RecordOptionsMenu name="Opções do chamado">
+              <button
+                type="button"
+                onClick={() => openReminderComposer(recordContext)}
+              >
+                <BellRing size={18} />
+                Adicionar lembrete
+              </button>
+              <button
+                type="button"
+                onClick={() => openAgendaComposer(recordContext)}
+              >
+                <CalendarDays size={18} />
+                Agendar
+              </button>
+              {canEdit && !isCompletedServiceRequest(item) && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void onMove("Concluído")}
+                >
+                  <CheckCircle2 size={18} />
+                  Concluir chamado
+                </button>
+              )}
+            </RecordOptionsMenu>
+          </div>
+          <button
+            className="icon-button"
+            onClick={onClose}
+            aria-label="Fechar chamado"
+          >
             <X size={19} />
           </button>
         </header>
         <div className="service-request-drawer-body">
-          {canEdit && (
-            <button
-              type="button"
-              className="secondary-button danger-action"
-              disabled={busy}
-              onClick={onDelete}
-            >
-              <Trash2 size={15} /> Excluir chamado
-            </button>
-          )}
           <section className="service-request-ai">
             <Bot />
             <span>
@@ -1071,19 +1176,33 @@ function ServiceRequestDrawer({
               </div>
             </dl>
           </section>
-          {detail.attachments.length > 0 && (
-            <section className="service-request-files">
-              <h3>
-                <Paperclip size={15} /> Arquivos
-              </h3>
+          <section
+            className="service-request-files"
+            data-file-preview-owned="true"
+          >
+            <h3>
+              <Paperclip size={15} /> Arquivos
+            </h3>
+            <div className="service-request-file-grid">
               {detail.attachments.map((file) => (
-                <a
+                <button
+                  type="button"
                   key={file.id}
-                  href={`/api/service-request-files/${attachmentRequestId}/${file.id}`}
-                  target="_blank"
-                  rel="noreferrer"
+                  onClick={() => setPreview(file)}
+                  aria-label={`Visualizar ${file.name}`}
                 >
-                  <FileText size={15} />
+                  {file.contentType.startsWith("image/") &&
+                  !/svg/i.test(file.contentType) ? (
+                    <Image
+                      unoptimized
+                      width={420}
+                      height={240}
+                      src={`/api/service-request-files/${attachmentRequestId}/${file.id}?inline=true`}
+                      alt={file.name}
+                    />
+                  ) : (
+                    <FileText size={28} />
+                  )}
                   <span>
                     <b>{file.name}</b>
                     <small>
@@ -1091,10 +1210,13 @@ function ServiceRequestDrawer({
                     </small>
                   </span>
                   <ExternalLink size={13} />
-                </a>
+                </button>
               ))}
-            </section>
-          )}
+            </div>
+            {!detail.attachments.length && (
+              <p className="empty-copy">Nenhum arquivo anexado.</p>
+            )}
+          </section>
           {canEdit && (
             <section className="service-request-actions">
               {mode === "followup" && (
@@ -1173,7 +1295,9 @@ function ServiceRequestDrawer({
                 onSubmit={(event: FormEvent) => {
                   event.preventDefault();
                   if (!comment.trim()) return;
-                  void onComment(comment).then(() => setComment(""));
+                  void onComment(comment).then((saved) => {
+                    if (saved) setComment("");
+                  });
                 }}
               >
                 <CommentInput
@@ -1207,7 +1331,79 @@ function ServiceRequestDrawer({
             </div>
           </section>
         </div>
+        <footer className="service-request-footer">
+          {canEdit && (
+            <button
+              type="button"
+              className="secondary-button danger-action"
+              disabled={busy}
+              onClick={onDelete}
+            >
+              <Trash2 size={15} /> Excluir chamado
+            </button>
+          )}
+        </footer>
       </aside>
+      {preview && (
+        <div
+          className="service-file-preview"
+          data-file-preview-owned="true"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Visualizar ${preview.name}`}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPreview(null);
+          }}
+        >
+          <section>
+            <header>
+              <strong>{preview.name}</strong>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Fechar visualização"
+                autoFocus
+                onClick={() => setPreview(null)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setPreview(null);
+                }}
+              >
+                <X size={20} />
+              </button>
+            </header>
+            {preview.contentType.startsWith("image/") &&
+            !/svg/i.test(preview.contentType) ? (
+              <Image
+                unoptimized
+                width={1200}
+                height={800}
+                src={`/api/service-request-files/${attachmentRequestId}/${preview.id}?inline=true`}
+                alt={preview.name}
+              />
+            ) : preview.contentType.startsWith("video/") ? (
+              <video
+                controls
+                src={`/api/service-request-files/${attachmentRequestId}/${preview.id}?inline=true`}
+              />
+            ) : preview.contentType === "application/pdf" ? (
+              <iframe
+                title={preview.name}
+                src={`/api/service-request-files/${attachmentRequestId}/${preview.id}?inline=true`}
+              />
+            ) : (
+              <p>Use o botão abaixo para abrir este arquivo.</p>
+            )}
+            <a
+              className="secondary-button"
+              href={`/api/service-request-files/${attachmentRequestId}/${preview.id}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ExternalLink size={16} /> Abrir / baixar arquivo
+            </a>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

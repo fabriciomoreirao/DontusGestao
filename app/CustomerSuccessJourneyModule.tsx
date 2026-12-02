@@ -1,5 +1,15 @@
 "use client";
 import { BaseAccessButton } from "@/app/BaseAccess";
+import RecordOptionsMenu from "@/app/RecordOptionsMenu";
+import {
+  openAgendaComposer,
+  openClientAlert,
+  openClientChecklist,
+  openClientRecord,
+  openReminderComposer,
+  type ReminderContext,
+} from "@/app/ReminderAction";
+import useDialogFocus from "@/app/useDialogFocus";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import { inDateRange } from "@/lib/date-range";
 
@@ -40,6 +50,9 @@ import {
   ArrowRight,
   BadgeCheck,
   Ban,
+  BellRing,
+  ClipboardList,
+  FileUser,
   BarChart3,
   CalendarDays,
   Check,
@@ -1212,6 +1225,18 @@ export default function CustomerSuccessJourneyModule({
           busy={busy}
           canEdit={canEdit}
           canCreateTask={canCreateTask}
+          canDelete={
+            canDelete &&
+            (parseJourney(selected.description)?.phase !== "validation" ||
+              validationAccess.edit)
+          }
+          onDelete={async () => {
+            const result = await operate(
+              { action: "deleteWorkItem", id: selected.id },
+              "Cliente excluído com sucesso.",
+            );
+            if (result) setSelected(null);
+          }}
           onEdit={() => setEditing(selected)}
           onClose={() => {
             setSelected(null);
@@ -1920,6 +1945,8 @@ export function JourneyDrawer({
   strategicContext,
   onConferenceResolved,
   onEdit,
+  canDelete = false,
+  onDelete,
   onClose,
   operate,
   onSave,
@@ -1937,6 +1964,8 @@ export function JourneyDrawer({
   canEdit: boolean;
   canCreateTask: boolean;
   onEdit?: () => void;
+  canDelete?: boolean;
+  onDelete?: () => Promise<void>;
   onClose: () => void;
   distribution?: ClientDistribution;
   strategicContext?: {
@@ -1975,6 +2004,7 @@ export function JourneyDrawer({
     : null;
   const isStrategic = journey.strategicAccount || Boolean(strategicContext);
   const [responsible, setResponsible] = useState(item.owner || "");
+  const [responsibleEditor, setResponsibleEditor] = useState(false);
   const linkedCustomer = customers.find(
     (customer) =>
       customer.id === item.customer_id ||
@@ -2723,20 +2753,42 @@ export function JourneyDrawer({
       featuresActive.length > 0 ||
       featuresPlus.length > 0);
 
+  const recordContext: ReminderContext = {
+    module: "cs",
+    entityId: item.id,
+    clientId: journey.clientId,
+    customerName: item.customer_name || item.title,
+    title: item.title,
+  };
+  const canChangeResponsible =
+    canEdit &&
+    journey.phase !== "validation" &&
+    !isClosedCsJourney(journey.phase);
   return (
     <div
       className="drawer-backdrop"
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
       <aside
-        className="drawer cs-pipeline-drawer"
+        className="drawer cs-pipeline-drawer unified-cs-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label={item.title}
+        data-reminder-enhanced="true"
+        data-detail-enhancement="disabled"
         data-reminder-source-module="cs"
         data-reminder-source-entity-id={item.id}
         data-reminder-source-client-id={journey.clientId}
         data-reminder-source-customer-name={item.customer_name || item.title}
         data-reminder-source-title={item.title}
       >
-        <header className="cs-drawer-head">
+        <header
+          className="cs-drawer-head reference-record-header"
+          data-layout-owned="cs"
+        >
+          <span className="unified-cs-icon">
+            <UserRound size={30} />
+          </span>
           <div>
             <span className="eyebrow">{phaseName.toUpperCase()}</span>
             <h2>
@@ -2756,59 +2808,111 @@ export function JourneyDrawer({
               {item.customer_name || "Cadastro comercial"}
             </p>
           </div>
+          <button
+            type="button"
+            className="card-copy-link cs-copy-link"
+            onClick={() => void copyJourneyLink()}
+          >
+            <Copy size={15} />
+            {linkCopied ? "Link copiado" : "Copiar link"}
+          </button>
           <div className="cs-drawer-head-actions">
-            {canEdit && !journey.cancellationRequestedAt && (
-              <button
-                type="button"
-                className="secondary-button cs-cancel-top"
-                disabled={!canCreateTask || busy}
-                title={
-                  !canCreateTask
-                    ? "É necessária permissão para criar cancelamentos"
-                    : "Cliente solicitou cancelamento"
-                }
-                aria-label="Cliente solicitou cancelamento"
-                onClick={() => setTaskEditor(true)}
-              >
-                <Ban size={16} />
-                <span>Cliente solicitou cancelamento</span>
-              </button>
-            )}
-            {!isStrategic && (
+            <RecordOptionsMenu name="Opções do acompanhamento">
               <BaseAccessButton
                 clientId={journey.clientId}
                 customerId={item.customer_id}
                 customerName={item.customer_name || item.title}
               />
-            )}
-            <button
-              type="button"
-              className="card-copy-link cs-copy-link"
-              aria-label="Copiar link"
-              title="Copiar link"
-              onClick={() => void copyJourneyLink()}
-            >
-              <Copy size={15} />
-              <b>{linkCopied ? "Link copiado" : "Copiar link"}</b>
-            </button>
-            {canEdit && onEdit && (
               <button
-                className="secondary-button"
                 type="button"
-                aria-label="Editar cliente"
-                title="Editar cliente"
+                onClick={() => openReminderComposer(recordContext)}
+              >
+                <BellRing size={18} />
+                Adicionar lembrete
+              </button>
+              <button
+                type="button"
+                onClick={() => openClientAlert(recordContext)}
+              >
+                <AlertTriangle size={18} />
+                Alerta
+              </button>
+              <button
+                type="button"
+                onClick={() => openClientChecklist(recordContext)}
+              >
+                <ClipboardList size={18} />
+                Checklist
+              </button>
+              <button
+                type="button"
+                onClick={() => openClientRecord(recordContext)}
+              >
+                <FileUser size={18} />
+                Ficha do paciente
+              </button>
+              <button
+                type="button"
+                onClick={() => openAgendaComposer(recordContext)}
+              >
+                <CalendarDays size={18} />
+                Agendar
+              </button>
+              <button
+                type="button"
+                disabled={
+                  !canEdit ||
+                  !canCreateTask ||
+                  busy ||
+                  Boolean(journey.cancellationRequestedAt)
+                }
+                title={
+                  journey.cancellationRequestedAt
+                    ? "Cancelamento já solicitado"
+                    : undefined
+                }
+                onClick={() => setTaskEditor(true)}
+              >
+                <Ban size={18} />
+                Solicitação de cancelamento
+              </button>
+              <button
+                type="button"
+                disabled={!canEdit || !onEdit || busy}
                 onClick={onEdit}
               >
-                <Pencil size={15} />
-                <span>Editar</span>
+                <Pencil size={18} />
+                Editar
               </button>
-            )}
+              <button
+                type="button"
+                className="danger-action"
+                disabled={!canDelete || !onDelete || busy}
+                onClick={() => void onDelete?.()}
+              >
+                <Trash2 size={18} />
+                Excluir
+              </button>
+              <button
+                type="button"
+                disabled={!canChangeResponsible || busy}
+                onClick={() => {
+                  setResponsible(item.owner);
+                  setHandoffError("");
+                  setResponsibleEditor(true);
+                }}
+              >
+                <UserRound size={18} />
+                Alterar responsável
+              </button>
+            </RecordOptionsMenu>
             <button
-              className="icon-button"
+              type="button"
+              className="icon-button unified-cs-close"
               onClick={onClose}
               aria-label="Fechar"
             >
-              <X size={20} />
+              <X size={24} />
             </button>
           </div>
         </header>
@@ -2823,7 +2927,7 @@ export function JourneyDrawer({
               </span>
             </div>
           )}
-          {handoffError && (
+          {handoffError && !responsibleEditor && (
             <p className="cs-handoff-error" role="alert">
               {handoffError}
             </p>
@@ -2901,36 +3005,6 @@ export function JourneyDrawer({
               </a>
             )}
           </section>
-
-          {canEdit &&
-            journey.phase !== "validation" &&
-            !isClosedCsJourney(journey.phase) && (
-              <section className="cs-owner-assignment">
-                <label>
-                  Alterar responsável
-                  <SearchablePeopleSelect
-                    searchLabel="Alterar responsável"
-                    value={responsible}
-                    onChange={(event) => setResponsible(event.target.value)}
-                  >
-                    <option value="">Selecione o responsável</option>
-                    {employees.map((employee) => (
-                      <option key={employee.id} value={employee.displayName}>
-                        {employee.displayName} · {employee.departmentName}
-                      </option>
-                    ))}
-                  </SearchablePeopleSelect>
-                </label>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  disabled={busy || !responsible || responsible === item.owner}
-                  onClick={() => void changeResponsible(responsible)}
-                >
-                  <UserRound size={15} /> Atualizar responsável e agenda
-                </button>
-              </section>
-            )}
 
           <CancellationPanel journey={journey} />
 
@@ -3784,6 +3858,22 @@ export function JourneyDrawer({
             <ScoreEvolutionPanel entries={journey.scoreEvolution ?? []} />
           )}
         </div>
+        {responsibleEditor && canChangeResponsible && (
+          <JourneyResponsibleModal
+            employees={employees}
+            owner={item.owner}
+            value={responsible}
+            onChange={setResponsible}
+            busy={busy}
+            error={handoffError}
+            onClose={() => setResponsibleEditor(false)}
+            onSave={async () => {
+              const result = await changeResponsible(responsible);
+              if (result) setResponsibleEditor(false);
+              return Boolean(result);
+            }}
+          />
+        )}
         {scheduleRequest && agendaModule && (
           <AgendaTypeSelectionModal
             types={agendaModule.types}
@@ -3847,6 +3937,121 @@ function JourneyTimeline({ current }: { current: CsPhase }) {
           <b>{phase.label}</b>
         </span>
       ))}
+    </div>
+  );
+}
+
+function JourneyResponsibleModal({
+  employees,
+  owner,
+  value,
+  onChange,
+  busy,
+  error,
+  onClose,
+  onSave,
+}: {
+  employees: Employee[];
+  owner: string;
+  value: string;
+  onChange: (value: string) => void;
+  busy: boolean;
+  error: string;
+  onClose: () => void;
+  onSave: () => Promise<boolean>;
+}) {
+  const ref = useRef<HTMLFormElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  useDialogFocus(ref, () => {
+    if (!busy && !saving) onClose();
+  });
+  return (
+    <div
+      className="modal-backdrop cs-responsible-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy && !saving) onClose();
+      }}
+    >
+      <form
+        ref={ref}
+        className="modal cs-responsible-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Alterar responsável"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (busy || saving) return;
+          setSaving(true);
+          setSaveError("");
+          try {
+            await onSave();
+          } catch {
+            setSaveError(
+              "Não foi possível alterar o responsável. Tente novamente.",
+            );
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        <header className="modal-head">
+          <h2>Alterar responsável</h2>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Fechar alteração de responsável"
+            disabled={busy || saving}
+            onClick={onClose}
+          >
+            <X size={20} />
+          </button>
+        </header>
+        <p>
+          Os compromissos vinculados também serão transferidos para o novo
+          responsável.
+        </p>
+        <label>
+          Responsável
+          <select
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            disabled={busy || saving}
+            required
+          >
+            <option value="">Selecione um responsável</option>
+            {employees
+              .filter((employee) => employee.active)
+              .map((employee) => (
+                <option key={employee.id} value={employee.displayName}>
+                  {employee.displayName}
+                </option>
+              ))}
+          </select>
+        </label>
+        {(error || saveError) && (
+          <p role="alert" className="error-text">
+            {error || saveError}
+          </p>
+        )}
+        <footer className="modal-actions">
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={busy || saving}
+            onClick={onClose}
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={busy || saving || !value || value === owner}
+          >
+            {saving ? "Salvando..." : "Atualizar responsável e agenda"}
+          </button>
+        </footer>
+      </form>
     </div>
   );
 }

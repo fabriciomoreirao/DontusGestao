@@ -15,8 +15,12 @@ export async function GET(
   if (localSession)
     headers.set("x-local-session", decodeURIComponent(localSession));
   headers.delete("host");
+  const query =
+    new URL(request.url).searchParams.get("inline") === "true"
+      ? "?inline=true"
+      : "";
   const response = await fetch(
-    `${apiBase()}/api/service-request-files/${encodeURIComponent(requestId)}/${encodeURIComponent(attachmentId)}`,
+    `${apiBase()}/api/service-request-files/${encodeURIComponent(requestId)}/${encodeURIComponent(attachmentId)}${query}`,
     { headers, cache: "no-store" },
   );
   return new Response(response.body, {
@@ -26,6 +30,7 @@ export async function GET(
         response.headers.get("content-type") ?? "application/octet-stream",
       "content-disposition":
         response.headers.get("content-disposition") ?? "inline",
+      "x-content-type-options": "nosniff",
     },
   });
 }

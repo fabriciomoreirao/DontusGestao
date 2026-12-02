@@ -262,6 +262,20 @@ public sealed partial class SuggestionService(OperationsDbContext db, ITaskFileS
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task ChangePriorityAsync(ChangeSuggestionPriorityCommand command, ActorContext actor, CancellationToken cancellationToken = default)
+    {
+        await RequireCoordinatorEditAsync(actor, cancellationToken);
+        var suggestion = await db.Suggestions.SingleOrDefaultAsync(entry => entry.Id == command.Id, cancellationToken)
+            ?? throw new DomainException("Sugestão não encontrada.", 404);
+        if (suggestion.Version != command.Version) throw new DomainException("A sugestão foi atualizada. Recarregue e tente novamente.", 409);
+        var priority = await db.SuggestionPriorities.SingleOrDefaultAsync(entry => entry.Id == command.PriorityId && entry.Active, cancellationToken)
+            ?? throw new DomainException("Selecione uma prioridade ativa.");
+        var previous = suggestion.PriorityId;
+        suggestion.PriorityId = priority.Id; suggestion.Version++; suggestion.UpdatedAt = DateTimeOffset.UtcNow;
+        AddAudit(actor, "PriorityChange", "suggestion", suggestion.Id, new { From = previous, To = priority.Id, priority.Name });
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task ChangeStatusAsync(ChangeSuggestionStatusCommand command, ActorContext actor, CancellationToken cancellationToken = default)
     {
         await RequireCoordinatorEditAsync(actor, cancellationToken);

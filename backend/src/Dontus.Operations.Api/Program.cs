@@ -758,7 +758,7 @@ app.MapPost("/api/public-service-requests", async (HttpContext context, IConfigu
     return Results.Created($"/api/public-service-requests/{item.Id}", new { id = item.Id, protocol, status = item.Status, classification = classification.Stage, customerMatched = customer is not null, message = "Chamado recebido com sucesso." });
 }).DisableAntiforgery().RequireRateLimiting("public-service-requests");
 
-app.MapGet("/api/service-request-files/{requestId:guid}/{attachmentId:guid}", async (Guid requestId, Guid attachmentId, IConfiguration configuration, OperationsDbContext db, CancellationToken cancellationToken) =>
+app.MapGet("/api/service-request-files/{requestId:guid}/{attachmentId:guid}", async (Guid requestId, Guid attachmentId, HttpContext context, IConfiguration configuration, OperationsDbContext db, CancellationToken cancellationToken) =>
 {
     var item = await db.WorkItems.AsNoTracking().SingleOrDefaultAsync(entry => entry.Id == requestId && (entry.Module == "serviceRequests" || entry.Module == "serviceFollowup"), cancellationToken);
     if (item is null) return Results.NotFound();
@@ -770,7 +770,9 @@ app.MapGet("/api/service-request-files/{requestId:guid}/{attachmentId:guid}", as
     if (!File.Exists(path)) return Results.NotFound();
     var contentType = attachment.TryGetProperty("contentType", out var contentTypeValue) ? contentTypeValue.GetString() ?? "application/octet-stream" : "application/octet-stream";
     var name = attachment.TryGetProperty("name", out var nameValue) ? nameValue.GetString() ?? "arquivo" : "arquivo";
-    return Results.File(path, contentType, name, enableRangeProcessing: true);
+    var inline = context.Request.Query["inline"] == "true" && new[] { "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "application/pdf", "video/mp4", "video/webm" }.Contains(contentType.ToLowerInvariant());
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    return Results.File(path, contentType, inline ? null : name, enableRangeProcessing: true);
 }).RequireAuthorization().RequireRateLimiting("operations");
 
 var operations = app.MapGroup("/api/operations")
@@ -1184,6 +1186,7 @@ operations.MapPost("", async (
     ILocalAuthenticationService authentication,
     IAccessControlService accessControl,
     ServiceRequestRoutingService serviceRequestRouting,
+    WaitingQueueContactService waitingQueueContact,
     CommercialFollowupService commercialFollowup,
     CancellationTaskService cancellationTasks,
     ReferralCommissionRulesService referralCommissionRules,
@@ -1217,6 +1220,10 @@ operations.MapPost("", async (
             id = await commercialFollowup.SendAsync(new(request.Id ?? throw new DomainException("Card comercial obrigatório."),
                 request.Version ?? 0, request.CommercialFollowupTrack ?? "", request.CommercialClientId, request.ProductVersion,
                 request.Owner, request.AgendaId, request.ResponsibleUserId, request.StartsAt, request.Description, request.AgendaTypeId, request.CommercialObservation), actor, cancellationToken);
+            break;
+        case "contactWaitingQueue":
+            id = await waitingQueueContact.ContactAsync(request.Id ?? throw new DomainException("Registro obrigatório."), request.Version ?? 0,
+                request.ResponsibleUserId ?? throw new DomainException("Responsável obrigatório."), request.RouteTarget ?? "", request.QueueDestination, actor, cancellationToken);
             break;
         case "routeServiceRequest":
             id = await serviceRequestRouting.RouteAsync(request.Id ?? throw new DomainException("Chamado obrigatório."),
@@ -1504,6 +1511,13 @@ operations.MapPost("", async (
             await suggestionService.ChangeStatusAsync(new ChangeSuggestionStatusCommand(
                 request.Id ?? throw new DomainException("Sugestão obrigatória."),
                 request.StatusId ?? throw new DomainException("Status obrigatório."),
+                request.Version ?? 0), actor, cancellationToken);
+            break;
+
+        case "changeSuggestionPriority":
+            await suggestionService.ChangePriorityAsync(new ChangeSuggestionPriorityCommand(
+                request.Id ?? throw new DomainException("Sugestão obrigatória."),
+                request.PriorityId ?? throw new DomainException("Prioridade obrigatória."),
                 request.Version ?? 0), actor, cancellationToken);
             break;
 
@@ -2415,6 +2429,7 @@ public sealed class OperationsRequest
     public IReadOnlyCollection<Guid>? TargetCollaboratorIds { get; init; }
     public string? ReferralRulesRevision { get; init; }
     public string? RouteTarget { get; init; }
+    public CreateWorkItemCommand? QueueDestination { get; init; }
     public CreateCorporateTaskCommand? TaskDraft { get; init; }
     public Guid? TaskCreationId { get; init; }
     public string? Action { get; init; }

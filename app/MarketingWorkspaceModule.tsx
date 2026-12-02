@@ -2,6 +2,8 @@
 import { uploadWorkspaceFile } from "@/lib/workspace-upload";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import PaginatedItems from "@/app/PaginatedItems";
+import RecordOptionsMenu from "@/app/RecordOptionsMenu";
+import useDialogFocus from "@/app/useDialogFocus";
 
 import CommentHistory from "@/app/CommentHistory";
 import CommentInput, { CommentContent, openFile } from "@/app/CommentInput";
@@ -17,6 +19,10 @@ import {
   BadgeCheck,
   BarChart3,
   CalendarDays,
+  Copy,
+  Layers,
+  Send,
+  UserRound,
   ChevronRight,
   Columns3,
   FileText,
@@ -35,12 +41,12 @@ import {
   TrendingUp,
   Upload,
   UserCheck,
+  UsersRound,
   X,
   XCircle,
 } from "lucide-react";
 import { FormEvent, useMemo, useRef, useState } from "react";
 import type { AgendaModuleData } from "@/app/AgendaModule";
-import ReminderAction from "@/app/ReminderAction";
 import IndicatorTabs from "@/app/IndicatorTabs";
 
 type Operation = (
@@ -240,7 +246,22 @@ export default function MarketingWorkspaceModule({
   const [view, setView] = useState<"kanban" | "list">("kanban");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Item | null>(null);
-  const [selected, setSelected] = useState<Item | null>(null);
+  const [selectedSnapshot, setSelected] = useState<Item | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : items.find(
+          (item) =>
+            item.module === "marketing" &&
+            item.id === new URLSearchParams(window.location.search).get("card"),
+        ) || null,
+  );
+  const selected = selectedSnapshot
+    ? items.find(
+        (item) =>
+          item.id === selectedSnapshot.id &&
+          item.version >= selectedSnapshot.version,
+      ) || selectedSnapshot
+    : null;
   const [dragging, setDragging] = useState<Item | null>(null);
   const [dropStage, setDropStage] = useState("");
   const records = useMemo(
@@ -1711,8 +1732,10 @@ function MarketingDrawer({
   onDelete: () => Promise<void>;
 }) {
   const [comment, setComment] = useState("");
+  const [copied, setCopied] = useState(false);
   const [reviewReason, setReviewReason] = useState("");
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   const [preview, setPreview] = useState<Attachment | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const stage = marketingStage(item.status);
@@ -1737,7 +1760,7 @@ function MarketingDrawer({
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadError, setUploadError] = useState("");
-  const upload = async (files: FileList | null) => {
+  const upload = async (files: FileList | File[] | null) => {
     if (!files?.length || uploading) return;
     setUploading(true);
     setUploadError("");
@@ -1803,36 +1826,95 @@ function MarketingDrawer({
   };
   return (
     <div
-      className="drawer-backdrop"
+      className="drawer-backdrop marketing-reference-backdrop"
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
       <aside
-        className="journey-drawer marketing-drawer"
+        className="journey-drawer marketing-drawer marketing-reference-drawer"
+        data-reminder-enhanced="true"
+        role="dialog"
+        aria-modal="true"
+        aria-label={item.title}
+        data-detail-enhancement="disabled"
         data-reminder-source-module="marketing"
         data-reminder-source-entity-id={item.id}
         data-reminder-source-title={item.title}
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <header>
-          <div>
+        <header
+          className="marketing-reference-header"
+          data-layout-owned="marketing"
+        >
+          <span className="marketing-header-icon">
+            <Megaphone size={30} />
+          </span>
+          <div className="marketing-reference-heading">
             <p className="eyebrow">MARKETING · {detail.type.toUpperCase()}</p>
-            <h2>{item.title}</h2>
+            <h2 title={item.title}>{item.title}</h2>
             <span>{detail.campaign || "Sem campanha"}</span>
           </div>
           <div className="marketing-drawer-head-actions">
-            <ReminderAction
-              compact={false}
-              context={{
-                module: "marketing",
-                entityId: item.id,
-                customerName: item.customer_name || item.title,
-                title: item.title,
-                summary: detail.summary,
-                recipientName: item.owner,
-              }}
-            />
             <button
-              className="icon-button"
+              type="button"
+              className="secondary-button card-copy-link"
+              onClick={async () => {
+                const url = new URL(window.location.href);
+                url.searchParams.set("mod", "marketing");
+                url.searchParams.set("card", item.id);
+                await navigator.clipboard.writeText(url.toString());
+                setCopied(true);
+              }}
+            >
+              <Copy size={17} /> {copied ? "Link copiado" : "Copiar link"}
+            </button>
+            <select
+              aria-label="Alterar etapa do marketing"
+              value={stage}
+              disabled={busy || !canEdit}
+              onChange={(event) => void onStage(event.target.value)}
+            >
+              {STAGES.map((entry) => (
+                <option key={entry}>{entry}</option>
+              ))}
+            </select>
+            <RecordOptionsMenu name="Opções de marketing">
+              <button
+                type="button"
+                disabled={busy || !canEdit}
+                onClick={() => setScheduleOpen(true)}
+              >
+                <CalendarDays size={18} />
+                Agendar
+              </button>
+              <button
+                type="button"
+                disabled={
+                  busy || !canEdit || item.owner === currentUser.displayName
+                }
+                onClick={() => void assume()}
+              >
+                <UserCheck size={18} />
+                Assumir tarefa
+              </button>
+              <button
+                type="button"
+                disabled={
+                  busy ||
+                  !canEdit ||
+                  !employees.some(
+                    (person) =>
+                      person.active && person.displayName !== item.owner,
+                  )
+                }
+                onClick={() => setTransferOpen(true)}
+              >
+                <UsersRound size={18} />
+                Transferir responsável
+              </button>
+            </RecordOptionsMenu>
+
+            <button
+              className="icon-button marketing-reference-close"
               onClick={onClose}
               aria-label="Fechar"
             >
@@ -1843,62 +1925,32 @@ function MarketingDrawer({
         <div className="journey-drawer-body">
           <section className="journey-summary-grid">
             <div>
+              <UserRound size={26} />
               <small>Responsável</small>
               <strong>{item.owner || "Fila de Marketing"}</strong>
             </div>
             <div>
+              <Layers size={26} />
               <small>Etapa</small>
               <strong>{stage}</strong>
             </div>
             <div>
+              <Megaphone size={26} />
               <small>Canal</small>
               <strong>{detail.channel || "Não informado"}</strong>
             </div>
             <div>
+              <CalendarDays size={26} />
               <small>Prazo</small>
               <strong>{date(detail.dueDate)}</strong>
             </div>
           </section>
           <section className="journey-action-card">
-            <h3>Resumo</h3>
+            <h3>
+              <FileText size={22} /> Resumo
+            </h3>
             <p>{detail.summary}</p>
           </section>
-          {canEdit && (
-            <section className="marketing-primary-actions">
-              <button
-                className="secondary-button"
-                onClick={() => setScheduleOpen(true)}
-              >
-                <CalendarDays size={16} /> Agendar
-              </button>
-              <button
-                className="primary-button"
-                disabled={busy || item.owner === currentUser.displayName}
-                onClick={() => void assume()}
-              >
-                <UserCheck size={16} />
-                {item.owner === currentUser.displayName
-                  ? "Tarefa assumida"
-                  : "Assumir tarefa"}
-              </button>
-            </section>
-          )}
-          {canEdit && (
-            <section className="journey-action-card">
-              <label>
-                Alterar etapa
-                <select
-                  value={stage}
-                  disabled={busy}
-                  onChange={(event) => void onStage(event.target.value)}
-                >
-                  {STAGES.map((entry) => (
-                    <option key={entry}>{entry}</option>
-                  ))}
-                </select>
-              </label>
-            </section>
-          )}
           {stage === "Em revisão" && currentUser.isCoordinator && canEdit && (
             <section className="marketing-review-panel">
               <header>
@@ -1973,6 +2025,27 @@ function MarketingDrawer({
                 {uploadError}
               </p>
             )}
+            {canEdit && (
+              <button
+                type="button"
+                className="marketing-upload-dropzone"
+                disabled={busy || uploading}
+                onClick={() => fileRef.current?.click()}
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  if (!busy) void upload(Array.from(event.dataTransfer.files));
+                }}
+              >
+                <Upload size={30} />
+                <span>
+                  <strong>
+                    Arraste e solte os arquivos aqui ou clique para selecionar
+                  </strong>
+                  <small>Formatos: PDF, MP4, PNG, JPG, XLSX, etc.</small>
+                </span>
+              </button>
+            )}
             {detail.attachments.length ? (
               <div>
                 {detail.attachments.map((file) => (
@@ -2020,11 +2093,17 @@ function MarketingDrawer({
                 ))}
               </div>
             ) : (
-              <p className="empty-copy">Nenhuma imagem ou criativo anexado.</p>
+              !canEdit && (
+                <p className="empty-copy">
+                  Nenhuma imagem ou criativo anexado.
+                </p>
+              )
             )}
           </section>
           <section className="marketing-comments">
-            <h3>Comentários e histórico</h3>
+            <h3>
+              <MessageCircle size={23} /> Comentários e histórico
+            </h3>
             {canEdit && (
               <div data-comment-composer="true">
                 <CommentInput
@@ -2040,7 +2119,8 @@ function MarketingDrawer({
                   disabled={busy || !comment.trim()}
                   onClick={() => void add()}
                 >
-                  Comentar
+                  <Send size={22} />
+                  <span className="sr-only">Comentar</span>
                 </button>
               </div>
             )}
@@ -2085,6 +2165,34 @@ function MarketingDrawer({
           )}
         </footer>
       </aside>
+      {transferOpen && canEdit && (
+        <MarketingResponsibleModal
+          employees={employees}
+          owner={item.owner}
+          busy={busy}
+          onClose={() => setTransferOpen(false)}
+          onConfirm={async (person) => {
+            const saved = await onSave(
+              {
+                ...detail,
+                comments: [
+                  ...detail.comments,
+                  {
+                    id: crypto.randomUUID(),
+                    text: `Responsável transferido de ${item.owner || "Fila de Marketing"} para ${person.displayName}.`,
+                    at: new Date().toISOString(),
+                    by: currentUser.displayName,
+                    kind: "comment",
+                  },
+                ],
+              },
+              person.displayName,
+            );
+            if (saved) setTransferOpen(false);
+            return saved;
+          }}
+        />
+      )}
       {scheduleOpen && (
         <MarketingScheduleModal
           item={item}
@@ -2114,6 +2222,124 @@ function MarketingDrawer({
           </section>
         </div>
       )}
+    </div>
+  );
+}
+
+function MarketingResponsibleModal({
+  employees,
+  owner,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  employees: Employee[];
+  owner: string;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (person: Employee) => Promise<boolean>;
+}) {
+  const dialog = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialog, onClose);
+  const [selectedId, setSelectedId] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const inFlight = useRef(false);
+  const choices = employees
+    .filter((person) => person.active && person.displayName !== owner)
+    .sort((a, b) => a.displayName.localeCompare(b.displayName, "pt-BR"));
+  const selected = choices.find((person) => person.id === selectedId);
+  return (
+    <div
+      className="modal-backdrop marketing-responsible-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialog}
+        className="modal marketing-responsible-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Transferir responsável"
+        tabIndex={-1}
+        data-reminder-enhanced="true"
+        data-detail-enhancement="disabled"
+      >
+        <header className="modal-head" data-layout-owned="marketing">
+          <div>
+            <span className="eyebrow">GESTÃO DE MARKETING</span>
+            <h2>Transferir responsável</h2>
+            <p>Selecione quem ficará responsável por este item.</p>
+          </div>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Fechar"
+            disabled={submitting}
+            onClick={onClose}
+          >
+            <X size={20} />
+          </button>
+        </header>
+        <form
+          className="form-grid"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (!selected || busy || inFlight.current) return;
+            inFlight.current = true;
+            setSubmitting(true);
+            try {
+              await onConfirm(selected);
+            } finally {
+              inFlight.current = false;
+              setSubmitting(false);
+            }
+          }}
+        >
+          <p className="wide">
+            Responsável atual: <strong>{owner || "Fila de Marketing"}</strong>
+          </p>
+          <label className="wide">
+            Novo responsável *
+            <SearchablePeopleSelect
+              searchLabel="Novo responsável do marketing"
+              value={selectedId}
+              disabled={busy || submitting}
+              onChange={(event) => setSelectedId(event.target.value)}
+            >
+              <option value="">Selecione o responsável</option>
+              {choices.map((person) => (
+                <option key={person.id} value={person.id}>
+                  {person.displayName}
+                </option>
+              ))}
+            </SearchablePeopleSelect>
+          </label>
+          {!choices.length && (
+            <p className="wide" role="status">
+              Nenhum outro responsável ativo disponível.
+            </p>
+          )}
+          <div className="form-actions wide">
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={submitting}
+              onClick={onClose}
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={!selected || busy || submitting}
+            >
+              <UsersRound size={18} />
+              {submitting ? "Transferindo…" : "Confirmar transferência"}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

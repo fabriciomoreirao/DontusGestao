@@ -389,6 +389,10 @@ export default function InternalChatModule({
   );
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
+  const [messageJump, setMessageJump] = useState<{
+    roomId: string;
+    id: string;
+  } | null>(null);
   const [historyExhausted, setHistoryExhausted] = useState<
     Record<string, boolean>
   >({});
@@ -538,6 +542,37 @@ export default function InternalChatModule({
   const displayedMessages = visibleMessages.slice(-messageLimit);
   const firstDisplayedMessageId = displayedMessages[0]?.id;
   const hasEarlierMessages = visibleMessages.length > messageLimit;
+  const jumpToPinnedMessage = (id: string) => {
+    if (!selectedRoom) return;
+    const index = visibleMessages.findIndex((message) => message.id === id);
+    if (index < 0) return;
+    followingMessages.current = false;
+    historyScrollAnchor.current = null;
+    setMessageLimits((current) => ({
+      ...current,
+      [selectedRoom.id]: Math.max(messageLimit, visibleMessages.length - index),
+    }));
+    setMessageJump({ roomId: selectedRoom.id, id });
+    setPinnedOpen(false);
+  };
+  useLayoutEffect(() => {
+    if (!messageJump || messageJump.roomId !== selectedRoom?.id) return;
+    const element = messagesRef.current?.querySelector<HTMLElement>(
+      `[data-chat-message-id="${CSS.escape(messageJump.id)}"]`,
+    );
+    if (!element) return;
+    followingMessages.current = false;
+    element.scrollIntoView({ block: "center", behavior: "smooth" });
+    element.tabIndex = -1;
+    element.focus({ preventScroll: true });
+  }, [messageJump, selectedRoom?.id, messageLimit]);
+  useEffect(() => {
+    if (!messageJump) return;
+    const timeout = window.setTimeout(() => {
+      setMessageJump(null);
+    }, 2000);
+    return () => window.clearTimeout(timeout);
+  }, [messageJump]);
   useLayoutEffect(() => {
     const anchor = historyScrollAnchor.current;
     const container = messagesRef.current;
@@ -1602,11 +1637,17 @@ export default function InternalChatModule({
                   {pinnedMessages.length ? (
                     pinnedMessages.map((entry) => (
                       <article key={entry.id}>
-                        <b>{entry.senderName}</b>
-                        <span>{messagePreview(entry)}</span>
-                        <time>
-                          {roomTime.format(new Date(entry.createdAt))}
-                        </time>
+                        <button
+                          type="button"
+                          onClick={() => jumpToPinnedMessage(entry.id)}
+                          aria-label={`Ir para mensagem fixada de ${entry.senderName}`}
+                        >
+                          <b>{entry.senderName}</b>
+                          <span>{messagePreview(entry)}</span>
+                          <time>
+                            {roomTime.format(new Date(entry.createdAt))}
+                          </time>
+                        </button>
                       </article>
                     ))
                   ) : (
@@ -1726,7 +1767,10 @@ export default function InternalChatModule({
               )}
               <div className="internal-chat-history">
                 <div className="internal-chat-messages" ref={messagesRef}>
-                  <div className="internal-chat-message-content" ref={messageContentRef}>
+                  <div
+                    className="internal-chat-message-content"
+                    ref={messageContentRef}
+                  >
                     {sendError && <p role="alert">{sendError}</p>}
                     {selectedRoom &&
                       (hasEarlierMessages ||
@@ -1767,6 +1811,10 @@ export default function InternalChatModule({
                           </div>
                         )}
                         <MessageBubble
+                          highlighted={
+                            messageJump?.roomId === selectedRoom?.id &&
+                            messageJump?.id === item.id
+                          }
                           onReply={selectReply}
                           message={item}
                           showSeenReceipt={item.id === lastSeenMessageId}
@@ -2275,6 +2323,7 @@ function BirthdayGift({ name }: { name: string }) {
 }
 
 const MessageBubble = memo(function MessageBubble({
+  highlighted,
   message,
   onReply,
   showSeenReceipt,
@@ -2293,6 +2342,7 @@ const MessageBubble = memo(function MessageBubble({
   onPin,
   onPreview,
 }: {
+  highlighted: boolean;
   message: InternalChatMessage;
   onReply: (message: InternalChatMessage) => void;
   showSeenReceipt: boolean;
@@ -2347,7 +2397,7 @@ const MessageBubble = memo(function MessageBubble({
   return (
     <article
       data-chat-message-id={message.id}
-      className={`internal-chat-message ${own ? "own" : ""}`}
+      className={`internal-chat-message ${own ? "own" : ""}${highlighted ? " chat-message-jump-highlight" : ""}`}
     >
       {!own && message.type !== "audio" && (
         <Avatar

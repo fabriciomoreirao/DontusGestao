@@ -1,0 +1,389 @@
+/* Shared chrome keeps actions available without changing form workflows. */
+.standard-record-header {
+  color: #fff !important;
+  background: #005cd5 url("/record-modal-wave.svg") center/cover no-repeat !important;
+  border-color: #ffffff24 !important;
+  overflow: visible !important;
+}
+.standard-record-header > :is(h1, h2, h3),
+.standard-record-header :is(h1, h2, h3),
+.standard-record-header > :is(strong, b, small, .eyebrow),
+.standard-record-header
+  > div:not(.unified-modal-options-panel)
+  > :is(h1, h2, h3, p, .eyebrow) {
+  color: #fff !important;
+}
+.app-shell
+  .content
+  .standard-record-header:not([data-layout-owned="commercial"])
+  .record-options-menu
+  > summary,
+.app-shell
+  .content
+  .standard-record-header:not([data-layout-owned="commercial"])
+  .record-options-menu
+  > summary
+  > span {
+  color: #0051bc !important;
+}
+.app-shell
+  .content
+  .standard-record-header:not([data-layout-owned="commercial"])
+  .record-options-menu
+  > summary {
+  background: linear-gradient(130deg, white, #dfecff) !important;
+}
+.standard-record-header .enterprise-network-heading :is(h2, p, span) {
+  color: white !important;
+}
+.app-shell
+  .content
+  .enterprise-reference-page
+  .enterprise-network-header.standard-record-header {
+  padding: 18px 22px !important;
+  border-radius: 16px;
+}
+.app-shell
+  .content
+  .enterprise-reference-page
+  .standard-record-header
+  .enterprise-network-heading {
+  grid-template-columns: minmax(0, 1fr) auto !important;
+}
+.app-shell
+  .content
+  .enterprise-reference-page
+  .standard-record-header
+  .lead-header-actions {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+.enterprise-network-header.standard-record-header
+  .unified-modal-options-trigger {
+  order: 90;
+}
+.enterprise-network-header.standard-record-header
+  .enterprise-network-topline
+  > button:first-child {
+  color: white !important;
+}
+@container enterprise-network (max-width: 700px) {
+  .app-shell
+    .content
+    .enterprise-reference-page
+    .standard-record-header
+    .enterprise-network-heading {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .app-shell
+    .content
+    .enterprise-reference-page
+    .standard-record-header
+    .lead-header-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}
+.standard-record-header:not([data-layout-owned]) {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 12px !important;
+  padding: 18px 22px !important;
+  border-radius: 14px 14px 0 0;
+  min-width: 0;
+}
+.standard-record-header:not([data-layout-owned]) > :is(h1, h2, h3) {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.standard-record-header:not([data-layout-owned]) > strong {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.standard-record-header:not([data-layout-owned])
+  > div:not(.detail-header-actions):not(.unified-modal-options-panel) {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.app-shell
+  .content
+  .standard-record-header:not([data-layout-owned])
+  .detail-header-actions {
+  display: flex !important;
+  flex: 0 1 auto !important;
+  flex-wrap: wrap !important;
+  align-items: center;
+  width: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 8px;
+}
+.app-shell .content .standard-record-header [data-unified-menu-source],
+.standard-record-header [data-unified-menu-source] {
+  display: none !important;
+}
+.unified-modal-options-trigger {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex: 0 0 auto !important;
+  min-height: 44px;
+  padding: 10px 14px !important;
+  margin: 0 !important;
+  width: auto !important;
+  border: 1px solid #d4e6ff !important;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #fff, #e5f2ff) !important;
+  color: #0051bc !important;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.unified-modal-options-panel {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  max-width: calc(100vw - 24px);
+  max-height: min(70dvh, 600px);
+  overflow: auto;
+  padding: 7px;
+  border: 1px solid #ccdaee;
+  border-radius: 13px;
+  background: #fcfdff;
+  color: #102f51;
+  box-shadow: 0 16px 48px #001a4340;
+}
+.unified-modal-options-panel > button {
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-start !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 42px;
+  gap: 10px;
+  padding: 10px 12px !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 8px;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: inherit !important;
+  text-align: left;
+  font: 600 14px/1.4 var(--font-inter, sans-serif);
+  cursor: pointer;
+}
+.unified-modal-options-panel > button svg {
+  flex-shrink: 0;
+  width: 19px;
+  height: 19px;
+}
+.unified-modal-options-panel > button:hover:not(:disabled) {
+  background: #e8f2ff !important;
+}
+.unified-modal-options-panel > button.danger-action {
+  color: #ce2439 !important;
+}
+.unified-modal-options-panel > button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+:is(
+  .unified-modal-options-trigger,
+  .unified-modal-options-panel > button
+):focus-visible {
+  outline: 3px solid #76baff;
+  outline-offset: 2px;
+}
+.theme-dark .unified-modal-options-panel {
+  color: #edf5ff;
+  background: #13253c;
+  border-color: #365475;
+}
+.theme-dark .unified-modal-options-panel > button:hover:not(:disabled) {
+  background: #254466 !important;
+}
+.theme-dark .unified-modal-options-panel > button.danger-action {
+  color: #ff9aaa !important;
+}
+
+.app-shell .content .unified-cs-drawer > header.cs-drawer-head {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  gap: 18px !important;
+  padding: 22px 24px !important;
+  min-height: 112px;
+  z-index: 6;
+  flex-shrink: 0;
+}
+.app-shell
+  .content
+  .unified-cs-drawer
+  > .cs-drawer-head
+  > div:not(.cs-drawer-head-actions) {
+  min-width: 0;
+  flex: 1 1 auto !important;
+  padding: 0;
+}
+.app-shell
+  .content
+  .unified-cs-drawer
+  > .cs-drawer-head
+  .cs-drawer-head-actions {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  align-items: center;
+  justify-content: flex-end !important;
+  flex-wrap: nowrap !important;
+  width: auto !important;
+  gap: 12px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.unified-cs-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 60px;
+  height: 60px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #029dff, #004ac2);
+  border: 1px solid #ffffff30;
+  box-shadow: 0 4px 12px #003e9160;
+}
+.app-shell .content .unified-cs-drawer > .cs-drawer-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 23px;
+  line-height: 1.3;
+  margin: 4px 0;
+}
+.app-shell .content .unified-cs-drawer > .cs-drawer-head p {
+  color: #e2efff;
+  margin: 0;
+}
+.app-shell
+  .content
+  .unified-cs-drawer.cs-pipeline-drawer
+  > header.cs-drawer-head
+  .cs-drawer-head-actions
+  > button.unified-cs-close {
+  position: static !important;
+  color: white !important;
+  background: transparent !important;
+  border: 1px solid #ffffff60 !important;
+  width: 40px !important;
+  height: 40px !important;
+  padding: 7px !important;
+  box-shadow: none;
+}
+.app-shell .content .unified-cs-drawer .record-options-panel {
+  max-height: min(70dvh, 600px);
+  overflow: auto;
+}
+.app-shell .content .unified-cs-drawer .record-options-panel > button {
+  display: flex !important;
+  width: 100% !important;
+}
+.cs-copy-utility {
+  justify-self: start;
+  align-self: center;
+}
+.cs-responsible-backdrop {
+  z-index: 600 !important;
+}
+.cs-responsible-modal {
+  display: grid;
+  gap: 18px;
+  width: min(520px, calc(100vw - 24px));
+  padding: 22px;
+}
+.cs-responsible-modal > label {
+  display: grid;
+  gap: 8px;
+}
+.cs-responsible-modal select {
+  width: 100%;
+  min-height: 44px;
+}
+.cs-responsible-modal p {
+  margin: 0;
+  line-height: 1.5;
+}
+.cs-responsible-modal .error-text {
+  color: var(--danger, #c5233a);
+}
+.cs-responsible-modal .modal-head {
+  margin: -22px -22px 0;
+}
+
+/* These summary tiles used a white gradient with the dark theme's white ink. */
+.app-shell.theme-dark .marketing-reference-drawer .journey-summary-grid > div {
+  background: linear-gradient(120deg, #152a43, #1b3550) !important;
+  border-color: #37516e;
+}
+.app-shell.theme-dark .marketing-reference-drawer .journey-summary-grid small {
+  color: #b6c9e3 !important;
+}
+.app-shell.theme-dark .marketing-reference-drawer .journey-summary-grid strong {
+  color: #edf5ff !important;
+}
+.app-shell.theme-dark .marketing-reference-drawer .journey-summary-grid svg {
+  color: #7fc2ff;
+}
+.app-shell.theme-dark .marketing-upload-dropzone {
+  background: #172e49;
+  border-color: #43678c;
+  color: #7fc2ff;
+}
+.app-shell.theme-dark .marketing-upload-dropzone span {
+  color: #edf5ff;
+}
+.app-shell.theme-dark .marketing-upload-dropzone small {
+  color: #b6c9e3;
+}
+.app-shell.theme-dark .marketing-card {
+  color: #edf5ff;
+}
+.app-shell.theme-dark .marketing-card :is(h3, strong) {
+  color: #edf5ff;
+}
+
+@media (max-width: 700px) {
+  .app-shell .content .unified-cs-drawer > header.cs-drawer-head {
+    flex-wrap: wrap !important;
+    padding: 16px !important;
+    gap: 12px !important;
+  }
+  .app-shell
+    .content
+    .unified-cs-drawer
+    > .cs-drawer-head
+    > div:not(.cs-drawer-head-actions) {
+    flex: 1 1 calc(100% - 72px) !important;
+  }
+  .app-shell
+    .content
+    .unified-cs-drawer
+    > .cs-drawer-head
+    .cs-drawer-head-actions {
+    margin-left: auto !important;
+  }
+  .app-shell .content .unified-cs-drawer > .cs-drawer-head h2 {
+    font-size: 19px;
+  }
+  .unified-cs-icon {
+    flex-basis: 48px;
+    height: 48px;
+  }
+  .standard-record-header:not([data-layout-owned]) {
+    padding: 15px !important;
+  }
+}

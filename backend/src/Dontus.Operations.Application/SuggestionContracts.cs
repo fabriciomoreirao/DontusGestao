@@ -44,6 +44,7 @@ public sealed record UpdateSuggestionCommand(
     bool StrategicClient, bool CancellationRisk, long Version);
 
 public sealed record ChangeSuggestionStatusCommand(Guid Id, Guid StatusId, long Version);
+public sealed record ChangeSuggestionPriorityCommand(Guid Id, Guid PriorityId, long Version);
 public sealed record AddSuggestionCommentCommand(Guid SuggestionId, string Body);
 public sealed record UpdateSuggestionCommentCommand(Guid CommentId, string Body);
 public sealed record UploadSuggestionAttachmentCommand(
@@ -61,6 +62,7 @@ public interface ISuggestionService
     Task<CreateSuggestionResult> CreateSuggestionAsync(CreateSuggestionCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task UpdateSuggestionAsync(UpdateSuggestionCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task ChangeStatusAsync(ChangeSuggestionStatusCommand command, ActorContext actor, CancellationToken cancellationToken = default);
+    Task ChangePriorityAsync(ChangeSuggestionPriorityCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task<Guid> AddCommentAsync(AddSuggestionCommentCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task UpdateCommentAsync(UpdateSuggestionCommentCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task<Guid> UploadAttachmentAsync(UploadSuggestionAttachmentCommand command, ActorContext actor, CancellationToken cancellationToken = default);
