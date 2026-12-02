@@ -174,6 +174,7 @@ function createMenu(header: HTMLElement): MenuState {
 
 export function standardizeModalHeader(header: HTMLElement) {
   header.classList.add("standard-record-header");
+  markHeaderControls(header);
   const sources =
     header.querySelector(".record-options-menu") ||
     header.dataset.layoutOwned === "task"
@@ -230,6 +231,63 @@ export function standardizeModalHeader(header: HTMLElement) {
       return button;
     }),
   );
+}
+
+/** Mark layout slots without moving React-owned controls or their handlers. */
+function markHeaderControls(header: HTMLElement) {
+  const dialog = header.closest('[role="dialog"]');
+  const own = (element: Element) =>
+    element.closest(DETAIL_HEADER_SELECTOR) === header &&
+    element.closest('[role="dialog"]') === dialog &&
+    !element.closest(".record-options-panel,.unified-modal-options-panel");
+  const copy = Array.from(
+    header.querySelectorAll<HTMLElement>(COPY_LINK_SELECTOR),
+  ).find(own);
+  const options = Array.from(
+    header.querySelectorAll<HTMLElement>(
+      ".record-options-menu,.unified-modal-options-trigger",
+    ),
+  ).find(own);
+  const close = Array.from(
+    header.querySelectorAll<HTMLButtonElement>(
+      'button[aria-label^="Fechar"],button[aria-label^="Close"]',
+    ),
+  ).find(own);
+  for (const [slot, element] of [
+    ["copy", copy],
+    ["options", options],
+    ["close", close],
+  ] as const) {
+    if (!element) continue;
+    element.dataset.headerControl = slot;
+    let parent = element.parentElement;
+    while (parent && parent !== header) {
+      parent.dataset.headerBridge = "true";
+      parent = parent.parentElement;
+    }
+  }
+  header.dataset.headerUtilities = String(Boolean(copy || options));
+  const title =
+    header.querySelector<HTMLElement>("h1,h2,h3") ??
+    header.querySelector<HTMLElement>(":scope > strong");
+  if (title) {
+    let heading = title;
+    while (heading.parentElement && heading.parentElement !== header)
+      heading = heading.parentElement;
+    heading.dataset.headerHeading = "true";
+  }
+  const icon = Array.from(header.children).find((element) =>
+    element.matches(
+      ".reference-record-icon,.unified-cs-icon,.marketing-header-icon",
+    ),
+  );
+  header.dataset.headerLeadingIcon = String(Boolean(icon));
+  if (icon instanceof HTMLElement) icon.dataset.headerIcon = "true";
+  const host = header.querySelector<HTMLElement>(
+    TOOLBARS + ",.reference-record-actions,.marketing-drawer-head-actions",
+  );
+  if (host && !host.hasAttribute("data-header-heading"))
+    host.dataset.headerActions = "true";
 }
 
 export function pruneModalMenus(all = false) {

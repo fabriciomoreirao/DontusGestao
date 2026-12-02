@@ -2922,11 +2922,7 @@ export function TaskDetail({
               </RecordOptionsMenu>
             </header>
           </section>
-          <details
-            className="task-more-info task-secondary-card"
-            key={task.id}
-            open
-          >
+          <details className="task-more-info task-secondary-card" key={task.id}>
             <summary>
               <span>
                 <Info size={23} />

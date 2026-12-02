@@ -2808,6 +2808,14 @@ export function JourneyDrawer({
               {item.customer_name || "Cadastro comercial"}
             </p>
           </div>
+          <button
+            type="button"
+            className="card-copy-link cs-copy-link"
+            onClick={() => void copyJourneyLink()}
+          >
+            <Copy size={15} />
+            {linkCopied ? "Link copiado" : "Copiar link"}
+          </button>
           <div className="cs-drawer-head-actions">
             <RecordOptionsMenu name="Opções do acompanhamento">
               <BaseAccessButton
@@ -2996,14 +3004,6 @@ export function JourneyDrawer({
                 <Link2 size={14} /> Abrir CRM
               </a>
             )}
-            <button
-              type="button"
-              className="card-copy-link cs-copy-link cs-copy-utility"
-              onClick={() => void copyJourneyLink()}
-            >
-              <Copy size={15} />
-              {linkCopied ? "Link copiado" : "Copiar link"}
-            </button>
           </section>
 
           <CancellationPanel journey={journey} />

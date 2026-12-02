@@ -3,6 +3,7 @@ import PaginatedItems from "@/app/PaginatedItems";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import { dateRangeBounds } from "@/lib/date-range";
 import SaleObservation from "@/app/SaleObservation";
+import { formatMoney } from "@/lib/money";
 
 import { AgendaTypeSelectionModal } from "@/app/AgendaModule";
 import {
@@ -952,6 +953,10 @@ export function LiaJourneyModule(props: CommonProps) {
                   <span className="lia-plan-chip">
                     Plano LIA: {liaContractedPlan(d) || "Não informado"}
                   </span>
+                  <div className="lia-sale-value">
+                    <span>Valor final da venda</span>
+                    <strong>{formatMoney(item.amount_cents)}</strong>
+                  </div>
                   <div className="journey-meta">
                     <span>
                       <CalendarDays size={14} />
@@ -1081,6 +1086,10 @@ export function LiaJourneyModule(props: CommonProps) {
                 onRefresh={refreshForms}
               />
               <section className="journey-summary-grid lia-summary-grid">
+                <div className="lia-sale-value">
+                  <span>Valor final da venda</span>
+                  <strong>{formatMoney(selected.amount_cents)}</strong>
+                </div>
                 <div>
                   <span>Status / etapa</span>
                   {selectedCanEdit ? (
