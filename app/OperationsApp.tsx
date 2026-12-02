@@ -7581,7 +7581,11 @@ function GlobalImagePreview() {
     };
     const open = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null;
-      if (!target || target.closest(".global-image-preview")) return;
+      if (
+        !target ||
+        target.closest(".global-image-preview,[data-file-preview-owned]")
+      )
+        return;
       // A file input inside a previewable cover must keep its native file-picker action.
       if (
         target.closest(
@@ -20628,17 +20632,15 @@ function EnterpriseNetworksModule({
             <EmptyState text="Nenhuma rede cadastrada." />
           ) : (
             <>
-              <PaginatedItems mode="kanban" label="cards">
-                {filtered.map((item) => (
-                  <EnterpriseNetworkCard
-                    key={item.id}
-                    item={item}
-                    network={enterpriseNetworkFor(item)}
-                    featureOptions={featureOptions}
-                    onOpen={() => setSelected(item)}
-                  />
-                ))}
-              </PaginatedItems>
+              {filtered.map((item) => (
+                <EnterpriseNetworkCard
+                  key={item.id}
+                  item={item}
+                  network={enterpriseNetworkFor(item)}
+                  featureOptions={featureOptions}
+                  onOpen={() => setSelected(item)}
+                />
+              ))}
             </>
           )}
         </section>
@@ -20780,6 +20782,14 @@ function EnterpriseNetworkCard({
           </time>
         </footer>
       </button>
+      <div className="enterprise-card-access">
+        <BaseAccessButton
+          customerName={item.title}
+          clients={network.units
+            .filter((unit) => /^\d+$/.test(unit.externalId?.trim() || ""))
+            .map((unit) => ({ id: unit.externalId.trim(), name: unit.name }))}
+        />
+      </div>
     </article>
   );
 }

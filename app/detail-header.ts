@@ -8,7 +8,11 @@ const INJECTED_ACTIONS =
   ".card-copy-link,.reminder-detail-action,.agenda-detail-action,.client-alert-detail-action,.client-checklist-detail-action,.client-record-detail-action,.reminder-history-detail-action";
 
 export function normalizeDetailHeader(header: HTMLElement) {
-  if (["task", "enterprise"].includes(header.dataset?.layoutOwned || ""))
+  if (
+    ["task", "enterprise", "marketing"].includes(
+      header.dataset?.layoutOwned || "",
+    )
+  )
     return;
   // Preserve React-owned controls; only collect the actions added by enhancers.
   const copies = Array.from(

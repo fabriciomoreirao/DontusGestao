@@ -65,6 +65,7 @@ import {
   RotateCcw,
   Settings,
   Smile,
+  UploadCloud,
   Trash2,
   UserRound,
   UsersRound,
@@ -896,23 +897,11 @@ export default function TasksModule({
             statuses={module.statuses}
             collaborators={module.collaborators}
             departmentId={departmentFilter}
-            canEdit={canEdit}
             canDrag={(task) => canDragTask(task, movementAccessFor(task))}
             canMoveTo={canMoveTo}
             busy={busy}
             onOpen={openTask}
-            onEdit={(task) => openTask(task, true)}
             onMove={move}
-            onDelete={(task) => {
-              void operate(
-                {
-                  action: "deleteTask",
-                  taskId: task.id,
-                  version: task.version,
-                },
-                "Tarefa excluída com sucesso.",
-              );
-            }}
           />
         )}
         {view === "list" && (
@@ -1000,27 +989,21 @@ function Kanban({
   statuses,
   collaborators,
   departmentId,
-  canEdit,
   canDrag,
   canMoveTo,
   busy,
   onOpen,
-  onEdit,
   onMove,
-  onDelete,
 }: {
   tasks: CorporateTask[];
   statuses: Status[];
   collaborators: Collaborator[];
   departmentId: string;
-  canEdit: boolean;
   canDrag: (task: CorporateTask) => boolean;
   canMoveTo: (task: CorporateTask, statusId: string) => boolean;
   busy: boolean;
   onOpen: (task: CorporateTask) => void;
-  onEdit: (task: CorporateTask) => void;
   onMove: (task: CorporateTask, statusId: string) => void;
-  onDelete: (task: CorporateTask) => void;
 }) {
   const [draggedId, setDraggedId] = useState("");
   const visibleStatuses = statuses
@@ -1164,35 +1147,6 @@ function Kanban({
                         />
                       </span>
                     </footer>
-                    {canEdit && task.canModify && (
-                      <div className="task-card-bottom-actions">
-                        <span className="task-card-actions">
-                          <button
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onEdit(task);
-                            }}
-                            title="Editar tarefa"
-                            aria-label="Editar tarefa"
-                          >
-                            <Pencil size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="delete"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onDelete(task);
-                            }}
-                            title="Excluir tarefa"
-                            aria-label="Excluir tarefa"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </span>
-                      </div>
-                    )}
                   </article>
                 ))}
               </PaginatedItems>
@@ -2217,14 +2171,11 @@ export function TaskDetail({
       titleAccessory={
         <>
           <TaskProtocolChip protocol={task.protocol} />
-          <span className="task-current-department" title={task.departmentName}>
-            <UsersRound size={15} />
-            {task.departmentName || "Setor não informado"}
-          </span>
           <TaskPriorityBadge history={task.history} />
         </>
       }
       eyebrow="Detalhes da tarefa"
+      subtitle={task.departmentName || "Setor não informado"}
       onClose={onClose}
       wide
       side
@@ -2475,11 +2426,31 @@ export function TaskDetail({
                     />
                   ))}
                 </div>
+              ) : canEdit ? (
+                <button
+                  type="button"
+                  className="task-attachment-dropzone"
+                  disabled={busy}
+                  onClick={() => attachmentInput.current?.click()}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    if (!busy)
+                      void selectAndUploadAttachments(
+                        Array.from(event.dataTransfer.files),
+                      );
+                  }}
+                >
+                  <UploadCloud size={30} />
+                  <span>
+                    <strong>
+                      Arraste e solte arquivos aqui ou clique para anexar
+                    </strong>
+                    <small>Imagens, vídeos e documentos</small>
+                  </span>
+                </button>
               ) : (
-                <p className="task-attachment-empty">
-                  Nenhum arquivo anexado.
-                  {canEdit && " Clique em Adicionar para anexar arquivos."}
-                </p>
+                <p className="task-attachment-empty">Nenhum arquivo anexado.</p>
               )}
               {attachmentFiles.length > 0 && (
                 <div className="task-upload-pending" role="status">
@@ -2559,9 +2530,14 @@ export function TaskDetail({
             >
               <div className="task-comments">
                 {task.comments.length === 0 ? (
-                  <p className="task-empty-message">
-                    Nenhum comentário registrado.
-                  </p>
+                  <div className="task-empty-message">
+                    <MessageSquareText size={48} />
+                    <strong>Nenhum comentário registrado.</strong>
+                    <span>
+                      Registre o primeiro comentário para iniciar o
+                      acompanhamento.
+                    </span>
+                  </div>
                 ) : (
                   commentsByDate.slice(-commentLimit).map((c) => (
                     <article
@@ -2768,11 +2744,7 @@ export function TaskDetail({
             <div className="task-action-fields">
               <div className="task-responsible-transfer">
                 <label>
-                  <span>
-                    {canTransferResponsible
-                      ? "Transferir responsável"
-                      : "Responsável"}
-                  </span>
+                  <span>Responsável</span>
                   {canClaim || canTransferResponsible ? (
                     <SearchablePeopleSelect
                       searchLabel="Responsável da tarefa"
@@ -2799,7 +2771,9 @@ export function TaskDetail({
                     />
                   )}
                 </label>
-                {(canClaim || canTransferResponsible) && (
+                {(canClaim ||
+                  (canTransferResponsible &&
+                    responsibleUserId !== task.assigneeUserId)) && (
                   <button
                     type="button"
                     aria-label={
@@ -5122,7 +5096,8 @@ function Overlay({
               </span>
               <div>
                 <span className="eyebrow">{eyebrow}</span>
-                <h2>{title}</h2>
+                <h2 title={title}>{title}</h2>
+                {subtitle && <p className="task-detail-subtitle">{subtitle}</p>}
               </div>
               {titleAccessory}
             </div>

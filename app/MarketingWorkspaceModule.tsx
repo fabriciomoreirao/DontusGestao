@@ -17,6 +17,10 @@ import {
   BadgeCheck,
   BarChart3,
   CalendarDays,
+  Copy,
+  Layers,
+  Send,
+  UserRound,
   ChevronRight,
   Columns3,
   FileText,
@@ -240,7 +244,22 @@ export default function MarketingWorkspaceModule({
   const [view, setView] = useState<"kanban" | "list">("kanban");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Item | null>(null);
-  const [selected, setSelected] = useState<Item | null>(null);
+  const [selectedSnapshot, setSelected] = useState<Item | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : items.find(
+          (item) =>
+            item.module === "marketing" &&
+            item.id === new URLSearchParams(window.location.search).get("card"),
+        ) || null,
+  );
+  const selected = selectedSnapshot
+    ? items.find(
+        (item) =>
+          item.id === selectedSnapshot.id &&
+          item.version >= selectedSnapshot.version,
+      ) || selectedSnapshot
+    : null;
   const [dragging, setDragging] = useState<Item | null>(null);
   const [dropStage, setDropStage] = useState("");
   const records = useMemo(
@@ -1711,6 +1730,7 @@ function MarketingDrawer({
   onDelete: () => Promise<void>;
 }) {
   const [comment, setComment] = useState("");
+  const [copied, setCopied] = useState(false);
   const [reviewReason, setReviewReason] = useState("");
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [preview, setPreview] = useState<Attachment | null>(null);
@@ -1737,7 +1757,7 @@ function MarketingDrawer({
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadError, setUploadError] = useState("");
-  const upload = async (files: FileList | null) => {
+  const upload = async (files: FileList | File[] | null) => {
     if (!files?.length || uploading) return;
     setUploading(true);
     setUploadError("");
@@ -1803,20 +1823,31 @@ function MarketingDrawer({
   };
   return (
     <div
-      className="drawer-backdrop"
+      className="drawer-backdrop marketing-reference-backdrop"
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
       <aside
-        className="journey-drawer marketing-drawer"
+        className="journey-drawer marketing-drawer marketing-reference-drawer"
+        data-reminder-enhanced="true"
+        role="dialog"
+        aria-modal="true"
+        aria-label={item.title}
+        data-detail-enhancement="disabled"
         data-reminder-source-module="marketing"
         data-reminder-source-entity-id={item.id}
         data-reminder-source-title={item.title}
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <header>
-          <div>
+        <header
+          className="marketing-reference-header"
+          data-layout-owned="marketing"
+        >
+          <span className="marketing-header-icon">
+            <Megaphone size={30} />
+          </span>
+          <div className="marketing-reference-heading">
             <p className="eyebrow">MARKETING · {detail.type.toUpperCase()}</p>
-            <h2>{item.title}</h2>
+            <h2 title={item.title}>{item.title}</h2>
             <span>{detail.campaign || "Sem campanha"}</span>
           </div>
           <div className="marketing-drawer-head-actions">
@@ -1832,7 +1863,50 @@ function MarketingDrawer({
               }}
             />
             <button
-              className="icon-button"
+              type="button"
+              className="secondary-button card-copy-link"
+              onClick={async () => {
+                const url = new URL(window.location.href);
+                url.searchParams.set("mod", "marketing");
+                url.searchParams.set("card", item.id);
+                await navigator.clipboard.writeText(url.toString());
+                setCopied(true);
+              }}
+            >
+              <Copy size={17} /> {copied ? "Link copiado" : "Copiar link"}
+            </button>
+            {canEdit && (
+              <>
+                <button
+                  className="secondary-button agenda-detail-action"
+                  onClick={() => setScheduleOpen(true)}
+                >
+                  <CalendarDays size={17} /> Agendar
+                </button>
+                <button
+                  className="primary-button marketing-assume-action"
+                  disabled={busy || item.owner === currentUser.displayName}
+                  onClick={() => void assume()}
+                >
+                  <UserCheck size={17} />
+                  {item.owner === currentUser.displayName
+                    ? "Tarefa assumida"
+                    : "Assumir tarefa"}
+                </button>
+                <select
+                  aria-label="Etapa do marketing"
+                  value={stage}
+                  disabled={busy}
+                  onChange={(event) => void onStage(event.target.value)}
+                >
+                  {STAGES.map((entry) => (
+                    <option key={entry}>{entry}</option>
+                  ))}
+                </select>
+              </>
+            )}
+            <button
+              className="icon-button marketing-reference-close"
               onClick={onClose}
               aria-label="Fechar"
             >
@@ -1843,50 +1917,38 @@ function MarketingDrawer({
         <div className="journey-drawer-body">
           <section className="journey-summary-grid">
             <div>
+              <UserRound size={26} />
               <small>Responsável</small>
               <strong>{item.owner || "Fila de Marketing"}</strong>
             </div>
             <div>
+              <Layers size={26} />
               <small>Etapa</small>
               <strong>{stage}</strong>
             </div>
             <div>
+              <Megaphone size={26} />
               <small>Canal</small>
               <strong>{detail.channel || "Não informado"}</strong>
             </div>
             <div>
+              <CalendarDays size={26} />
               <small>Prazo</small>
               <strong>{date(detail.dueDate)}</strong>
             </div>
           </section>
           <section className="journey-action-card">
-            <h3>Resumo</h3>
+            <h3>
+              <FileText size={22} /> Resumo
+            </h3>
             <p>{detail.summary}</p>
           </section>
           {canEdit && (
-            <section className="marketing-primary-actions">
-              <button
-                className="secondary-button"
-                onClick={() => setScheduleOpen(true)}
-              >
-                <CalendarDays size={16} /> Agendar
-              </button>
-              <button
-                className="primary-button"
-                disabled={busy || item.owner === currentUser.displayName}
-                onClick={() => void assume()}
-              >
-                <UserCheck size={16} />
-                {item.owner === currentUser.displayName
-                  ? "Tarefa assumida"
-                  : "Assumir tarefa"}
-              </button>
-            </section>
-          )}
-          {canEdit && (
             <section className="journey-action-card">
               <label>
-                Alterar etapa
+                <span>
+                  <Layers size={22} /> Alterar etapa
+                </span>
                 <select
                   value={stage}
                   disabled={busy}
@@ -1973,6 +2035,27 @@ function MarketingDrawer({
                 {uploadError}
               </p>
             )}
+            {canEdit && (
+              <button
+                type="button"
+                className="marketing-upload-dropzone"
+                disabled={busy || uploading}
+                onClick={() => fileRef.current?.click()}
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  if (!busy) void upload(Array.from(event.dataTransfer.files));
+                }}
+              >
+                <Upload size={30} />
+                <span>
+                  <strong>
+                    Arraste e solte os arquivos aqui ou clique para selecionar
+                  </strong>
+                  <small>Formatos: PDF, MP4, PNG, JPG, XLSX, etc.</small>
+                </span>
+              </button>
+            )}
             {detail.attachments.length ? (
               <div>
                 {detail.attachments.map((file) => (
@@ -2020,11 +2103,17 @@ function MarketingDrawer({
                 ))}
               </div>
             ) : (
-              <p className="empty-copy">Nenhuma imagem ou criativo anexado.</p>
+              !canEdit && (
+                <p className="empty-copy">
+                  Nenhuma imagem ou criativo anexado.
+                </p>
+              )
             )}
           </section>
           <section className="marketing-comments">
-            <h3>Comentários e histórico</h3>
+            <h3>
+              <MessageCircle size={23} /> Comentários e histórico
+            </h3>
             {canEdit && (
               <div data-comment-composer="true">
                 <CommentInput
@@ -2040,7 +2129,8 @@ function MarketingDrawer({
                   disabled={busy || !comment.trim()}
                   onClick={() => void add()}
                 >
-                  Comentar
+                  <Send size={22} />
+                  <span className="sr-only">Comentar</span>
                 </button>
               </div>
             )}

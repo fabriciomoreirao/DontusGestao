@@ -1604,6 +1604,7 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
         item.UpdatedAt = DateTimeOffset.UtcNow;
         item.Version++;
         SalesCelebrationService.RecordWin(db, item, previouslyWon, actor, saleFunnels);
+        await ServiceRequestWorkflow.SynchronizeCommentsAsync(db, item, cancellationToken);
         await CommercialCommissionSource.SynchronizeWinAsync(db, item, previousCommercialDescription, cancellationToken);
         db.Activities.Add(new Activity
         {

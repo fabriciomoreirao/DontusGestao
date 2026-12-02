@@ -636,6 +636,7 @@ export default function SuggestionsModule({
           }}
           suggestion={selected}
           statuses={activeStatuses}
+          priorities={activePriorities}
           currentUserId={module.currentUser.id}
           canEdit={canEdit}
           canDelete={canDelete}
@@ -649,6 +650,18 @@ export default function SuggestionsModule({
             if (result) setSelectedId(null);
           }}
           onStatus={(statusId) => changeStatus(selected, statusId)}
+          onPriority={async (priorityId) => {
+            if (!canEdit || priorityId === selected.priorityId) return;
+            await operate(
+              {
+                action: "changeSuggestionPriority",
+                id: selected.id,
+                priorityId,
+                version: selected.version,
+              },
+              "Prioridade atualizada.",
+            );
+          }}
           onSendToDevelopment={() => sendToDevelopment(selected)}
           onComment={async (body) => {
             return Boolean(
@@ -1294,6 +1307,7 @@ function SuggestionDetailsModal({
   onRemoveAttachment,
   suggestion,
   statuses,
+  priorities,
   currentUserId,
   canEdit,
   canDelete,
@@ -1301,6 +1315,7 @@ function SuggestionDetailsModal({
   onClose,
   onDelete,
   onStatus,
+  onPriority,
   onSendToDevelopment,
   onComment,
   onUpdateComment,
@@ -1309,6 +1324,7 @@ function SuggestionDetailsModal({
   onRemoveAttachment: (id: string) => Promise<void>;
   suggestion: Suggestion;
   statuses: SuggestionStatus[];
+  priorities: SuggestionPriority[];
   currentUserId: string;
   canEdit: boolean;
   canDelete: boolean;
@@ -1316,6 +1332,7 @@ function SuggestionDetailsModal({
   onClose: () => void;
   onDelete: () => void;
   onStatus: (statusId: string) => Promise<void>;
+  onPriority: (priorityId: string) => Promise<void>;
   onSendToDevelopment: () => Promise<OperationResult>;
   onComment: (body: string) => Promise<boolean>;
   onUpdateComment: (id: string, body: string) => Promise<boolean>;
@@ -1388,14 +1405,38 @@ function SuggestionDetailsModal({
             </div>
             <div>
               <small>Prioridade</small>
-              <span
-                className="suggestion-color-badge"
-                style={
-                  { "--badge-color": suggestion.priorityColor } as CSSProperties
-                }
-              >
-                {suggestion.priorityName}
-              </span>
+              {canEdit ? (
+                <select
+                  aria-label="Prioridade da sugestão"
+                  value={suggestion.priorityId}
+                  disabled={busy}
+                  onChange={(event) => void onPriority(event.target.value)}
+                >
+                  {!priorities.some(
+                    (entry) => entry.id === suggestion.priorityId,
+                  ) && (
+                    <option value={suggestion.priorityId} disabled>
+                      {suggestion.priorityName}
+                    </option>
+                  )}
+                  {priorities.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span
+                  className="suggestion-color-badge"
+                  style={
+                    {
+                      "--badge-color": suggestion.priorityColor,
+                    } as CSSProperties
+                  }
+                >
+                  {suggestion.priorityName}
+                </span>
+              )}
             </div>
             <div>
               <small>Cliente</small>

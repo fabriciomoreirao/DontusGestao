@@ -9,6 +9,37 @@ namespace Dontus.Operations.Tests;
 
 public sealed class ServiceRequestWorkflowTests
 {
+    [Theory]
+    [InlineData("Em espera")]
+    [InlineData("Em processo")]
+    [InlineData("Concluído")]
+    [InlineData("Descartado")]
+    public async Task Comments_follow_the_request_in_both_directions_without_replacing_progress_or_other_requests(string stage)
+    {
+        await using var db = Context(); var replica = await Followup(db); replica.Status = stage;
+        var source = await db.WorkItems.SingleAsync(item => item.Module == "serviceRequests");
+        var unrelated = Source(); unrelated.Description = Detail().ToJsonString(); db.WorkItems.Add(unrelated); await db.SaveChangesAsync();
+        var operations = new OperationsService(db);
+        async Task Comment(WorkItem item, string id, string text)
+        {
+            var detail = JsonNode.Parse(item.Description)!;
+            var comments = detail["comments"] as JsonArray ?? new JsonArray();
+            if (detail["comments"] is null) detail["comments"] = comments;
+            comments.Add(new JsonObject { ["id"] = id, ["text"] = text, ["by"] = "Pessoa Teste", ["at"] = DateTimeOffset.UtcNow.ToString("O") });
+            await operations.UpdateWorkItemAsync(new(item.Id, item.Title, item.Owner, 0, detail.ToJsonString(), null, item.CustomerName, item.Version), Actor(item.Module));
+        }
+        await Comment(source, "source-comment", "Comentário da triagem");
+        Assert.Single(JsonNode.Parse(replica.Description)!["comments"]!.AsArray());
+        await Comment(replica, "replica-comment", "Evolução do setor");
+        Assert.Equal(2, JsonNode.Parse(source.Description)!["comments"]!.AsArray().Count);
+        Assert.Equal(JsonNode.Parse(source.Description)!["comments"]!.ToJsonString(), JsonNode.Parse(replica.Description)!["comments"]!.ToJsonString());
+        Assert.Equal(stage, replica.Status); Assert.Equal("Desenvolvimento", source.Status);
+        Assert.Equal(source.Id.ToString(), JsonNode.Parse(replica.Description)!["sourceRequestId"]!.ToString());
+        Assert.Null(JsonNode.Parse(unrelated.Description)!["comments"]);
+        await ServiceRequestWorkflow.SynchronizeCommentsAsync(db, replica); await db.SaveChangesAsync();
+        Assert.Equal(2, JsonNode.Parse(source.Description)!["comments"]!.AsArray().Count);
+    }
+
     private static OperationsDbContext Context() => new(new DbContextOptionsBuilder<OperationsDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
     private static ActorContext Actor(params string[] modules) => new("user@test.local", "Pessoa Teste", "Colaborador", "Suporte",
         modules.Select(module => new EffectivePermission(module, true, module != "serviceFollowup", true, false, false)).ToArray());

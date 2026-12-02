@@ -549,10 +549,14 @@ export default function WaitingQueueModule({
             </select>
           </label>
           {reminderFilter.control}
-
         </div>
         <div className="operation-filter-bottom standard-filter-period">
-          <DateRangeFilter value={period} onChange={onPeriodChange} label="Datas" showClear={false} />
+          <DateRangeFilter
+            value={period}
+            onChange={onPeriodChange}
+            label="Datas"
+            showClear={false}
+          />
           <button
             type="button"
             className="secondary-button operation-filter-clear"
@@ -689,31 +693,26 @@ export default function WaitingQueueModule({
           permissions={currentUser.permissions}
           busy={busy}
           onClose={() => setContacting(null)}
-          onConfirm={async (responsibleId) => {
+          onConfirm={async (responsibleId, destinationId) => {
             const detail = parseWaitingQueue(contacting.description)!;
             const responsible = employees.find(
               (employee) => employee.id === responsibleId,
             );
             if (!responsible) return;
-            const next = {
-              ...detail,
-              state: "contacted" as const,
-              responsibleUserId: responsible.id,
-              responsibleName: responsible.displayName,
-              contactedAt: new Date().toISOString(),
-              contactedById: responsible.id,
-              contactedByName: responsible.displayName,
-            };
             const updated = await operate(
               {
-                action: "updateWorkItem",
+                action: "contactWaitingQueue",
                 id: contacting.id,
-                title: contacting.title,
-                owner: responsible.displayName,
-                customerName: contacting.customer_name,
-                amountCents: contacting.amount_cents,
                 version: contacting.version,
-                description: JSON.stringify(next),
+                responsibleUserId: responsible.id,
+                routeTarget: destinationId,
+                queueDestination: destinationId
+                  ? destinationPayload(
+                      destinationId,
+                      detail,
+                      responsible.displayName,
+                    )
+                  : undefined,
               },
               "Contato registrado na Fila de Espera.",
             );
@@ -1185,7 +1184,14 @@ function ContactModal({
       : (self?.id ?? ""),
   );
   const [destination, setDestination] = useState("");
-  const queueMode: string = "conventional";
+  const department =
+    departments.find((entry) => entry.id === detail.departmentId) ??
+    departments.find(
+      (entry) => normalize(entry.name) === normalize(detail.departmentName),
+    );
+  const queueMode = department
+    ? departmentQueueMode(department.description)
+    : detail.queueMode;
   const allowedDestinations = destinations.filter((entry) =>
     permissions.some(
       (permission) =>
@@ -1265,7 +1271,11 @@ function ContactModal({
             </button>
             <button
               className="primary-button"
-              disabled={busy || !validResponsible}
+              disabled={
+                busy ||
+                !validResponsible ||
+                (queueMode === "linked" && !destination)
+              }
               onClick={() => void onConfirm(responsible, destination)}
             >
               <CheckCircle2 size={16} /> Confirmar contato
