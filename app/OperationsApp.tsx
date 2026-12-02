@@ -17816,7 +17816,12 @@ function CommercialLeadDrawer({
                 <MessageSquareText size={15} /> Adicionar comentário
               </button>
             </div>
-            <CommentHistory>
+            <CommentHistory
+              key={item.id}
+              progressive
+              pageSize={3}
+              label="comentários e follow-ups"
+            >
               {[
                 ...lead.follows.map((entry) => ({
                   ...entry,

@@ -21,34 +21,6 @@
 .service-request-board.triage.completed-only {
   grid-template-columns: minmax(240px, 340px) !important;
 }
-.service-request-module
-  .service-request-column
-  article
-  > .service-request-complete {
-  position: static !important;
-  inset: auto !important;
-  display: inline-flex !important;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  grid-column: 1 / -1;
-  width: 100% !important;
-  height: auto !important;
-  min-height: 42px;
-  margin-top: 8px;
-  padding: 8px 12px !important;
-  color: var(--primary) !important;
-  background: color-mix(in srgb, var(--primary) 7%, var(--surface)) !important;
-  border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--line)) !important;
-  border-radius: 9px;
-}
-.service-request-module
-  .service-request-column
-  article
-  > .service-request-complete:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
 .service-request-footer {
   gap: 10px;
   flex-wrap: wrap;

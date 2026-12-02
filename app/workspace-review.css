@@ -172,6 +172,99 @@
   }
 }
 
+/* Keep long commercial histories contained without separating the right panels. */
+@layer modal-polish {
+  .reference-commercial-modal > .commercial-lead-drawer-content {
+    grid-template-rows: auto min-content auto !important;
+    row-gap: 14px !important;
+  }
+  .commercial-interactions .progressive-comment-history {
+    min-width: 0;
+    margin-top: 16px !important;
+  }
+  .commercial-interactions .progressive-comment-history .shared-comment-rows {
+    display: grid;
+    gap: 8px;
+    max-height: 320px !important;
+    min-width: 0;
+    padding: 2px 6px 2px 2px;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+  .commercial-interactions
+    .progressive-comment-history
+    .shared-comment-rows:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+    border-radius: 8px;
+  }
+  .commercial-interactions .progressive-comment-history .lead-history-item {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0;
+    padding: 10px 12px !important;
+    border-radius: 10px !important;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+    box-shadow: none !important;
+  }
+  .commercial-interactions
+    .progressive-comment-history
+    .lead-history-item
+    > header {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px !important;
+    min-width: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .commercial-interactions
+    .progressive-comment-history
+    .lead-history-item
+    header
+    strong {
+    font-size: 12.5px !important;
+    line-height: 1.5;
+    color: var(--ink) !important;
+  }
+  .commercial-interactions
+    .progressive-comment-history
+    .lead-history-item
+    header
+    :is(span, time) {
+    font-size: 12px !important;
+    line-height: 1.5;
+    color: var(--muted) !important;
+  }
+  .commercial-interactions .progressive-comment-history .lead-history-item > p {
+    margin: 6px 0 0 !important;
+    font-size: 13px !important;
+    line-height: 1.5 !important;
+  }
+  .commercial-interactions .progressive-comment-history .comment-text {
+    font-size: 13px !important;
+    line-height: 1.5 !important;
+    overflow-wrap: anywhere;
+  }
+  .commercial-interactions .progressive-comment-history :is(img, video) {
+    max-width: 100%;
+  }
+  .commercial-interactions .progressive-comment-history .shared-comment-more {
+    width: 100%;
+    min-height: 44px;
+    margin-top: 8px;
+  }
+  @media (max-width: 950px) {
+    .reference-commercial-modal > .commercial-lead-drawer-content {
+      grid-template-rows: repeat(4, auto) !important;
+    }
+  }
+}
+
 /* Subtle reflected light on the home cards, with opaque text surfaces. */
 .app-shell :is(.dashboard-quick-card, .dashboard-focus-panel) {
   position: relative;

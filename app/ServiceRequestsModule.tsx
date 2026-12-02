@@ -2,6 +2,12 @@
 import Image from "next/image";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import PaginatedItems from "@/app/PaginatedItems";
+import RecordOptionsMenu, { RecordCopyLink } from "@/app/RecordOptionsMenu";
+import {
+  openAgendaComposer,
+  openReminderComposer,
+  type ReminderContext,
+} from "@/app/ReminderAction";
 import {
   isCompletedServiceRequest,
   serviceRequestVisibleInPeriod,
@@ -18,11 +24,13 @@ import { useReminderFilter } from "@/app/ReminderFilters";
 
 import {
   AlertTriangle,
+  BellRing,
   ArrowRight,
   Bot,
   BriefcaseBusiness,
   Bug,
   Building2,
+  CalendarDays,
   CheckCircle2,
   CircleHelp,
   CirclePlus,
@@ -541,21 +549,6 @@ export default function ServiceRequestsModule({
                             {dt(cardDate)}
                           </time>
                         </footer>
-                        {canEdit && !isCompletedServiceRequest(item) && (
-                          <button
-                            type="button"
-                            className="service-request-complete secondary-button"
-                            disabled={busy}
-                            aria-label={`Concluir chamado ${detail.protocol}`}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              void move(item, "Concluído");
-                            }}
-                          >
-                            <CheckCircle2 size={15} />
-                            Concluir
-                          </button>
-                        )}
                         {detail.routedTo && (
                           <em>
                             <CheckCircle2 size={12} /> Enviado para{" "}
@@ -1063,6 +1056,14 @@ function ServiceRequestDrawer({
       "",
   );
   const attachmentRequestId = detail.sourceRequestId || item.id;
+  const recordContext: ReminderContext = {
+    module: item.module,
+    entityId: item.id,
+    clientId: detail.clientId,
+    customerName: detail.fullName,
+    title: item.title,
+    summary: detail.summary,
+  };
   return (
     <div
       className="drawer-backdrop"
@@ -1073,6 +1074,13 @@ function ServiceRequestDrawer({
         role="dialog"
         aria-modal="true"
         aria-label={detail.fullName}
+        data-reminder-enhanced="true"
+        data-detail-enhancement="disabled"
+        data-reminder-source-module={item.module}
+        data-reminder-source-entity-id={item.id}
+        data-reminder-source-client-id={detail.clientId}
+        data-reminder-source-customer-name={detail.fullName}
+        data-reminder-source-title={item.title}
       >
         <header className="drawer-head">
           <div>
@@ -1083,6 +1091,35 @@ function ServiceRequestDrawer({
             <p>
               ID {detail.clientId} · <PhoneLink phone={detail.whatsapp} />
             </p>
+          </div>
+          <div className="service-request-header-actions">
+            <RecordCopyLink module={item.module} id={item.id} />
+            <RecordOptionsMenu name="Opções do chamado">
+              <button
+                type="button"
+                onClick={() => openReminderComposer(recordContext)}
+              >
+                <BellRing size={18} />
+                Adicionar lembrete
+              </button>
+              <button
+                type="button"
+                onClick={() => openAgendaComposer(recordContext)}
+              >
+                <CalendarDays size={18} />
+                Agendar
+              </button>
+              {canEdit && !isCompletedServiceRequest(item) && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void onMove("Concluído")}
+                >
+                  <CheckCircle2 size={18} />
+                  Concluir chamado
+                </button>
+              )}
+            </RecordOptionsMenu>
           </div>
           <button
             className="icon-button"
@@ -1295,17 +1332,6 @@ function ServiceRequestDrawer({
           </section>
         </div>
         <footer className="service-request-footer">
-          {canEdit && !isCompletedServiceRequest(item) && (
-            <button
-              type="button"
-              className="primary-button"
-              disabled={busy}
-              onClick={() => void onMove("Concluído")}
-            >
-              <CheckCircle2 size={16} />
-              Concluir chamado
-            </button>
-          )}
           {canEdit && (
             <button
               type="button"
