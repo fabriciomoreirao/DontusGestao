@@ -2610,25 +2610,6 @@ export default function OperationsApp() {
   );
   const taskModule = data?.taskModule;
   const suggestionModule = data?.suggestionModule;
-  const linkedTaskId = new URLSearchParams(locationSearch).get("task");
-  const monthTaskModule = useMemo(
-    () =>
-      taskModule
-        ? {
-            ...taskModule,
-            tasks: taskModule.tasks.filter(
-              (task) =>
-                Boolean(
-                  linkedTaskId &&
-                  (task.id === linkedTaskId || task.protocol === linkedTaskId),
-                ) ||
-                inDateRange(task.createdAt, kanbanMonth) ||
-                inDateRange(task.updatedAt, kanbanMonth),
-            ),
-          }
-        : null,
-    [taskModule, kanbanMonth, linkedTaskId],
-  );
   const monthSuggestionModule = useMemo(
     () =>
       suggestionModule
@@ -4721,7 +4702,11 @@ export default function OperationsApp() {
                           mode={
                             active === "serviceRequests" ? "triage" : "followup"
                           }
-                          items={kanbanItems}
+                          items={
+                            active === "serviceRequests"
+                              ? data.items
+                              : kanbanItems
+                          }
                           customers={data.customers}
                           currentUser={data.user}
                           taskModule={data.taskModule}
@@ -4778,12 +4763,12 @@ export default function OperationsApp() {
                           }
                         />
                       )}
-                      {active === "tasks" && monthTaskModule && (
+                      {active === "tasks" && taskModule && (
                         <TasksModule
                           linkedDevelopmentItems={data.items.filter(
                             (item) => item.module === "ti",
                           )}
-                          module={monthTaskModule}
+                          module={taskModule}
                           month={kanbanMonth}
                           onMonthChange={setKanbanMonth}
                           onClearPeriod={() =>

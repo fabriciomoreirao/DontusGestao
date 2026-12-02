@@ -117,6 +117,7 @@ public static class ServiceRequestWorkflow
             var sources = await db.WorkItems.Where(x => x.Module == "serviceRequests").ToListAsync(ct);
             foreach (var source in sources)
             {
+                if (source.Status == "Concluído") continue;
                 var detail = Read(source.Description);
                 if (detail?["kind"]?.ToString() != "serviceRequest" || detail["followupId"] is not null) continue;
                 var classification = DepartmentFor(source.Status) is not null ? source.Status : detail["aiClassification"]?.ToString() ?? "";

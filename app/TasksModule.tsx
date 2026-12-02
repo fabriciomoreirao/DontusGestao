@@ -1,5 +1,6 @@
 "use client";
 import DateRangeFilter from "@/app/DateRangeFilter";
+import { taskVisibleInPeriod } from "@/lib/task-visibility";
 import PaginatedItems from "@/app/PaginatedItems";
 import RecordOptionsMenu from "@/app/RecordOptionsMenu";
 
@@ -514,9 +515,17 @@ export default function TasksModule({
     ? assignee
     : "";
 
+  const periodTasks = useMemo(() => {
+    const statuses = new Map(
+      module.statuses.map((status) => [status.id, status]),
+    );
+    return module.tasks.filter((task) =>
+      taskVisibleInPeriod(task, month, statuses.get(task.statusId)),
+    );
+  }, [module.tasks, module.statuses, month]);
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("pt-BR");
-    return module.tasks.filter((task) => {
+    return periodTasks.filter((task) => {
       const text =
         `#${task.number} ${task.protocol} ${task.title} ${task.description} ${task.customerName}`.toLocaleLowerCase(
           "pt-BR",
@@ -549,7 +558,7 @@ export default function TasksModule({
       );
     });
   }, [
-    module.tasks,
+    periodTasks,
     module.statuses,
     approvalFilter,
     query,
@@ -780,8 +789,8 @@ export default function TasksModule({
                   <option value={state} key={state}>
                     {state === "Todos" ? "Todos os estados" : state} (
                     {state === "Todos"
-                      ? module.tasks.length
-                      : module.tasks.filter(
+                      ? periodTasks.length
+                      : periodTasks.filter(
                           (task) => task.clientNotificationState === state,
                         ).length}
                     )

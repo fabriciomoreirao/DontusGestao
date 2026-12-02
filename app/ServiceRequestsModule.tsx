@@ -2,6 +2,11 @@
 import Image from "next/image";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import PaginatedItems from "@/app/PaginatedItems";
+import {
+  isCompletedServiceRequest,
+  serviceRequestVisibleInPeriod,
+} from "@/lib/service-request-visibility";
+import "./service-request-completion.css";
 
 import CommentHistory from "@/app/CommentHistory";
 import PhoneLink, { PhoneInput } from "@/app/PhoneLink";
@@ -106,6 +111,8 @@ type Attachment = {
 type History = { text: string; at: string; by: string };
 type Comment = { id: string; text: string; at: string; by: string };
 export type ServiceRequestDetail = {
+  completedAt?: string;
+  completedBy?: string;
   kind: "serviceRequest" | "serviceRequestFollowup";
   protocol: string;
   clientId: string;
@@ -227,7 +234,6 @@ export default function ServiceRequestsModule({
 }: Props) {
   const moduleName = mode === "triage" ? "serviceRequests" : "serviceFollowup";
   const reminderFilter = useReminderFilter(moduleName);
-  const stages = mode === "triage" ? TRIAGE_STAGES : FOLLOWUP_STAGES;
   const records = useMemo(
     () =>
       items.filter(
@@ -261,9 +267,18 @@ export default function ServiceRequestsModule({
   const [sector, setSector] = useState("all");
   const [dragging, setDragging] = useState("");
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
+  const [completedOnly, setCompletedOnly] = useState(false);
+  const stages =
+    mode === "triage"
+      ? completedOnly
+        ? ["Concluído"]
+        : TRIAGE_STAGES
+      : FOLLOWUP_STAGES;
   const visible = records.filter((item) => {
     const detail = parse(item.description)!;
     return (
+      (mode !== "triage" ||
+        serviceRequestVisibleInPeriod(item, period, completedOnly)) &&
       (sector === "all" || (detail.sector || item.team) === sector) &&
       reminderFilter.matches({
         entityId: item.id,
@@ -278,7 +293,7 @@ export default function ServiceRequestsModule({
   });
   const move = async (item: WorkItem, status: string) => {
     if (!canEdit || item.status === status) return;
-    await operate(
+    const result = await operate(
       {
         action: "transitionWorkItem",
         id: item.id,
@@ -289,7 +304,7 @@ export default function ServiceRequestsModule({
       },
       `Chamado movido para ${status}.`,
     );
-    setSelected(null);
+    if (result) setSelected(null);
   };
   const remove = async (item: WorkItem) => {
     const result = await operate(
@@ -421,17 +436,31 @@ export default function ServiceRequestsModule({
               onClearPeriod();
               setQuery("");
               setSector("all");
+              setCompletedOnly(false);
               reminderFilter.setMode("all");
             }}
           >
             Limpar
           </button>
+          {mode === "triage" && (
+            <label className="service-request-completed-filter">
+              <input
+                type="checkbox"
+                checked={completedOnly}
+                onChange={(event) => setCompletedOnly(event.target.checked)}
+              />
+              <CheckCircle2 size={16} />
+              Concluídos no período
+            </label>
+          )}
           <div className="filter-row-summary" role="status">
             {visible.length} chamado(s)
           </div>
         </div>
       </div>
-      <section className={`service-request-board ${mode}`}>
+      <section
+        className={`service-request-board ${mode}${mode === "triage" && completedOnly ? " completed-only" : ""}`}
+      >
         {stages.map((stage) => (
           <div
             className="service-request-column"
@@ -458,6 +487,9 @@ export default function ServiceRequestsModule({
                   .map((item) => {
                     const detail = parse(item.description)!;
                     const Icon = stageIcon(stage);
+                    const cardDate = isCompletedServiceRequest(item)
+                      ? detail.completedAt || item.updated_at
+                      : item.updated_at;
                     return (
                       <article
                         data-reminder-entity-id={item.id}
@@ -498,8 +530,32 @@ export default function ServiceRequestsModule({
                             {detail.sector || item.team} ·{" "}
                             {detail.classification || detail.aiClassification}
                           </span>
-                          <time>{dt(item.updated_at)}</time>
+                          <time
+                            dateTime={cardDate}
+                            title={
+                              isCompletedServiceRequest(item)
+                                ? "Concluído em"
+                                : "Atualizado em"
+                            }
+                          >
+                            {dt(cardDate)}
+                          </time>
                         </footer>
+                        {canEdit && !isCompletedServiceRequest(item) && (
+                          <button
+                            type="button"
+                            className="service-request-complete secondary-button"
+                            disabled={busy}
+                            aria-label={`Concluir chamado ${detail.protocol}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void move(item, "Concluído");
+                            }}
+                          >
+                            <CheckCircle2 size={15} />
+                            Concluir
+                          </button>
+                        )}
                         {detail.routedTo && (
                           <em>
                             <CheckCircle2 size={12} /> Enviado para{" "}
@@ -987,7 +1043,8 @@ function ServiceRequestDrawer({
   const [preview, setPreview] = useState<
     ServiceRequestDetail["attachments"][number] | null
   >(null);
-  const stages = mode === "triage" ? TRIAGE_STAGES : FOLLOWUP_STAGES;
+  const stages =
+    mode === "triage" ? [...TRIAGE_STAGES, "Concluído"] : FOLLOWUP_STAGES;
   const destinations = [
     { label: "Tarefa", module: "tasks" },
     { label: "Desenvolvimento", module: "ti" },
@@ -1238,6 +1295,17 @@ function ServiceRequestDrawer({
           </section>
         </div>
         <footer className="service-request-footer">
+          {canEdit && !isCompletedServiceRequest(item) && (
+            <button
+              type="button"
+              className="primary-button"
+              disabled={busy}
+              onClick={() => void onMove("Concluído")}
+            >
+              <CheckCircle2 size={16} />
+              Concluir chamado
+            </button>
+          )}
           {canEdit && (
             <button
               type="button"

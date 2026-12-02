@@ -9,6 +9,59 @@ namespace Dontus.Operations.Tests;
 
 public sealed class ServiceRequestWorkflowTests
 {
+    [Fact]
+    public async Task Completing_a_request_preserves_its_classification_context_and_independent_followup()
+    {
+        await using var db = Context(); var replica = await Followup(db, "Tarefa"); replica.Status = "Em processo";
+        var source = await db.WorkItems.SingleAsync(x => x.Module == "serviceRequests");
+        var before = JsonNode.Parse(source.Description)!; var version = source.Version;
+        await new OperationsService(db).TransitionWorkItemAsync(new(source.Id, "Concluído", version, true, true), Actor("serviceRequests"));
+        var after = JsonNode.Parse(source.Description)!;
+        Assert.Equal("Concluído", source.Status); Assert.Equal(version + 1, source.Version);
+        Assert.True(DateTimeOffset.TryParse(after["completedAt"]?.ToString(), out _));
+        Assert.Equal("Pessoa Teste", after["completedBy"]?.ToString());
+        foreach (var key in new[] { "classification", "followupId", "summary", "comments", "attachments" })
+            Assert.True(JsonNode.DeepEquals(before[key], after[key]), key);
+        Assert.Contains(after["history"]!.AsArray(), entry => entry?["text"]?.ToString() == "Chamado concluído.");
+        Assert.Single(db.WorkItems.Where(x => x.Module == "serviceFollowup"));
+        Assert.Equal("Em processo", replica.Status); Assert.Equal("Tarefa", JsonNode.Parse(replica.Description)!["classification"]!.ToString());
+    }
+
+    [Fact]
+    public async Task Completing_twice_does_not_change_the_original_completion_date_or_duplicate_history()
+    {
+        await using var db = Context(); await Followup(db);
+        var source = await db.WorkItems.SingleAsync(x => x.Module == "serviceRequests"); var operations = new OperationsService(db);
+        await operations.TransitionWorkItemAsync(new(source.Id, "Concluído", source.Version, true, true), Actor("serviceRequests"));
+        var description = source.Description; var version = source.Version;
+        await operations.TransitionWorkItemAsync(new(source.Id, "Concluído", version, true, true), Actor("serviceRequests"));
+        Assert.Equal(description, source.Description); Assert.Equal(version, source.Version);
+        await Assert.ThrowsAsync<DomainException>(() => operations.TransitionWorkItemAsync(new(source.Id, "Concluído", version - 1, true, true), Actor("serviceRequests")));
+    }
+
+    [Fact]
+    public async Task Completion_requires_permission_and_can_be_reopened_without_duplicating_the_followup()
+    {
+        await using var db = Context(); await Followup(db);
+        var source = await db.WorkItems.SingleAsync(x => x.Module == "serviceRequests"); var operations = new OperationsService(db);
+        await Assert.ThrowsAsync<DomainException>(() => operations.TransitionWorkItemAsync(new(source.Id, "Concluído", source.Version, true, true), Actor("serviceFollowup")));
+        Assert.Equal("Desenvolvimento", source.Status);
+        await operations.TransitionWorkItemAsync(new(source.Id, "Concluído", source.Version, true, true), Actor("serviceRequests"));
+        await operations.TransitionWorkItemAsync(new(source.Id, "Tarefa", source.Version, true, true), Actor("serviceRequests"));
+        Assert.Equal("Tarefa", source.Status); var detail = JsonNode.Parse(source.Description)!;
+        Assert.Null(detail["completedAt"]); Assert.Null(detail["completedBy"]);
+        Assert.Single(db.WorkItems.Where(x => x.Module == "serviceFollowup"));
+    }
+
+    [Fact]
+    public async Task Startup_reconciliation_never_reopens_completed_requests()
+    {
+        await using var db = Context(); var source = Source(); source.Status = "Concluído"; source.Description = Detail().ToJsonString();
+        db.WorkItems.Add(source); await db.SaveChangesAsync();
+        await ServiceRequestWorkflow.ReconcileExistingAsync(db);
+        Assert.Equal("Concluído", source.Status); Assert.Empty(db.WorkItems.Where(x => x.Module == "serviceFollowup"));
+    }
+
     [Theory]
     [InlineData("Em espera")]
     [InlineData("Em processo")]

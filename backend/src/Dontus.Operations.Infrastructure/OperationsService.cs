@@ -1779,8 +1779,21 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
         if (item.Module == "serviceRequests")
         {
             var detail = ServiceRequestWorkflow.Read(item.Description) ?? throw new DomainException("Dados do chamado inválidos.");
-            ServiceRequestWorkflow.AddHistory(detail, $"Classificação alterada de {previous} para {command.NextStatus}.", DateTimeOffset.UtcNow, actor.DisplayName);
-            await ServiceRequestWorkflow.SynchronizeAsync(db, item, detail, command.NextStatus, DateTimeOffset.UtcNow, actor.DisplayName, cancellationToken);
+            if (command.NextStatus == "Concluído")
+            {
+                if (previous == "Concluído") return;
+                var completedAt = DateTimeOffset.UtcNow;
+                detail["completedAt"] = completedAt.ToString("O");
+                detail["completedBy"] = actor.DisplayName;
+                ServiceRequestWorkflow.AddHistory(detail, "Chamado concluído.", completedAt, actor.DisplayName);
+                item.Description = detail.ToJsonString();
+            }
+            else
+            {
+                detail.Remove("completedAt"); detail.Remove("completedBy");
+                ServiceRequestWorkflow.AddHistory(detail, $"Classificação alterada de {previous} para {command.NextStatus}.", DateTimeOffset.UtcNow, actor.DisplayName);
+                await ServiceRequestWorkflow.SynchronizeAsync(db, item, detail, command.NextStatus, DateTimeOffset.UtcNow, actor.DisplayName, cancellationToken);
+            }
         }
         if (item.Module == "serviceFollowup" && !new[] { "Em espera", "Em processo", "Concluído", "Descartado" }.Contains(command.NextStatus))
             throw new DomainException("Etapa inválida para acompanhamento de chamados.");
