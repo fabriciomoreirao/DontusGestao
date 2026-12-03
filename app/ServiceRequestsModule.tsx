@@ -1285,7 +1285,10 @@ function ServiceRequestDrawer({
                 ))}
             </section>
           )}
-          <section className="service-request-comments">
+          <section
+            className="service-request-comments"
+            data-compact-comments={mode === "followup" ? "true" : undefined}
+          >
             <h3>
               <MessageSquareText size={15} /> Comentários e histórico
             </h3>

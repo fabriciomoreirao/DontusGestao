@@ -49,6 +49,7 @@ import "./modal-theme-polish.css";
 import "./workspace-review.css";
 import "./crm-network-lia-refinements.css";
 import "./homolog-workspace-refinements.css";
+import "./followup-compact-comments.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"] });

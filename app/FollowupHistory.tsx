@@ -78,7 +78,10 @@ export default function FollowupHistory({
           )}
         </div>
       </section>
-      <section className="cs-drawer-panel followup-comments">
+      <section
+        className="cs-drawer-panel followup-comments"
+        data-compact-comments="true"
+      >
         <header>
           <h3>
             <MessageSquareText size={17} /> Comentários{" "}
