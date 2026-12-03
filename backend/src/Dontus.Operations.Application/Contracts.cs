@@ -127,7 +127,11 @@ public sealed record UpdateCustomerCommand(
     string? Notes,
     string? Address,
     string? City,
-    string? State);
+    string? State,
+    bool? StrategicTrainingRequired = null,
+    string? StrategicObservation = null,
+    Guid? StrategicLeadId = null,
+    long? StrategicLeadVersion = null);
 
 public sealed record CreateWorkItemCommand(
     string Module,

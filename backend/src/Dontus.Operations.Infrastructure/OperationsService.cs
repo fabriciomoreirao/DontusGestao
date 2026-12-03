@@ -731,6 +731,24 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
         var customer = await db.Customers.SingleOrDefaultAsync(entry => entry.Id == command.Id, cancellationToken)
             ?? throw new DomainException("Cliente não encontrado.", 404);
 
+        WorkItem? strategicLead = null;
+        JsonObject? strategicLeadDetail = null;
+        if (command.StrategicLeadId.HasValue)
+        {
+            actor.RequirePermission("commercial", "edit");
+            strategicLead = await db.WorkItems.SingleOrDefaultAsync(entry => entry.Id == command.StrategicLeadId && entry.Module == "commercial" && entry.RecordType == "Lead comercial", cancellationToken)
+                ?? throw new DomainException("Lead comercial não encontrado.", 404);
+            if (strategicLead.Version != command.StrategicLeadVersion)
+                throw new DomainException("Este lead foi atualizado por outra pessoa. Recarregue os dados e tente novamente.", 409);
+            try { strategicLeadDetail = JsonNode.Parse(strategicLead.Description) as JsonObject; }
+            catch (JsonException) { throw new DomainException("Os dados do lead comercial são inválidos."); }
+            if (strategicLeadDetail is null) throw new DomainException("Os dados do lead comercial são inválidos.");
+            var leadCode = new string((strategicLeadDetail["clientId"]?.ToString() ?? "").Where(char.IsDigit).ToArray());
+            var customerCode = new string(customer.DocumentMasked.Where(char.IsDigit).ToArray());
+            if (strategicLead.CustomerId.HasValue ? strategicLead.CustomerId != customer.Id : leadCode.Length == 0 || leadCode != customerCode)
+                throw new DomainException("O cliente selecionado não pertence a este lead comercial.", 409);
+        }
+
         static string Clean(string value) => value.Trim();
         if (command.LegalName is not null)
         {
@@ -772,12 +790,24 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
         customer.UpdatedAt = DateTimeOffset.UtcNow;
         customer.Version++;
 
-        await LinkStrategicUnitAsync(customer, actor, cancellationToken);
+        await LinkStrategicUnitAsync(customer, actor, cancellationToken, command.StrategicTrainingRequired, command.StrategicObservation);
+        if (strategicLead is not null && strategicLeadDetail is not null)
+        {
+            strategicLeadDetail["strategicNetworkId"] = customer.StrategicNetworkId?.ToString() ?? "";
+            var follows = strategicLeadDetail["follows"] as JsonArray ?? new JsonArray();
+            if (strategicLeadDetail["follows"] is null) strategicLeadDetail["follows"] = follows;
+            var networkName = db.WorkItems.Local.FirstOrDefault(entry => entry.Id == customer.StrategicNetworkId)?.Title ?? "rede selecionada";
+            follows.Add(new JsonObject { ["type"] = "Conta estratégica", ["text"] = customer.StrategicNetworkId.HasValue ? $"Cliente vinculado à rede {networkName}." : "Vínculo com rede estratégica removido.", ["createdAt"] = DateTimeOffset.UtcNow.ToString("O"), ["author"] = actor.DisplayName });
+            strategicLead.Description = strategicLeadDetail.ToJsonString();
+            strategicLead.Version++;
+            strategicLead.UpdatedAt = DateTimeOffset.UtcNow;
+            AddAudit(actor, "LinkStrategicNetwork", "workItem", strategicLead.Id.ToString(), "commercial", new { CustomerId = customer.Id, NetworkId = customer.StrategicNetworkId });
+        }
         AddAudit(actor, "Update", "customer", customer.Id.ToString(), "customers", new { customer.TradeName, customer.Status });
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task LinkStrategicUnitAsync(Customer customer, ActorContext actor, CancellationToken cancellationToken)
+    private async Task LinkStrategicUnitAsync(Customer customer, ActorContext actor, CancellationToken cancellationToken, bool? trainingRequired = null, string? commercialObservation = null)
     {
         if (!customer.Strategic || !customer.StrategicNetworkId.HasValue) return;
         var network = await db.WorkItems.SingleAsync(item => item.Id == customer.StrategicNetworkId.Value, cancellationToken);
@@ -790,8 +820,22 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
             || (code.Length == 6 && unit["externalId"]?.ToString() == code));
         if (existing is not null)
         {
-            if (existing["customerId"]?.ToString() == customer.Id.ToString()) return;
+            var previous = existing.ToJsonString();
             existing["customerId"] = customer.Id.ToString();
+            if (trainingRequired.HasValue)
+            {
+                var wasRequired = existing["trainingRequired"]?.ToString().Equals("true", StringComparison.OrdinalIgnoreCase) == true;
+                existing["trainingRequired"] = trainingRequired.Value;
+                if (!trainingRequired.Value || !wasRequired) existing["trainingPending"] = trainingRequired.Value;
+            }
+            if (commercialObservation is not null) existing["commercialObservation"] = commercialObservation.Trim();
+            if (previous == existing.ToJsonString()) return;
+            if (trainingRequired.HasValue || commercialObservation is not null)
+            {
+                var entries = detail["history"] as JsonArray ?? new JsonArray();
+                if (detail["history"] is null) detail["history"] = entries;
+                entries.Add(new JsonObject { ["id"] = Guid.NewGuid().ToString(), ["unitId"] = existing["id"]?.ToString(), ["createdAt"] = DateTimeOffset.UtcNow.ToString("O"), ["user"] = actor.DisplayName, ["type"] = "Atualização interna", ["text"] = $"Dados comerciais da unidade {customer.TradeName} atualizados. Treinamento: {(trainingRequired.HasValue ? trainingRequired.Value ? "Sim" : "Não" : "preservado")}." });
+            }
             network.Description = detail.ToJsonString(); network.Version++; network.UpdatedAt = DateTimeOffset.UtcNow; return;
         }
         var unitId = Guid.NewGuid().ToString();
@@ -813,7 +857,9 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
             ["status"] = "Não iniciada",
             ["active"] = true,
             ["pendingFollowUp"] = true,
-            ["trainingRequired"] = true,
+            ["trainingRequired"] = trainingRequired ?? true,
+            ["trainingPending"] = trainingRequired ?? true,
+            ["commercialObservation"] = commercialObservation?.Trim() ?? "",
             ["features"] = new JsonArray(),
             ["notes"] = string.Join("\n", new[] { $"Razão social: {customer.LegalName}", $"Nome: {customer.TradeName}", $"ID: {customer.DocumentMasked}", $"Comercial: {customer.Owner} · CS: {customer.CsOwner}", $"Produto: {customer.Project} · Versão: {customer.ProductVersion}", $"Receita mensal (centavos): {customer.MonthlyRevenueCents}", $"Contato: {customer.Phone} · {customer.Email}", $"Endereço: {customer.Address} · {customer.City}/{customer.State}", customer.Notes })
         });
