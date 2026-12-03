@@ -1,0 +1,97 @@
+@layer modal-polish {
+  .cancellation-drawer .standard-record-header .cancellation-title-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    min-width: 0;
+  }
+  .cancellation-drawer .standard-record-header .cancellation-title-line h2 {
+    margin: 0 !important;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .cancellation-drawer
+    .standard-record-header
+    .cancellation-title-line
+    .cancellation-protocol {
+    position: static !important;
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 5px 9px !important;
+    margin: 0 !important;
+    border: 1px solid #ffffffb0 !important;
+    border-radius: 9px;
+    background: #f5f9ff !important;
+    color: var(--header-accent) !important;
+    font-size: 12px !important;
+    font-weight: 550;
+    white-space: nowrap;
+  }
+  .cancellation-drawer
+    .standard-record-header
+    .cancellation-title-line
+    .cancellation-protocol
+    :is(strong, svg) {
+    color: var(--header-accent) !important;
+  }
+  .cancellation-drawer
+    .standard-record-header
+    .cancellation-record-heading
+    > p {
+    margin: 8px 0 4px;
+  }
+  .cancellation-drawer .standard-record-header .cancellation-client-code {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px !important;
+  }
+  .lia-journey-module .lia-record-actions .record-options-panel > button {
+    font-weight: 550 !important;
+  }
+}
+
+.lia-journey-module .lia-interaction-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+}
+.lia-journey-module .lia-interaction-tabs > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 550;
+}
+.lia-journey-module .lia-interaction-tabs > button[aria-selected="true"] {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+.lia-journey-module .lia-comment-composer {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.lia-journey-module .lia-interactions .shared-comment-rows article > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.lia-journey-module
+  .lia-interactions
+  :is(button, [role="tabpanel"]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}

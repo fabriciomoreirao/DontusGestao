@@ -3,6 +3,11 @@ import PaginatedItems from "@/app/PaginatedItems";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import { dateRangeBounds } from "@/lib/date-range";
 import SaleObservation from "@/app/SaleObservation";
+import RecordOptionsMenu, {
+  RecordContextActions,
+  RecordCopyLink,
+} from "@/app/RecordOptionsMenu";
+import LiaInteractionPanel from "@/app/LiaInteractionPanel";
 import { formatMoney } from "@/lib/money";
 
 import { AgendaTypeSelectionModal } from "@/app/AgendaModule";
@@ -12,7 +17,7 @@ import {
 } from "@/lib/lia-followup";
 import { liaDateFilterError, matchesLiaDates } from "@/lib/lia-date-filter";
 import PhoneLink from "@/app/PhoneLink";
-import CommentInput, { CommentContent } from "@/app/CommentInput";
+import CommentInput from "@/app/CommentInput";
 
 import SearchablePeopleSelect from "@/app/SearchablePeopleSelect";
 
@@ -20,6 +25,7 @@ import { useReminderFilter } from "@/app/ReminderFilters";
 
 import {
   CalendarDays,
+  CircleX,
   Check,
   Copy,
   Columns3,
@@ -28,7 +34,6 @@ import {
   ClipboardCheck,
   Clock3,
   List,
-  MessageSquareText,
   Pencil,
   Plus,
   Search,
@@ -103,6 +108,7 @@ type CommonProps = {
   operate: Operation;
   onOpenSettings?: () => void;
   agendaModule?: AgendaModuleData | null;
+  onOpenCancellations?: () => void;
 };
 type Detail = {
   kind?: string;
@@ -176,6 +182,7 @@ export function LiaJourneyModule(props: CommonProps) {
     operate,
     onOpenSettings,
     agendaModule,
+    onOpenCancellations,
   } = props;
   const {
     requests: formRequests,
@@ -1041,6 +1048,16 @@ export function LiaJourneyModule(props: CommonProps) {
         >
           <aside
             className="journey-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Acompanhamento LIA de ${selected.customer_name || selected.title}`}
+            data-reminder-enhanced="true"
+            data-detail-enhancement="disabled"
+            data-reminder-source-module="lia"
+            data-reminder-source-entity-id={selected.id}
+            data-reminder-source-client-id={
+              parseDetail(selected.description).clientId
+            }
             onMouseDown={(e) => e.stopPropagation()}
           >
             <header>
@@ -1059,6 +1076,26 @@ export function LiaJourneyModule(props: CommonProps) {
                   )}{" "}
                   dias
                 </span>
+              </div>
+              <div className="lia-record-actions">
+                <RecordCopyLink module="lia" id={selected.id} />
+                <RecordOptionsMenu name="Opções do acompanhamento LIA">
+                  <RecordContextActions
+                    context={{
+                      module: "lia",
+                      entityId: selected.id,
+                      clientId: parseDetail(selected.description).clientId,
+                      customerName: selected.customer_name || selected.title,
+                      title: selected.title,
+                    }}
+                  />
+                  {onOpenCancellations && (
+                    <button type="button" onClick={onOpenCancellations}>
+                      <CircleX size={18} />
+                      Cancelamento
+                    </button>
+                  )}
+                </RecordOptionsMenu>
               </div>
               <button
                 className="icon-button"
@@ -1353,44 +1390,14 @@ export function LiaJourneyModule(props: CommonProps) {
                   }
                 />
               )}
-              <section
-                data-comment-composer="true"
-                className="journey-comments"
-              >
-                <h3>
-                  <MessageSquareText size={17} /> Comentários e histórico
-                </h3>
-                <CommentInput
-                  disabled={busy || !selectedCanEdit}
-                  data-comment-input="true"
-                  value={comment}
-                  onChange={(e) => setComment(e.target.value)}
-                  placeholder="Registre a interação, decisão ou retorno do cliente."
-                />
-                <button
-                  className="primary-button compact"
-                  disabled={busy || !selectedCanEdit || !comment.trim()}
-                  onClick={addComment}
-                >
-                  Publicar comentário
-                </button>
-                {(parseDetail(selected.description).history ?? [])
-                  .slice()
-                  .reverse()
-                  .map((h) => (
-                    <div
-                      data-reminder-entity-id={h.id}
-                      className="history-row"
-                      key={h.id}
-                    >
-                      <strong>{h.author}</strong>
-                      <span>{new Date(h.at).toLocaleString("pt-BR")}</span>
-                      <p>
-                        <CommentContent text={h.text} />
-                      </p>
-                    </div>
-                  ))}
-              </section>
+              <LiaInteractionPanel
+                key={selected.id}
+                entries={parseDetail(selected.description).history ?? []}
+                comment={comment}
+                onCommentChange={setComment}
+                onPublish={() => void addComment()}
+                disabled={busy || !selectedCanEdit}
+              />
             </div>
             <footer>
               {canEditClient && (

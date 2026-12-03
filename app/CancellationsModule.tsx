@@ -2219,18 +2219,22 @@ function CancellationDrawer({
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header data-card-detail-id={item.id}>
-          <div>
-            <span className="eyebrow">CANCELAMENTO · ID {detail.clientId}</span>
-            {detail.protocol && (
-              <span className="cancellation-protocol">
-                <FileText size={14} /> Protocolo{" "}
-                <strong>{detail.protocol}</strong>
-              </span>
-            )}
-            <h2>{detail.customerName || item.title}</h2>
+          <div className="cancellation-record-heading">
+            <div className="cancellation-title-line">
+              <h2>{detail.customerName || item.title}</h2>
+              {detail.protocol && (
+                <span className="cancellation-protocol">
+                  <FileText size={14} /> Protocolo{" "}
+                  <strong>{detail.protocol}</strong>
+                </span>
+              )}
+            </div>
             <p>
               {detail.reason} · {money(detail.monthlyValueCents)}/mês
             </p>
+            <span className="eyebrow cancellation-client-code">
+              Cancelamento · ID {detail.clientId}
+            </span>
           </div>
           <div
             className="detail-header-actions cancellation-header-actions"

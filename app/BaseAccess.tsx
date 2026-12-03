@@ -29,7 +29,7 @@ type AccessContext = {
   customerId?: string | null;
   customerName?: string;
   title?: string;
-  clients?: { id: string; name: string }[];
+  clients?: { id: string; name: string; key?: string }[];
 };
 type Selection = AccessContext & { identification: string; key: number };
 type AccessUser = {
@@ -149,7 +149,10 @@ function BaseAccessModal({
     selection.identification,
   );
   const [manual, setManual] = useState(
-    !selection.identification && !selection.clients?.length,
+    !selection.identification && (selection.clients?.length ?? 0) <= 1,
+  );
+  const [selectedClientKey, setSelectedClientKey] = useState(
+    selection.clients?.length === 1 ? (selection.clients[0].key ?? "0") : "",
   );
   const [lookup, setLookup] = useState(selection.identification);
   const [page, setPage] = useState(1);
@@ -286,27 +289,34 @@ function BaseAccessModal({
               Unidade da rede
               <select
                 aria-label="Unidade da rede para acesso"
-                value={identification}
+                value={selectedClientKey}
                 disabled={opening}
                 onChange={(event) => {
-                  const id = baseIdentification(event.target.value);
+                  const client = selection.clients?.find(
+                    (entry, index) =>
+                      (entry.key ?? String(index)) === event.target.value,
+                  );
+                  const id = baseIdentification(client?.id);
+                  setSelectedClientKey(event.target.value);
                   setIdentification(id);
                   setLookup(id);
                   setPage(1);
+                  setRevision((value) => value + 1);
                   setUsers(null);
                   setUserId("");
                   setLookupError("");
-                  setManual(false);
+                  setManual(Boolean(client && !id));
                   setLoadingUsers(Boolean(id));
                 }}
               >
                 <option value="">Selecione a unidade</option>
                 {selection.clients?.map((client, index) => (
                   <option
-                    key={`${client.id}-${index}`}
-                    value={baseIdentification(client.id)}
+                    key={client.key ?? String(index)}
+                    value={client.key ?? String(index)}
                   >
-                    {client.name} · ID {client.id}
+                    {client.name} ·{" "}
+                    {client.id ? `ID ${client.id}` : "ID não encontrado"}
                   </option>
                 ))}
               </select>
