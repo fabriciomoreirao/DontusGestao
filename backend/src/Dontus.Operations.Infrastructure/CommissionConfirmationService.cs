@@ -38,7 +38,11 @@ public sealed class CommissionConfirmationService(OperationsDbContext db, IDataP
             var userId = await db.Users.Where(x => x.Email == actor.Email).Select(x => x.Id).SingleAsync(ct);
             query = query.Where(x => x.EmployeeUserId == userId || x.EmployeeUserId == null && (x.EmployeeKey == userId.ToString() || x.EmployeeKey == actor.Email.ToLower()));
         }
-        var entries = await query.OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
+        var entries = await query.OrderByDescending(x => x.CreatedAt).Select(x => new
+        {
+            x.Id, x.EmployeeName, x.Competence, x.CreatedAt, x.AgreedAt, x.InvalidatedAt,
+            x.SnapshotJson, x.SignedByName, x.SignedByEmail, x.ProtectedToken
+        }).ToListAsync(ct);
         return entries.Select(x => new
         {
             x.Id,
@@ -48,7 +52,7 @@ public sealed class CommissionConfirmationService(OperationsDbContext db, IDataP
             x.AgreedAt,
             x.InvalidatedAt,
             status = x.InvalidatedAt.HasValue ? "invalidated" : x.AgreedAt.HasValue ? "agreed" : "pending",
-            totalCents = Snapshot(x).TotalCents,
+            totalCents = JsonSerializer.Deserialize<CommissionReportSnapshot>(x.SnapshotJson)!.TotalCents,
             x.SignedByName,
             x.SignedByEmail,
             pdfAvailable = x.AgreedAt.HasValue,
@@ -70,11 +74,22 @@ public sealed class CommissionConfirmationService(OperationsDbContext db, IDataP
         var ids = command.Entries.Select(x => x.Id).ToArray();
         var items = await db.WorkItems.Where(x => ids.Contains(x.Id) && x.Module == command.Module).ToListAsync(ct);
         if (items.Count != ids.Length) throw new DomainException("Um lançamento não está mais disponível. Atualize a lista.", 409);
+        var versions = command.Entries.ToDictionary(entry => entry.Id, entry => entry.Version);
+        var details = items.ToDictionary(item => item.Id, item => Detail(item.Description));
+        var sourceIds = details.Values.Select(detail => Guid.TryParse(Text(detail, "sourceId"), out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty).Distinct().ToArray();
+        var sources = await db.WorkItems.AsNoTracking().Where(item => sourceIds.Contains(item.Id)).ToDictionaryAsync(item => item.Id, ct);
+        var keys = items.Select(item => EmployeeKey(item, details[item.Id])).Distinct().ToArray();
+        var userIds = keys.Select(key => Guid.TryParse(key, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).ToArray();
+        var users = await db.Users.AsNoTracking().Where(user => userIds.Contains(user.Id) || keys.Contains(user.Email))
+            .Select(user => new { user.Id, user.DisplayName, user.Email, user.Active, user.BlockedAt }).ToListAsync(ct);
+        var calculation = items.Any(CommercialCommissionSource.RequiresValidation)
+            ? await CommercialCommissionSource.LoadCalculationAsync(db, ct) : null;
         var groups = new Dictionary<string, (Guid UserId, string Name, List<CommissionReportRow> Rows)>();
         foreach (var item in items.OrderBy(x => x.Id))
         {
-            if (item.Version != command.Entries.Single(x => x.Id == item.Id).Version) throw new DomainException("Os lançamentos foram alterados. Atualize a lista.", 409);
-            var detail = Detail(item.Description); var referral = command.Module == "referrals";
+            if (item.Version != versions[item.Id]) throw new DomainException("Os lançamentos foram alterados. Atualize a lista.", 409);
+            var detail = details[item.Id]; var referral = command.Module == "referrals";
             var decision = Text(detail, referral ? "phase" : "decision");
             var reason = Text(detail, referral ? "decisionReason" : "reason");
             var month = referral && DateTimeOffset.TryParse(Text(detail, "decisionAt"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var decidedAt)
@@ -83,17 +98,17 @@ public sealed class CommissionConfirmationService(OperationsDbContext db, IDataP
                 throw new DomainException("Atualize todos os clientes: aprove ou reprove e informe o motivo antes de enviar.", 409);
             if (month != command.Competence || !referral && Text(detail, "scope") != command.Scope)
                 throw new DomainException("Os lançamentos não correspondem à competência e aos filtros.", 409);
-            await CommercialCommissionSource.ValidateDecisionAsync(db, item, ct);
+            await CommercialCommissionSource.ValidateDecisionAsync(db, item, ct, calculation);
             var key = EmployeeKey(item, detail);
             if (!groups.ContainsKey(key))
             {
                 Guid? id = Guid.TryParse(key, out var userId) ? userId : null;
-                var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => (id.HasValue && x.Id == id) || x.Email == key, ct);
+                var user = users.SingleOrDefault(x => (id.HasValue && x.Id == id) || x.Email == key);
                 if (user is null || !user.Active || user.BlockedAt.HasValue) throw new DomainException("Vincule cada comissão a um usuário responsável ativo antes de gerar o documento.", 409);
                 groups[key] = (user.Id, user.DisplayName, new());
             }
             WorkItem? source = null;
-            if (Guid.TryParse(Text(detail, "sourceId"), out var sourceId)) source = await db.WorkItems.AsNoTracking().SingleOrDefaultAsync(x => x.Id == sourceId, ct);
+            if (Guid.TryParse(Text(detail, "sourceId"), out var sourceId)) source = sources.GetValueOrDefault(sourceId);
             var journey = source is null ? new JsonObject() : Detail(source.Description);
             var score = decimal.TryParse(Text(detail, "score"), NumberStyles.Number, CultureInfo.InvariantCulture, out var number) ? (decimal?)number : null;
             var sale = Cents(detail, referral ? "valueCents" : "saleValueCents");
@@ -112,12 +127,15 @@ public sealed class CommissionConfirmationService(OperationsDbContext db, IDataP
                 : detail["liaStages"] is JsonObject liaStages ? liaStages.ToDictionary(x => x.Key, x => x.Value?.ToString() ?? "") : null));
         }
         var output = new List<object>();
+        var existingConfirmations = await db.CommissionConfirmations.AsNoTracking().Where(x => x.Module == command.Module && x.Scope == command.Scope &&
+            x.Competence == command.Competence && x.InvalidatedAt == null && keys.Contains(x.EmployeeKey))
+            .Select(x => new CommissionConfirmation { Id = x.Id, EmployeeKey = x.EmployeeKey, SnapshotJson = x.SnapshotJson,
+                ProtectedToken = x.ProtectedToken, EmployeeName = x.EmployeeName, AgreedAt = x.AgreedAt }).ToListAsync(ct);
         foreach (var (key, group) in groups)
         {
             var snapshot = new CommissionReportSnapshot(command.Module, command.Scope, command.Competence, group.Name, filters, group.Rows, group.Rows.Sum(x => x.CommissionCents));
             var json = JsonSerializer.Serialize(snapshot);
-            var existing = await db.CommissionConfirmations.FirstOrDefaultAsync(x => x.Module == command.Module && x.Scope == command.Scope &&
-                x.Competence == command.Competence && x.EmployeeKey == key && x.InvalidatedAt == null && x.SnapshotJson == json, ct);
+            var existing = existingConfirmations.FirstOrDefault(x => x.EmployeeKey == key && x.SnapshotJson == json);
             var token = existing is null ? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant() : Protector.Unprotect(existing.ProtectedToken);
             var entry = existing ?? new CommissionConfirmation
             {
@@ -233,8 +251,12 @@ public sealed class CommissionConfirmationService(OperationsDbContext db, IDataP
         if (rows.Any(x => !versions.TryGetValue(x.Id, out var version) || version != x.Version))
             throw new DomainException("Os valores ou decisões mudaram. Solicite um novo link de confirmação.", 409);
         if (entry.Module == "commissions" && entry.Scope == "commercial")
-            foreach (var item in await db.WorkItems.AsNoTracking().Where(x => ids.Contains(x.Id)).ToListAsync(ct))
-                await CommercialCommissionSource.ValidateDecisionAsync(db, item, ct);
+        {
+            var items = await db.WorkItems.AsNoTracking().Where(x => ids.Contains(x.Id)).ToListAsync(ct);
+            var calculation = items.Any(CommercialCommissionSource.RequiresValidation)
+                ? await CommercialCommissionSource.LoadCalculationAsync(db, ct) : null;
+            foreach (var item in items) await CommercialCommissionSource.ValidateDecisionAsync(db, item, ct, calculation);
+        }
     }
     internal static async Task InvalidatePendingAsync(OperationsDbContext db, WorkItem item, CancellationToken ct)
     {

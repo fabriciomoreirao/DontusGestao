@@ -90,10 +90,11 @@ type PublicReport = {
     evidenceHash: string;
   } | null;
 };
-const money = (cents: number) =>
-  new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
-    cents / 100,
-  );
+const currencyFormatter = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+const money = (cents: number) => currencyFormatter.format(cents / 100);
 export const confirmationDate = (value?: string | null) => {
   if (!value) return "Não informado";
   const parsed = new Date(

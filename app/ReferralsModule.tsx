@@ -104,15 +104,15 @@ type Rule = {
 };
 
 const today = () => new Date().toLocaleDateString("en-CA");
-const money = (cents: number) =>
-  new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
-    cents / 100,
-  );
+const currencyFormatter = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+const money = (cents: number) => currencyFormatter.format(cents / 100);
+const referralDateFormatter = new Intl.DateTimeFormat("pt-BR");
 const date = (value: string) =>
   value
-    ? new Intl.DateTimeFormat("pt-BR").format(
-        new Date(`${value.slice(0, 10)}T12:00:00`),
-      )
+    ? referralDateFormatter.format(new Date(`${value.slice(0, 10)}T12:00:00`))
     : "—";
 const uid = () => crypto.randomUUID();
 export function parseReferral(raw: string): ReferralDetail | null {
@@ -259,6 +259,13 @@ export default function ReferralsModule({
         ),
     [items, canManage, currentUser.email, currentUser.displayName],
   );
+  const employeePhotos = useMemo(() => {
+    const photos = new Map<string, string | undefined>();
+    for (const employee of employees)
+      if (!photos.has(employee.displayName))
+        photos.set(employee.displayName, employee.photoDataUrl);
+    return photos;
+  }, [employees]);
   const counts = Object.fromEntries(
     (["tracking", "conference", "approved", "rejected"] as const).map(
       (phase) => [
@@ -568,91 +575,17 @@ export default function ReferralsModule({
         {
           <PaginatedItems mode="kanban" label="indicações">
             {visible.map(({ item, detail }) => (
-              <article
-                data-reminder-entity-id={item.id}
-                className="referral-card-shell"
+              <ReferralCard
                 key={item.id}
-              >
-                <button
-                  className="referral-card"
-                  onClick={() => setSelected(item)}
-                >
-                  <header>
-                    <span>
-                      <small>ID {detail.clientId}</small>
-                      <h3>{detail.dentistName}</h3>
-                    </span>
-                    <b className={detail.phase}>
-                      {detail.phase === "tracking"
-                        ? "Em acompanhamento"
-                        : detail.phase === "conference"
-                          ? "Conferência"
-                          : detail.phase === "approved"
-                            ? "Aprovado"
-                            : "Reprovado"}
-                    </b>
-                  </header>
-                  <div>
-                    <span>
-                      <small>Módulo</small>
-                      <strong>{detail.moduleName}</strong>
-                    </span>
-                    <span>
-                      <small>Valor</small>
-                      <strong>{money(detail.valueCents)}</strong>
-                    </span>
-                    <span>
-                      <small>Comissão</small>
-                      <strong>{money(detail.commissionCents)}</strong>
-                    </span>
-                    <span>
-                      <small>Utilização</small>
-                      <strong>{detail.usageStatus || "Não informada"}</strong>
-                    </span>
-                  </div>
-                  <footer>
-                    {avatar(
-                      item.owner,
-                      employees.find(
-                        (employee) => employee.displayName === item.owner,
-                      )?.photoDataUrl,
-                    )}
-                    <span>
-                      <strong data-collaborator-name={item.owner}>
-                        {item.owner}
-                      </strong>
-                      <small>{date(detail.date)}</small>
-                    </span>
-                    <ChevronRight size={16} />
-                  </footer>
-                </button>
-                {canEdit && (canManage || detail.phase === "tracking") && (
-                  <span className="referral-card-actions">
-                    <button
-                      type="button"
-                      title="Editar indicação"
-                      aria-label="Editar indicação"
-                      onClick={() => setEditing(item)}
-                    >
-                      <Pencil size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="delete"
-                      title="Excluir indicação"
-                      aria-label="Excluir indicação"
-                      onClick={() => {
-                        void operate(
-                          { action: "deleteWorkItem", id: item.id },
-                          "Indicação excluída.",
-                        );
-                      }}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </span>
-                )}
-              </article>
+                item={item}
+                detail={detail}
+                photo={employeePhotos.get(item.owner)}
+                canEdit={canEdit}
+                canManage={canManage}
+                onOpen={setSelected}
+                onEdit={setEditing}
+                operate={operate}
+              />
             ))}
           </PaginatedItems>
         }
@@ -1632,13 +1565,19 @@ export function ReferralPortalPage({
     records: Array<{ item: ReferralWorkItem; detail: ReferralDetail }>;
   } | null>(null);
   const [success, setSuccess] = useState("");
-  const records = items
-    .filter((item) => item.module === "referrals")
-    .map((item) => ({ item, detail: parseReferral(item.description) }))
-    .filter(
-      (entry): entry is { item: ReferralWorkItem; detail: ReferralDetail } =>
-        Boolean(entry.detail),
-    );
+  const records = useMemo(
+    () =>
+      items
+        .filter((item) => item.module === "referrals")
+        .map((item) => ({ item, detail: parseReferral(item.description) }))
+        .filter(
+          (
+            entry,
+          ): entry is { item: ReferralWorkItem; detail: ReferralDetail } =>
+            Boolean(entry.detail),
+        ),
+    [items],
+  );
   const modules = catalogs.filter(
     (entry) => entry.active && entry.catalog === "referralModule",
   );
@@ -1842,5 +1781,102 @@ export function ReferralPortalPage({
         </form>
       )}
     </section>
+  );
+}
+
+function ReferralCard({
+  item,
+  detail,
+  photo,
+  canEdit,
+  canManage,
+  onOpen,
+  onEdit,
+  operate,
+}: {
+  item: ReferralWorkItem;
+  detail: ReferralDetail;
+  photo?: string;
+  canEdit: boolean;
+  canManage: boolean;
+  onOpen: (item: ReferralWorkItem) => void;
+  onEdit: (item: ReferralWorkItem) => void;
+  operate: (
+    payload: Record<string, unknown>,
+    success: string,
+  ) => Promise<OperationResult>;
+}) {
+  return (
+    <article data-reminder-entity-id={item.id} className="referral-card-shell">
+      <button className="referral-card" onClick={() => onOpen(item)}>
+        <header>
+          <span>
+            <small>ID {detail.clientId}</small>
+            <h3>{detail.dentistName}</h3>
+          </span>
+          <b className={detail.phase}>
+            {detail.phase === "tracking"
+              ? "Em acompanhamento"
+              : detail.phase === "conference"
+                ? "Conferência"
+                : detail.phase === "approved"
+                  ? "Aprovado"
+                  : "Reprovado"}
+          </b>
+        </header>
+        <div>
+          <span>
+            <small>Módulo</small>
+            <strong>{detail.moduleName}</strong>
+          </span>
+          <span>
+            <small>Valor</small>
+            <strong>{money(detail.valueCents)}</strong>
+          </span>
+          <span>
+            <small>Comissão</small>
+            <strong>{money(detail.commissionCents)}</strong>
+          </span>
+          <span>
+            <small>Utilização</small>
+            <strong>{detail.usageStatus || "Não informada"}</strong>
+          </span>
+        </div>
+        <footer>
+          {avatar(item.owner, photo)}
+          <span>
+            <strong data-collaborator-name={item.owner}>{item.owner}</strong>
+            <small>{date(detail.date)}</small>
+          </span>
+          <ChevronRight size={16} />
+        </footer>
+      </button>
+      {canEdit && (canManage || detail.phase === "tracking") && (
+        <span className="referral-card-actions">
+          <button
+            type="button"
+            title="Editar indicação"
+            aria-label="Editar indicação"
+            onClick={() => onEdit(item)}
+          >
+            <Pencil size={14} />
+          </button>
+          <button
+            type="button"
+            className="delete"
+            title="Excluir indicação"
+            aria-label="Excluir indicação"
+            onClick={() => {
+              void operate(
+                { action: "deleteWorkItem", id: item.id },
+                "Indicação excluída.",
+              );
+            }}
+          >
+            <Trash2 size={14} />
+          </button>
+        </span>
+      )}
+    </article>
   );
 }

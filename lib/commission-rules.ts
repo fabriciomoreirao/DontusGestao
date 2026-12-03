@@ -1,4 +1,14 @@
 export type CommissionScope = "commercial" | "cs" | "lia";
+const commissionDayFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const commissionCurrencyFormatter = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
 export type ScoreTier = { min: number; max: number | null; percentage: number };
 export type SalesTier = {
   minCents: number;
@@ -109,12 +119,7 @@ export function commissionDate(value: unknown): string | null {
   }
   const parsed = new Date(value);
   return Number.isFinite(parsed.getTime())
-    ? new Intl.DateTimeFormat("en-CA", {
-        timeZone: "America/Sao_Paulo",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(parsed)
+    ? commissionDayFormatter.format(parsed)
     : null;
 }
 
@@ -253,10 +258,7 @@ export function calculateCommission(
   commissionOffsetCents?: number,
 ) {
   const currency = (cents: number) =>
-    new Intl.NumberFormat("pt-BR", {
-      style: "currency",
-      currency: "BRL",
-    }).format(cents / 100);
+    commissionCurrencyFormatter.format(cents / 100);
   if (rule.scope === "commercial" && rule.salesTiers) {
     if (
       !validSalesTiers(rule.salesTiers) ||
