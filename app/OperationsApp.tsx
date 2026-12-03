@@ -12660,8 +12660,16 @@ function CommercialLeadsModule({
         item.module === "commercial" &&
         item.record_type === commercialRecordType(flow),
     );
-    if (requestedLead) setSelected(requestedLead);
-  }, [items, flow, selected]);
+    if (requestedLead) {
+      const requestedFunnel = funnels.find(
+        (entry) =>
+          entry.entry.name ===
+          parseCommercialLead(requestedLead.description)?.funnel,
+      );
+      if (requestedFunnel) setSelectedFunnel(requestedFunnel.entry.id);
+      setSelected(requestedLead);
+    }
+  }, [items, flow, selected, funnels]);
   const closeSelectedLead = () => {
     setEditRequested(false);
     setLossReasonRequested("");
