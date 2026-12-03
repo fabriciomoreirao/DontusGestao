@@ -689,6 +689,15 @@
   :is(button, summary):focus-visible {
   outline-color: white;
 }
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-more-info
+  dd.task-creator-name {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Marketing has one stage selector and a compact operational menu. */
 .app-shell .marketing-reference-drawer {
   --record-bg: var(--surface, #fff);
