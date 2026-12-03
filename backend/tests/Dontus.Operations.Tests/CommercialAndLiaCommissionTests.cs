@@ -114,6 +114,37 @@ public sealed class CommercialAndLiaCommissionTests
     }
 
     [Fact]
+    public async Task Batch_reports_preserve_each_seller_total_and_detect_later_changes_without_reusing_a_stale_calculation()
+    {
+        await using var db = Context(); await Rules(db);
+        var sales = Enumerable.Range(0, 24).Select(index => Sale(50000, index % 2 == 0 ? "Ana" : "Bruno")).ToArray();
+        db.WorkItems.AddRange(sales); await db.SaveChangesAsync();
+        var operations = new OperationsService(db);
+        var records = new List<WorkItem>();
+        foreach (var sale in sales)
+        {
+            var id = await operations.CreateWorkItemAsync(Commission(sale), Manager);
+            records.Add(await db.WorkItems.SingleAsync(item => item.Id == id));
+        }
+        var confirmations = new CommissionConfirmationService(db, new EphemeralDataProtectionProvider());
+        var command = new GenerateCommissionConfirmation("commissions", "commercial", "2026-10", records.Select(item => new ConfirmationEntry(item.Id, item.Version)).ToArray(), null);
+        await confirmations.GenerateAsync(command, Manager, default);
+        var reports = await db.CommissionConfirmations.ToListAsync();
+        Assert.Equal(2, reports.Count);
+        foreach (var report in reports)
+        {
+            var snapshot = JsonNode.Parse(report.SnapshotJson)!;
+            Assert.Equal(12, snapshot["Rows"]!.AsArray().Count);
+            Assert.Equal(300000, snapshot["TotalCents"]!.GetValue<long>());
+            Assert.All(snapshot["Rows"]!.AsArray(), row => Assert.Equal(25000, row!["CommissionCents"]!.GetValue<long>()));
+        }
+        await confirmations.GenerateAsync(command, Manager, default);
+        Assert.Equal(2, await db.CommissionConfirmations.CountAsync());
+        var changed = sales[0]; changed.AmountCents = 60000; await db.SaveChangesAsync();
+        Assert.Equal(409, (await Assert.ThrowsAsync<DomainException>(() => confirmations.GenerateAsync(command, Manager, default))).StatusCode);
+    }
+
+    [Fact]
     public async Task Lia_onboarding_is_commissioned_per_client_and_stages_are_in_the_signature_snapshot()
     {
         await using var db = Context(); var service = new OperationsService(db); var user = new AppUser { Email = "Ana@test", DisplayName = "Ana", CreatedBy = "test" }; db.Users.Add(user);
