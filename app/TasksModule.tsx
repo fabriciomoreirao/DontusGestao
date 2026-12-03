@@ -2965,6 +2965,15 @@ export function TaskDetail({
                 </dt>
                 <dd>{task.typeName || "Não informado"}</dd>
               </div>
+              <div>
+                <dt>
+                  <UserRound size={19} />
+                  Criador
+                </dt>
+                <dd className="task-creator-name">
+                  {task.creatorName || "Não informado"}
+                </dd>
+              </div>
             </dl>
           </details>
           <section className="task-owner-controls task-secondary-card">
