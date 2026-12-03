@@ -2,6 +2,7 @@
 import DateRangeFilter from "@/app/DateRangeFilter";
 import { taskVisibleInPeriod } from "@/lib/task-visibility";
 import PaginatedItems from "@/app/PaginatedItems";
+import FilePreview from "@/app/FilePreview";
 import RecordOptionsMenu from "@/app/RecordOptionsMenu";
 
 import CustomerSelect from "@/app/CustomerSelect";
@@ -3190,7 +3191,7 @@ export function TaskDetail({
                 channel: "Interno",
                 message: clientNoticeMessage.trim(),
               },
-              "Criador, responsável e coordenadores dos setores foram avisados para contatar o cliente.",
+              "Criador, responsável, aprovador e coordenadores dos setores foram avisados para contatar o cliente.",
             );
             if (result) setClientNoticeOpen(false);
             return Boolean(result);
@@ -3598,22 +3599,11 @@ function TaskAttachmentPreview({
           </span>
         </button>
       ) : (
-        <a href={attachment.url} target="_blank" rel="noreferrer">
-          <Icon
-            size={18}
-            className={Icon === FileSpreadsheet ? "spreadsheet" : ""}
-          />
-          <span>
-            <b>{attachment.fileName}</b>
-            <small>
-              {((attachment.sizeBytes ?? 0) / 1024 / 1024).toLocaleString(
-                "pt-BR",
-                { maximumFractionDigits: 1 },
-              )}{" "}
-              MB
-            </small>
-          </span>
-        </a>
+        <FilePreview
+          url={attachment.url}
+          name={attachment.fileName}
+          size={attachment.sizeBytes}
+        />
       )}
       {canDelete && (
         <button

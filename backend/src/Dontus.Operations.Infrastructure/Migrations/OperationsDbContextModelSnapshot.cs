@@ -2065,10 +2065,6 @@ namespace Dontus.Operations.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<string>("MentionsJson")
-                        .IsRequired()
-                        .HasColumnType("text");
-
                     b.Property<string>("ContentType")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -2087,6 +2083,10 @@ namespace Dontus.Operations.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(260)
                         .HasColumnType("character varying(260)");
+
+                    b.Property<string>("MentionsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<Guid?>("ReplyToMessageId")
                         .HasColumnType("uuid");
@@ -2507,6 +2507,49 @@ namespace Dontus.Operations.Infrastructure.Migrations
                     b.HasKey("Year");
 
                     b.ToTable("service_request_protocol_counters", (string)null);
+                });
+
+            modelBuilder.Entity("Dontus.Operations.Domain.StoredWorkspaceFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Complete")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Module")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Owner")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("workspace_files", (string)null);
                 });
 
             modelBuilder.Entity("Dontus.Operations.Domain.Suggestion", b =>
@@ -3904,6 +3947,23 @@ namespace Dontus.Operations.Infrastructure.Migrations
                     b.ToTable("work_items", (string)null);
                 });
 
+            modelBuilder.Entity("Dontus.Operations.Domain.WorkspaceFileChunk", b =>
+                {
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Offset")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("FileId", "Offset");
+
+                    b.ToTable("workspace_file_chunks", (string)null);
+                });
+
             modelBuilder.Entity("Dontus.Operations.Domain.AgendaCalendar", b =>
                 {
                     b.HasOne("Dontus.Operations.Domain.TaskDepartment", null)
@@ -4768,6 +4828,15 @@ namespace Dontus.Operations.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("NumberId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Dontus.Operations.Domain.WorkspaceFileChunk", b =>
+                {
+                    b.HasOne("Dontus.Operations.Domain.StoredWorkspaceFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

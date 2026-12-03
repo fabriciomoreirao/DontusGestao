@@ -1,6 +1,7 @@
 "use client";
 
 import CommentHistory from "@/app/CommentHistory";
+import FilePreview from "@/app/FilePreview";
 import { desktopWhatsappUrl } from "@/lib/whatsapp";
 import CommentInput, { CommentContent } from "@/app/CommentInput";
 
@@ -13,7 +14,6 @@ import {
   ChevronRight,
   Clock3,
   Copy,
-  Download,
   FileText,
   Mail,
   MessageSquareText,
@@ -359,23 +359,10 @@ export function CandidateDrawer({
             </div>
             {payload.curriculumData ? (
               <div className="candidate-document">
-                <span className="candidate-document-icon">
-                  <FileText size={22} />
-                </span>
-                <span>
-                  <strong>
-                    {payload.curriculumName || "Currículo do candidato"}
-                  </strong>
-                  <small>Documento enviado na inscrição</small>
-                </span>
-                <a
-                  className="secondary-button"
-                  href={payload.curriculumData}
-                  download={payload.curriculumName || "curriculo"}
-                >
-                  <Download size={15} />
-                  Baixar currículo
-                </a>
+                <FilePreview
+                  url={payload.curriculumData}
+                  name={payload.curriculumName || "Currículo do candidato"}
+                />
               </div>
             ) : (
               <p className="candidate-empty-note">

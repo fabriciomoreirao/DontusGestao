@@ -11,7 +11,7 @@ namespace Dontus.Operations.Infrastructure;
 public sealed record WorkspaceUpload(string Name, string ContentType, long Size, string Module, Guid? SourceId = null);
 public sealed record WorkspaceFile(Guid Id, string Name, string ContentType, long Size, string Module, Guid? SourceId, string Owner, DateTimeOffset CreatedAt, bool Complete);
 
-/// <summary>Private, disk-backed files. Transfers grow by chunks rather than by a single in-memory body.</summary>
+/// <summary>Private files with a disk cache and a durable, chunked database copy.</summary>
 public sealed class WorkspaceFileStorage(IConfiguration configuration, OperationsDbContext db, ITaskService? taskService = null)
 {
     private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> Locks = new();
@@ -75,9 +75,13 @@ public sealed class WorkspaceFileStorage(IConfiguration configuration, Operation
         {
             var entry = await ReadAsync(id, ct);
             RequireOwner(entry, actor);
-            if (entry.Complete) return entry;
-            if (new FileInfo(PathFor(id, ".part")).Length != entry.Size) throw new DomainException("O arquivo ainda não foi recebido por completo.", 409);
-            File.Move(PathFor(id, ".part"), PathFor(id, ".bin"));
+            if (!entry.Complete && !File.Exists(PathFor(id, ".bin")))
+            {
+                if (!File.Exists(PathFor(id, ".part")) || new FileInfo(PathFor(id, ".part")).Length != entry.Size)
+                    throw new DomainException("O arquivo ainda não foi recebido por completo.", 409);
+                File.Move(PathFor(id, ".part"), PathFor(id, ".bin"));
+            }
+            await PersistAsync(entry, PathFor(id, ".bin"), ct);
             entry = entry with { Complete = true };
             await File.WriteAllTextAsync(PathFor(id, ".json"), JsonSerializer.Serialize(entry, Json), ct);
             return entry;
@@ -110,7 +114,18 @@ public sealed class WorkspaceFileStorage(IConfiguration configuration, Operation
             if (!allowed) throw new DomainException("Sem acesso ao registro que contém este arquivo.", 403);
         }
         await RequireSourceAsync(entry, actor, ct);
-        return (entry, PathFor(id, ".bin"));
+        var gate = Locks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            var path = PathFor(id, ".bin");
+            if (!File.Exists(path) || new FileInfo(path).Length != entry.Size)
+                await RestoreAsync(entry, path, ct);
+            // Existing disk uploads are preserved on their first authorized read.
+            await PersistAsync(entry, path, ct);
+            return (entry, path);
+        }
+        finally { gate.Release(); }
     }
 
     public async Task<WorkspaceFile> RequireRecruitmentFileAsync(Guid processId, string url, CancellationToken ct)
@@ -140,8 +155,87 @@ public sealed class WorkspaceFileStorage(IConfiguration configuration, Operation
     private async Task<WorkspaceFile> ReadAsync(Guid id, CancellationToken ct)
     {
         var path = PathFor(id, ".json");
-        if (!File.Exists(path)) throw new DomainException("Arquivo não encontrado.", 404);
-        return JsonSerializer.Deserialize<WorkspaceFile>(await File.ReadAllTextAsync(path, ct), Json) ?? throw new DomainException("Arquivo não encontrado.", 404);
+        WorkspaceFile? cached = null;
+        if (File.Exists(path))
+        {
+            try { cached = JsonSerializer.Deserialize<WorkspaceFile>(await File.ReadAllTextAsync(path, ct), Json); }
+            catch (JsonException) { /* Recover interrupted metadata writes from the durable copy. */ }
+        }
+        if (cached?.Complete == true) return cached;
+        var saved = await db.StoredWorkspaceFiles.AsNoTracking().SingleOrDefaultAsync(entry => entry.Id == id && entry.Complete, ct);
+        if (saved is null) return cached ?? throw new DomainException("Arquivo não encontrado. Solicite o reenvio do anexo original.", 404);
+        return new(saved.Id, saved.Name, saved.ContentType, saved.Size, saved.Module, saved.SourceId, saved.Owner, saved.CreatedAt, true);
+    }
+
+    private Task PersistAsync(WorkspaceFile entry, string path, CancellationToken ct) =>
+        db.Database.CreateExecutionStrategy().ExecuteAsync(() => PersistCopyAsync(entry, path, ct));
+
+    private async Task PersistCopyAsync(WorkspaceFile entry, string path, CancellationToken ct)
+    {
+        foreach (var tracked in db.ChangeTracker.Entries().Where(tracked =>
+            tracked.Entity is StoredWorkspaceFile file && file.Id == entry.Id
+            || tracked.Entity is WorkspaceFileChunk chunk && chunk.FileId == entry.Id).ToArray())
+            tracked.State = EntityState.Detached;
+        // Two API replicas may preserve the same legacy file at the same time.
+        await using var transaction = db.Database.IsRelational() && db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(ct) : null;
+        if (db.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
+        {
+            var lockKey = BitConverter.ToInt64(entry.Id.ToByteArray(), 0);
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({lockKey})", ct);
+        }
+        var saved = await db.StoredWorkspaceFiles.SingleOrDefaultAsync(file => file.Id == entry.Id, ct);
+        if (saved?.Complete == true) return;
+        if (!File.Exists(path) || new FileInfo(path).Length != entry.Size)
+            throw new DomainException("O anexo original não está disponível. Solicite o reenvio do arquivo.", 404);
+        if (saved is null)
+        {
+            saved = new StoredWorkspaceFile
+            {
+                Id = entry.Id, Name = entry.Name, ContentType = entry.ContentType, Size = entry.Size,
+                Module = entry.Module, SourceId = entry.SourceId, Owner = entry.Owner, CreatedAt = entry.CreatedAt,
+            };
+            db.StoredWorkspaceFiles.Add(saved);
+            await db.SaveChangesAsync(ct);
+        }
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
+        var buffer = new byte[8 * 1024 * 1024];
+        while (stream.Position < stream.Length)
+        {
+            var offset = stream.Position;
+            var length = (int)Math.Min(buffer.Length, stream.Length - offset);
+            await stream.ReadExactlyAsync(buffer.AsMemory(0, length), ct);
+            if (await db.WorkspaceFileChunks.AnyAsync(chunk => chunk.FileId == entry.Id && chunk.Offset == offset, ct)) continue;
+            var chunk = new WorkspaceFileChunk { FileId = entry.Id, Offset = offset, Content = buffer.AsSpan(0, length).ToArray() };
+            db.WorkspaceFileChunks.Add(chunk);
+            await db.SaveChangesAsync(ct);
+            db.Entry(chunk).State = EntityState.Detached;
+        }
+        saved.Complete = true;
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+    }
+
+    private async Task RestoreAsync(WorkspaceFile entry, string path, CancellationToken ct)
+    {
+        if (!await db.StoredWorkspaceFiles.AsNoTracking().AnyAsync(file => file.Id == entry.Id && file.Complete, ct))
+            throw new DomainException("O anexo original não está disponível. Solicite o reenvio do arquivo.", 404);
+        Directory.CreateDirectory(Root);
+        var temporary = PathFor(entry.Id, $".{Guid.NewGuid():N}.restore");
+        try
+        {
+            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+            {
+                await foreach (var chunk in db.WorkspaceFileChunks.AsNoTracking().Where(chunk => chunk.FileId == entry.Id).OrderBy(chunk => chunk.Offset).AsAsyncEnumerable().WithCancellation(ct))
+                {
+                    if (chunk.Offset != output.Position) throw new DomainException("O anexo está incompleto. Solicite o reenvio do arquivo.", 404);
+                    await output.WriteAsync(chunk.Content, ct);
+                }
+                if (output.Position != entry.Size) throw new DomainException("O anexo está incompleto. Solicite o reenvio do arquivo.", 404);
+            }
+            File.Move(temporary, path, true);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
     private static void RequireOwner(WorkspaceFile entry, ActorContext actor)
     {

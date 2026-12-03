@@ -5,6 +5,7 @@ import { dateRangeBounds, dateKey, dateRangeLabel } from "@/lib/date-range";
 import PaginatedItems from "@/app/PaginatedItems";
 import { useMemo, useState } from "react";
 import CommercialIndicatorClients from "@/app/CommercialIndicatorClients";
+import CommercialWonClients from "@/app/CommercialWonClients";
 import { ArrowLeft, BarChart3 } from "lucide-react";
 import IndicatorTabs from "@/app/IndicatorTabs";
 import SearchablePeopleSelect from "@/app/SearchablePeopleSelect";
@@ -252,13 +253,19 @@ export default function CommercialAnalyticsBoard({
           value={tab}
           onChange={(value) => {
             setTab(value);
-            setFunnel("all");
-            setStage("all");
+            if (value !== "won" && tab !== "won") {
+              setFunnel("all");
+              setStage("all");
+            }
           }}
           tabs={[
             { id: "overview", label: "Visão geral" },
             { id: "funnel", label: "Funil e receita" },
             { id: "team", label: "Equipe e oportunidades" },
+            ...(!contextKey.includes("qualification") &&
+            !contextKey.includes("retention")
+              ? [{ id: "won", label: "Clientes ganhos" }]
+              : []),
             { id: "campaigns", label: "Tráfego e campanhas" },
             { id: "fields", label: "Campos preenchidos" },
             { id: "direct", label: "Vendas diretas" },
@@ -391,7 +398,7 @@ export default function CommercialAnalyticsBoard({
         </section>
         <p className="commercial-period-note">
           <strong>
-            {mode === "week" ? "Semana" : "Mês"}: {period.label}
+            {mode === "week" ? "Semana" : "Período"}: {period.label}
           </strong>
           <span>
             Conversão = oportunidades que entraram e foram ganhas no mesmo
@@ -405,7 +412,13 @@ export default function CommercialAnalyticsBoard({
           aria-labelledby={`commercial-tab-${tab}`}
           className="indicator-panel"
         >
-          {tab === "fields" ? (
+          {tab === "won" ? (
+            <CommercialWonClients
+              sales={sales}
+              items={items}
+              period={period.label}
+            />
+          ) : tab === "fields" ? (
             fieldAnalysis.panel(visibleRecords.map((entry) => entry.item))
           ) : tab === "campaigns" ? (
             <CommercialTrafficIndicators entries={traffic} />

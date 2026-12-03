@@ -25,7 +25,7 @@ public sealed class InternalChatService(
     private readonly string filesRoot = Path.GetFullPath(configuration["InternalChat:FilesPath"]
         ?? Path.Combine(AppContext.BaseDirectory, "internal-chat-files"));
 
-    public async Task<InternalChatModuleDto> GetModuleAsync(ActorContext actor, CancellationToken cancellationToken = default, int historyDays = 30, Guid? roomId = null, Guid? changedMessageId = null)
+    public async Task<InternalChatModuleDto> GetModuleAsync(ActorContext actor, CancellationToken cancellationToken = default, int historyDays = 30, Guid? roomId = null, Guid? changedMessageId = null, Guid? targetMessageId = null)
     {
         actor.RequirePermission("internalChat", "view");
         var snapshotAt = DateTimeOffset.UtcNow;
@@ -58,16 +58,35 @@ public sealed class InternalChatService(
         var members = await db.InternalChatRoomMembers.AsNoTracking()
             .Where(member => roomIds.Contains(member.RoomId))
             .ToListAsync(cancellationToken);
+        Guid[] contextIds = [];
+        if (targetMessageId.HasValue)
+        {
+            if (!roomId.HasValue || changedMessageId.HasValue) throw new DomainException("Informe a conversa da mensagem original.");
+            var membership = members.SingleOrDefault(member => member.RoomId == roomId.Value && member.UserId == actorUser.Id)
+                ?? throw new DomainException("Você não participa desta conversa.", 403);
+            var visible = db.InternalChatMessages.AsNoTracking().Where(message => message.RoomId == roomId.Value
+                && message.CreatedAt >= membership.JoinedAt && message.Type != "pin");
+            var target = await visible.Where(message => message.Id == targetMessageId.Value)
+                .Select(message => new { message.Id, message.CreatedAt }).SingleOrDefaultAsync(cancellationToken)
+                ?? throw new DomainException("A mensagem original não está disponível nesta conversa.", 404);
+            var previous = await visible.Where(message => message.Id != target.Id && message.CreatedAt <= target.CreatedAt)
+                .OrderByDescending(message => message.CreatedAt).ThenByDescending(message => message.Id).Take(20).Select(message => message.Id).ToArrayAsync(cancellationToken);
+            var following = await visible.Where(message => message.Id != target.Id && message.CreatedAt >= target.CreatedAt)
+                .OrderBy(message => message.CreatedAt).ThenBy(message => message.Id).Take(20).Select(message => message.Id).ToArrayAsync(cancellationToken);
+            contextIds = previous.Concat(following).Append(target.Id).Distinct().ToArray();
+        }
         var historySince = DateTimeOffset.UtcNow.AddDays(-Math.Clamp(historyDays, 30, 36500));
         var messages = await db.InternalChatMessages.AsNoTracking()
-            .Where(message => roomIds.Contains(message.RoomId) && (changedMessageId.HasValue
+            .Where(message => roomIds.Contains(message.RoomId) && (targetMessageId.HasValue
+                ? contextIds.Contains(message.Id) || message.Type == "pin"
+                : changedMessageId.HasValue
                 ? message.Id == changedMessageId.Value
                 : message.CreatedAt >= historySince || message.UpdatedAt >= historySince || message.EditedAt >= historySince || message.DeletedAt >= historySince || message.Type == "pin"
                     || db.InternalChatMessageReceipts.Any(receipt => receipt.MessageId == message.Id && receipt.ReadAt >= historySince)))
             .OrderByDescending(message => message.CreatedAt)
             .ToListAsync(cancellationToken);
 
-        if (!changedMessageId.HasValue)
+        if (!changedMessageId.HasValue && !targetMessageId.HasValue)
         {
             var pins = new Dictionary<Guid, bool>();
             foreach (var pinEvent in messages.Where(message => message.Type == "pin").OrderBy(message => message.CreatedAt))
@@ -167,7 +186,7 @@ public sealed class InternalChatService(
                 actorMembership.ArchivedAt.HasValue,
                 unreadByRoom.GetValueOrDefault(room.Id),
                 room.LastMessageAt, roomMembers.Select(member => member.UserId).ToArray(), roomMessages)
-            { IsMuted = actorMembership.IsMuted, MessagesPartial = changedMessageId.HasValue };
+            { IsMuted = actorMembership.IsMuted, MessagesPartial = changedMessageId.HasValue || targetMessageId.HasValue };
         }).ToArray();
 
         return new InternalChatModuleDto(
@@ -650,7 +669,7 @@ public sealed class InternalChatService(
 
     public async Task UpdateGroupAsync(UpdateInternalChatGroupCommand command, ActorContext actor, CancellationToken cancellationToken = default)
     {
-        actor.RequirePermission("internalChat", "edit");
+        actor.RequirePermission("internalChat", "view");
         var actorUser = await GetActorUserAsync(actor, cancellationToken);
         var room = await db.InternalChatRooms.SingleOrDefaultAsync(entry => entry.Id == command.RoomId, cancellationToken)
             ?? throw new DomainException("Grupo não encontrado.", 404);
@@ -659,7 +678,10 @@ public sealed class InternalChatService(
             .SingleOrDefaultAsync(member => member.RoomId == room.Id && member.UserId == actorUser.Id, cancellationToken)
             ?? throw new DomainException("Você não participa deste grupo.", 403);
         if (!membership.IsAdmin && room.CreatedByUserId != actorUser.Id)
-            throw new DomainException("Somente administradores podem alterar o perfil do grupo.", 403);
+            throw new DomainException("Somente o criador e administradores podem alterar o perfil do grupo.", 403);
+        var creatorRenaming = room.CreatedByUserId == actorUser.Id && command.Name is not null && command.PhotoDataUrl is null;
+        if (!actor.HasPermission("internalChat", "edit") && !creatorRenaming)
+            throw new DomainException("Seu acesso não permite alterar o perfil deste grupo.", 403);
         if (command.Name is not null)
         {
             var name = command.Name.Trim();

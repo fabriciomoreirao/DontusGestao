@@ -1,5 +1,6 @@
 "use client";
 import PaginatedItems from "@/app/PaginatedItems";
+import FilePreview from "@/app/FilePreview";
 import { workspaceFileUrl } from "@/lib/workspace-upload";
 
 import CommentHistory from "@/app/CommentHistory";
@@ -1272,21 +1273,15 @@ function DocumentSection({
               .slice()
               .reverse()
               .map((entry) => (
-                <a
-                  key={entry.id}
-                  href={entry.dataUrl}
-                  download={entry.name}
-                  title="Abrir ou baixar documento"
-                >
-                  <FileImage />
+                <div key={entry.id} className="hr-document-entry">
                   <span>
                     <b>{entry.type}</b>
-                    <small>{entry.name}</small>
                     <em>
                       {formatDateTime(entry.uploadedAt)} · {entry.uploadedBy}
                     </em>
                   </span>
-                </a>
+                  <FilePreview url={entry.dataUrl} name={entry.name} />
+                </div>
               ))}
           </>
         )}

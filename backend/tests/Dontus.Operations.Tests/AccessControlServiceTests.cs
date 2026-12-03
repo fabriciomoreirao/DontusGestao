@@ -8,6 +8,33 @@ namespace Dontus.Operations.Tests;
 
 public sealed class AccessControlServiceTests
 {
+    [Theory]
+    [InlineData(7)]
+    [InlineData(45)]
+    [InlineData(400)]
+    public async Task Creates_and_edits_employees_with_future_start_dates_and_preserves_them_in_hr(int daysAhead)
+    {
+        await using var db = CreateContext(); var service = CreateService(db); await service.InitializeAsync();
+        var admin = await service.ResolveActorAsync(new AuthenticatedIdentity("gestor@dontus.local", "Gestor"));
+        var department = await service.SaveEmployeeDepartmentAsync(new(null, "Admissão futura", "", true), admin);
+        var level = await service.SaveEmployeeLevelAsync(new(null, "Nível futuro", "", true), admin);
+        var future = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(daysAhead);
+        var command = new CreateEmployeeCommand("Colaborador futuro", "futuro@test.local", new(1995, 3, 11), future, [department], level, null, "Analista", false, []);
+        var created = await service.CreateEmployeeAsync(command, admin);
+        Assert.Equal(future, (await db.Users.SingleAsync(user => user.Id == created.Id)).StartedAt);
+        var record = await db.WorkItems.SingleAsync(item => item.Module == "hr" && item.OriginId == created.Id);
+        using (var detail = System.Text.Json.JsonDocument.Parse(record.Description))
+            Assert.Equal(future.ToString("yyyy-MM-dd"), detail.RootElement.GetProperty("startedAt").GetString());
+        var updated = future.AddDays(15);
+        await service.UpdateEmployeeAsync(new(created.Id, command.DisplayName, command.Email, command.BirthDate, updated, [department], level, null, "Analista", false, [], true), admin);
+        Assert.Equal(updated, (await service.GetManagementAsync(admin)).Employees.Single(user => user.Id == created.Id).StartedAt);
+        using (var detail = System.Text.Json.JsonDocument.Parse(record.Description))
+            Assert.Equal(updated.ToString("yyyy-MM-dd"), detail.RootElement.GetProperty("startedAt").GetString());
+        var futureBirth = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1);
+        await Assert.ThrowsAsync<DomainException>(() => service.CreateEmployeeAsync(command with { Email = "invalid-birth@test.local", BirthDate = futureBirth }, admin));
+        await Assert.ThrowsAsync<DomainException>(() => service.UpdateEmployeeAsync(new(created.Id, command.DisplayName, command.Email, futureBirth, updated, [department], level, null, "Analista", false, [], true), admin));
+    }
+
     [Fact]
     public async Task Authorization_snapshot_survives_new_service_instances_and_legacy_sessions_are_initialized_once()
     {

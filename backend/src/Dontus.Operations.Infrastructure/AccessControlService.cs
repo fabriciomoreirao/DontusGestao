@@ -504,8 +504,6 @@ public sealed class AccessControlService(
             throw new DomainException("Informe a data de nascimento e a data de início.");
         if (command.BirthDate >= DateOnly.FromDateTime(DateTime.UtcNow))
             throw new DomainException("Informe uma data de nascimento válida.");
-        if (command.StartedAt > DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1))
-            throw new DomainException("A data de início não pode estar no futuro.");
 
         var departmentIds = await ValidateEmployeeDepartmentsAsync(command.DepartmentIds, cancellationToken);
         var departments = await db.TaskDepartments.Where(entry => departmentIds.Contains(entry.Id)).ToListAsync(cancellationToken);
@@ -571,7 +569,7 @@ public sealed class AccessControlService(
         ValidateUser(command.DisplayName, email);
         if (await db.Users.AnyAsync(entry => entry.Email == email && entry.Id != user.Id, cancellationToken))
             throw new DomainException("Já existe outro colaborador cadastrado com este e-mail.", 409);
-        if (command.BirthDate is null || command.StartedAt is null || command.BirthDate >= DateOnly.FromDateTime(DateTime.UtcNow) || command.StartedAt > DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1))
+        if (command.BirthDate is null || command.StartedAt is null || command.BirthDate >= DateOnly.FromDateTime(DateTime.UtcNow))
             throw new DomainException("Informe datas de nascimento e início válidas.");
         var departmentIds = await ValidateEmployeeDepartmentsAsync(command.DepartmentIds, cancellationToken);
         var departments = await db.TaskDepartments.Where(entry => departmentIds.Contains(entry.Id)).ToListAsync(cancellationToken);

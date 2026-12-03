@@ -11,6 +11,7 @@ public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> op
         var changesOperations = ChangeTracker.Entries().Any(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted
             && entry.Metadata.GetTableName() is { } table && table != "local_auth_sessions" && table != "audit_events" && table != "activities"
             && !table.StartsWith("internal_chat_", StringComparison.Ordinal)
+            && !table.StartsWith("workspace_", StringComparison.Ordinal)
             && (table != "users" || entry.State != EntityState.Modified
                 || entry.Properties.Any(property => property.IsModified && property.Metadata.Name is not ("LastAccessAt" or "UpdatedAt" or "Version"))));
         var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
@@ -20,6 +21,8 @@ public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> op
     }
 
     public DbSet<TaskAttachmentContent> TaskAttachmentContents => Set<TaskAttachmentContent>();
+    public DbSet<StoredWorkspaceFile> StoredWorkspaceFiles => Set<StoredWorkspaceFile>();
+    public DbSet<WorkspaceFileChunk> WorkspaceFileChunks => Set<WorkspaceFileChunk>();
     public DbSet<ServiceRequestProtocolCounter> ServiceRequestProtocolCounters => Set<ServiceRequestProtocolCounter>();
     public DbSet<CancellationProtocolCounter> CancellationProtocolCounters => Set<CancellationProtocolCounter>();
     public DbSet<CommissionConfirmation> CommissionConfirmations => Set<CommissionConfirmation>();
@@ -100,6 +103,21 @@ public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> op
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<StoredWorkspaceFile>(entity =>
+        {
+            entity.ToTable("workspace_files");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(255);
+            entity.Property(x => x.ContentType).HasMaxLength(200);
+            entity.Property(x => x.Module).HasMaxLength(50);
+            entity.Property(x => x.Owner).HasMaxLength(320);
+        });
+        modelBuilder.Entity<WorkspaceFileChunk>(entity =>
+        {
+            entity.ToTable("workspace_file_chunks");
+            entity.HasKey(x => new { x.FileId, x.Offset });
+            entity.HasOne<StoredWorkspaceFile>().WithMany().HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Cascade);
+        });
         ConfigureEntity(modelBuilder.Entity<WhatsAppTemplate>(), "whatsapp_templates");
         modelBuilder.Entity<WhatsAppTemplate>().HasIndex(x => new { x.NumberId, x.Name, x.Language }).IsUnique();
         modelBuilder.Entity<WhatsAppTemplate>().HasOne<ChatWhatsAppNumber>().WithMany().HasForeignKey(x => x.NumberId).OnDelete(DeleteBehavior.Restrict);
