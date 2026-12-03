@@ -13,6 +13,34 @@ const menus = new Map<HTMLElement, MenuState>();
 const dots =
   '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
 
+function actionIcon(label: string) {
+  const path = /lembret/i.test(label)
+    ? '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>'
+    : /agend|horário/i.test(label)
+      ? '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>'
+      : /checklist/i.test(label)
+        ? '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 9 1 1 2-2m-3 7 1 1 2-2m3-5h4m-4 6h4"/>'
+        : /alerta/i.test(label)
+          ? '<path d="m12 3 10 18H2L12 3Z M12 9v4m0 4h.01"/>'
+          : /ficha|perfil/i.test(label)
+            ? '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="9" r="3"/><path d="M7 20v-2a5 5 0 0 1 10 0v2"/>'
+            : /excluir/i.test(label)
+              ? '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>'
+              : /editar|alterar/i.test(label)
+                ? '<path d="m16 3 5 5-12 12-6 1 1-6L16 3Z M14 5l5 5"/>'
+                : '<circle cx="12" cy="12" r="9"/><path d="M8 12h8m-4-4 4 4-4 4"/>';
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.8");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = path;
+  return svg;
+}
+
 function actions(header: HTMLElement) {
   return Array.from(
     header.querySelectorAll<HTMLButtonElement>("button"),
@@ -217,11 +245,15 @@ export function standardizeModalHeader(header: HTMLElement) {
       button.dataset.actionIndex = String(index);
       button.disabled =
         source.disabled || source.getAttribute("aria-disabled") === "true";
-      button.innerHTML = source.innerHTML;
       const label =
         source.getAttribute("aria-label") || source.getAttribute("title");
-      if (!source.textContent?.trim() && label)
-        button.append(document.createTextNode(label));
+      const text =
+        source.textContent?.trim().replace(/^[◷▣!☑↗]\s*/, "") ||
+        label ||
+        "Opção";
+      const icon =
+        source.querySelector("svg")?.cloneNode(true) || actionIcon(text);
+      button.append(icon, document.createTextNode(text));
       if (label) button.setAttribute("aria-label", label);
       if (
         source.matches(".danger-button,.danger-action,.delete-button") ||

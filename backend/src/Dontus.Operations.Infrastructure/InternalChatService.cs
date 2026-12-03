@@ -650,7 +650,7 @@ public sealed class InternalChatService(
 
     public async Task UpdateGroupAsync(UpdateInternalChatGroupCommand command, ActorContext actor, CancellationToken cancellationToken = default)
     {
-        actor.RequirePermission("internalChat", "edit");
+        actor.RequirePermission("internalChat", "view");
         var actorUser = await GetActorUserAsync(actor, cancellationToken);
         var room = await db.InternalChatRooms.SingleOrDefaultAsync(entry => entry.Id == command.RoomId, cancellationToken)
             ?? throw new DomainException("Grupo não encontrado.", 404);
@@ -659,7 +659,10 @@ public sealed class InternalChatService(
             .SingleOrDefaultAsync(member => member.RoomId == room.Id && member.UserId == actorUser.Id, cancellationToken)
             ?? throw new DomainException("Você não participa deste grupo.", 403);
         if (!membership.IsAdmin && room.CreatedByUserId != actorUser.Id)
-            throw new DomainException("Somente administradores podem alterar o perfil do grupo.", 403);
+            throw new DomainException("Somente o criador e administradores podem alterar o perfil do grupo.", 403);
+        var creatorRenaming = room.CreatedByUserId == actorUser.Id && command.Name is not null && command.PhotoDataUrl is null;
+        if (!actor.HasPermission("internalChat", "edit") && !creatorRenaming)
+            throw new DomainException("Seu acesso não permite alterar o perfil deste grupo.", 403);
         if (command.Name is not null)
         {
             var name = command.Name.Trim();

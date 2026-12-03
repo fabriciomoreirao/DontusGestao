@@ -8,6 +8,40 @@ namespace Dontus.Operations.Tests;
 
 public sealed class TaskServiceTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Completing_or_approving_requests_client_contact_for_creator_assignee_coordinator_and_designated_approver(bool approval)
+    {
+        await using var db = CreateContext(); var (service, admin) = await InitializeAsync(db);
+        foreach (var link in db.UserDepartments) link.IsCoordinator = false;
+        var department = await db.TaskDepartments.SingleAsync(entry => entry.Name == "Suporte");
+        var type = await db.TaskTypes.SingleAsync();
+        var creator = await db.Users.SingleAsync(entry => entry.Email == admin.Email);
+        AppUser Add(string name) { var person = new AppUser { Email = name + "@test", DisplayName = name, CreatedBy = "tests" }; db.Users.Add(person); return person; }
+        var owner = Add("notice-owner"); var coordinator = Add("notice-coordinator"); var approver = Add("notice-approver");
+        db.UserDepartments.AddRange(new() { UserId = owner.Id, DepartmentId = department.Id }, new() { UserId = coordinator.Id, DepartmentId = department.Id, IsCoordinator = true });
+        department.ApproverUserId = approver.Id;
+        await db.SaveChangesAsync();
+        ActorContext Actor(AppUser person) => new(person.Email, person.DisplayName, "Colaborador", "", [new("tasks", true, false, true, false, false)]);
+        var created = await service.CreateAsync(new("Retorno ao cliente", "Descrição", type.Id, null, null, department.Id, department.Id, owner.Id, null, null, null, "5511999990000", null, null, null, null, false, [], []), admin);
+        var task = await db.CorporateTasks.SingleAsync(entry => entry.Id == created.Id);
+        if (approval)
+            await service.ChangeStatusAsync(new(task.Id, (await db.TaskStatuses.SingleAsync(entry => entry.Name == "Aguardando aprovação")).Id, null, task.Version, true), Actor(owner));
+        await service.ChangeStatusAsync(new(task.Id, (await db.TaskStatuses.SingleAsync(entry => entry.Name == "Resolvida")).Id, "Solução aprovada", task.Version), approval ? Actor(approver) : admin);
+        var expected = new[] { creator.Id, owner.Id, coordinator.Id, approver.Id }.Order().ToArray();
+        Assert.Equal("Avisar Cliente", task.ClientNotificationState);
+        Assert.Equal(expected, (await db.TaskNotifications.Where(entry => entry.TaskId == task.Id && entry.EventType == "client_contact_requested").Select(entry => entry.RecipientUserId).ToArrayAsync()).Order().ToArray());
+        Assert.Equal(expected, (await db.CompanyNotices.Where(entry => entry.Active).Select(entry => entry.TargetUserId!.Value).ToArrayAsync()).Order().ToArray());
+        Assert.Contains(db.TaskNotifications, entry => entry.TaskId == task.Id && entry.RecipientUserId == approver.Id && entry.EventType == "task_completed");
+        await service.CommunicateWithClientAsync(new(task.Id, "requestContact", "Interno", "Explique a solução aprovada."), Actor(owner));
+        Assert.Equal(4, await db.TaskNotifications.CountAsync(entry => entry.TaskId == task.Id && entry.EventType == "client_contact_requested"));
+        Assert.Equal(4, await db.CompanyNotices.CountAsync(entry => entry.Active));
+        Assert.All(db.CompanyNotices.Where(entry => entry.Active), entry => Assert.Contains("Explique a solução", entry.Body));
+        await service.CommunicateWithClientAsync(new(task.Id, "noNeed", "Interno", ""), Actor(owner));
+        Assert.Empty(db.CompanyNotices.Where(entry => entry.Active));
+    }
+
     [Fact]
     public async Task Current_designated_approver_can_complete_pending_tasks_after_live_reassignment_without_coordinator_membership()
     {

@@ -420,6 +420,26 @@ public sealed class InternalChatServiceTests
     }
 
     [Fact]
+    public async Task Group_creator_can_rename_without_an_admin_flag_but_other_members_cannot()
+    {
+        await using var db = CreateContext();
+        var creator = AddUser(db, "rename-creator@dontus.local", "Criador"); creator.IsCoordinator = true;
+        var participant = AddUser(db, "rename-member@dontus.local", "Participante");
+        await db.SaveChangesAsync(); var service = CreateService(db);
+        var roomId = await service.CreateRoomAsync(new("Nome anterior", null, true, [participant.Id]), Actor(creator));
+        var membership = await db.InternalChatRoomMembers.SingleAsync(member => member.RoomId == roomId && member.UserId == creator.Id);
+        membership.IsAdmin = false; creator.IsCoordinator = false; await db.SaveChangesAsync();
+        var creatorView = Actor(creator) with { Permissions = [new("internalChat", true, false, false, false, false)] };
+        await service.UpdateGroupAsync(new(roomId, "  Nome atualizado  ", null), creatorView);
+        var room = Assert.Single((await service.GetModuleAsync(Actor(creator))).Rooms);
+        Assert.True(room.CanManage); Assert.Equal("Nome atualizado", room.Name);
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.UpdateGroupAsync(new(roomId, null, "data:image/png;base64,AA=="), creatorView))).StatusCode);
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.UpdateGroupAsync(new(roomId, "Indevido", null), Actor(participant)))).StatusCode);
+        await Assert.ThrowsAsync<DomainException>(() => service.UpdateGroupAsync(new(roomId, " ", null), Actor(creator)));
+        await Assert.ThrowsAsync<DomainException>(() => service.UpdateGroupAsync(new(roomId, new string('a', 121), null), Actor(creator)));
+    }
+
+    [Fact]
     public async Task Loads_thirty_days_and_can_load_older_history_without_disclosing_other_rooms()
     {
         await using var db = CreateContext();

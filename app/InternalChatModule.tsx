@@ -410,6 +410,8 @@ export default function InternalChatModule({
     {},
   );
   const [creatingGroup, setCreatingGroup] = useState(false);
+  const [renamingGroup, setRenamingGroup] = useState<string | null>(null);
+  const [groupName, setGroupName] = useState("");
   // Menu de 3 pontos do título (Expandir e Personalizar): fecha ao clicar fora ou com Esc.
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const chatMenuRef = useRef<HTMLDivElement>(null);
@@ -1670,6 +1672,68 @@ export default function InternalChatModule({
                       <X size={14} />
                     </button>
                   </header>
+                  {selectedRoom.canManage &&
+                    (canEdit ||
+                      selectedRoom.createdByUserId ===
+                        module.currentUserId) && (
+                      <div className="internal-chat-group-name-editor">
+                        {renamingGroup === selectedRoom.id ? (
+                          <form
+                            onSubmit={async (event) => {
+                              event.preventDefault();
+                              const name = groupName.trim();
+                              if (name.length < 2 || name.length > 120 || busy)
+                                return;
+                              const result = await operate(
+                                {
+                                  action: "updateInternalChatGroup",
+                                  roomId: selectedRoom.id,
+                                  name,
+                                },
+                                "Nome do grupo atualizado.",
+                              );
+                              if (result) setRenamingGroup(null);
+                            }}
+                          >
+                            <label>
+                              Nome do grupo
+                              <input
+                                autoFocus
+                                required
+                                minLength={2}
+                                maxLength={120}
+                                value={groupName}
+                                onChange={(event) =>
+                                  setGroupName(event.target.value)
+                                }
+                              />
+                            </label>
+                            <button
+                              type="submit"
+                              disabled={busy || groupName.trim().length < 2}
+                            >
+                              <Check size={16} /> Salvar nome
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRenamingGroup(null)}
+                            >
+                              Cancelar
+                            </button>
+                          </form>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setGroupName(selectedRoom.name);
+                              setRenamingGroup(selectedRoom.id);
+                            }}
+                          >
+                            <Pencil size={16} /> Editar nome do grupo
+                          </button>
+                        )}
+                      </div>
+                    )}
                   <div>
                     {selectedRoom.memberUserIds.map((userId) => {
                       const person = module.users.find(

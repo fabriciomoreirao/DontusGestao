@@ -53,5 +53,54 @@ public sealed class WorkspaceFileStorageTests : IDisposable
         var entry = await Store.BeginAsync(new("backup.zip", "application/zip", 5_000_000_000_000, "marketing"), Owner, default);
         Assert.Equal(5_000_000_000_000, entry.Size);
     }
+
+    [Fact]
+    public async Task Restores_the_original_name_type_and_exact_bytes_after_the_entire_disk_cache_is_lost()
+    {
+        var bytes = new byte[9 * 1024 * 1024 + 13]; Random.Shared.NextBytes(bytes);
+        var store = Store;
+        var entry = await store.BeginAsync(new("Currículo João.pdf", "application/pdf", bytes.Length, "marketing"), Owner, default);
+        await store.AppendAsync(entry.Id, 0, new MemoryStream(bytes), Owner, default);
+        await store.CompleteAsync(entry.Id, Owner, default);
+        await store.CompleteAsync(entry.Id, Owner, default);
+        Assert.Single(db.StoredWorkspaceFiles);
+        Assert.Equal(2, await db.WorkspaceFileChunks.CountAsync());
+        var metadata = Path.Combine(root, entry.Id.ToString("N") + ".json");
+        await File.WriteAllTextAsync(metadata, "{interrompido");
+        Assert.Equal(bytes, await File.ReadAllBytesAsync((await Store.DownloadAsync(entry.Id, Owner, default)).Path));
+        await File.WriteAllTextAsync(metadata, System.Text.Json.JsonSerializer.Serialize(entry with { Complete = false }));
+        Assert.True((await Store.DownloadAsync(entry.Id, Owner, default)).File.Complete);
+        Directory.Delete(root, true);
+        var other = Owner with { Email = "other@test.local" };
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => Store.DownloadAsync(entry.Id, other, default))).StatusCode);
+        var (file, path) = await Store.DownloadAsync(entry.Id, Owner, default);
+        Assert.Equal("Currículo João.pdf", file.Name); Assert.Equal("application/pdf", file.ContentType);
+        Assert.Equal(bytes.Length, file.Size);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+        Assert.EndsWith(".bin", path);
+    }
+
+    [Fact]
+    public async Task Preserves_legacy_disk_only_files_on_authorized_read_and_reports_missing_originals()
+    {
+        var store = Store;
+        var entry = await store.BeginAsync(new("contrato.pdf", "application/pdf", 4, "marketing"), Owner, default);
+        await store.AppendAsync(entry.Id, 0, new MemoryStream([1, 2, 3, 4]), Owner, default);
+        await store.CompleteAsync(entry.Id, Owner, default);
+        db.WorkspaceFileChunks.RemoveRange(db.WorkspaceFileChunks);
+        db.StoredWorkspaceFiles.RemoveRange(db.StoredWorkspaceFiles);
+        await db.SaveChangesAsync();
+        await Store.DownloadAsync(entry.Id, Owner, default);
+        Assert.True((await db.StoredWorkspaceFiles.SingleAsync()).Complete);
+        Directory.Delete(root, true);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, await File.ReadAllBytesAsync((await Store.DownloadAsync(entry.Id, Owner, default)).Path));
+        var lost = await store.BeginAsync(new("perdido.pdf", "application/pdf", 1, "marketing"), Owner, default);
+        await store.AppendAsync(lost.Id, 0, new MemoryStream([7]), Owner, default); await store.CompleteAsync(lost.Id, Owner, default);
+        db.WorkspaceFileChunks.RemoveRange(db.WorkspaceFileChunks.Where(chunk => chunk.FileId == lost.Id));
+        db.StoredWorkspaceFiles.Remove(await db.StoredWorkspaceFiles.SingleAsync(file => file.Id == lost.Id));
+        await db.SaveChangesAsync();
+        File.Delete(Path.Combine(root, lost.Id.ToString("N") + ".bin"));
+        Assert.Equal(404, (await Assert.ThrowsAsync<DomainException>(() => Store.DownloadAsync(lost.Id, Owner, default))).StatusCode);
+    }
     public void Dispose() { db.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, true); }
 }

@@ -1253,6 +1253,7 @@ export default function CustomerSuccessJourneyModule({
       {editing && (
         <ManualJourneyModal
           key={editing.id + ":" + editing.version}
+          catalogs={catalogs}
           item={editing}
           initialJourney={parseJourney(editing.description)!}
           track={track}
@@ -1277,6 +1278,7 @@ export default function CustomerSuccessJourneyModule({
       {creating && (
         <ManualJourneyModal
           track={track}
+          catalogs={catalogs}
           customers={customers}
           existingRecords={records}
           onOpenExisting={openExistingJourney}
@@ -1302,6 +1304,7 @@ export default function CustomerSuccessJourneyModule({
 function ManualJourneyModal({
   item,
   initialJourney,
+  catalogs,
   track,
   customers,
   existingRecords,
@@ -1316,6 +1319,7 @@ function ManualJourneyModal({
 }: {
   item?: WorkItem;
   initialJourney?: CsJourney;
+  catalogs: CatalogOption[];
   track: CsTrack;
   customers: Customer[];
   existingRecords: Array<{ item: WorkItem; journey: CsJourney }>;
@@ -1332,6 +1336,24 @@ function ManualJourneyModal({
     initialJourney?.clientId || item?.customer_id || "",
   );
   const [name, setName] = useState(item?.customer_name || item?.title || "");
+  const [productVersion, setProductVersion] = useState(
+    initialJourney?.productVersion ||
+      initialJourney?.version ||
+      customers.find((entry) => entry.id === item?.customer_id)
+        ?.product_version ||
+      "",
+  );
+  const versionOptions = [
+    ...new Set(
+      [
+        productVersion,
+        ...catalogs
+          .filter((entry) => entry.active && /version/i.test(entry.catalog))
+          .map((entry) => entry.name),
+        ...customers.map((entry) => entry.product_version),
+      ].filter(Boolean),
+    ),
+  ];
   const [phone, setPhone] = useState(
     initialJourney?.phone ||
       customers.find((entry) => entry.id === item?.customer_id)?.phone ||
@@ -1363,6 +1385,7 @@ function ManualJourneyModal({
     if (!customer) return;
     setName(customer.trade_name || customer.legal_name);
     setPhone(customer.phone || "");
+    setProductVersion(customer.product_version || "");
     setOwner(
       customer.cs_owner && customer.cs_owner !== "Não atribuído"
         ? customer.cs_owner
@@ -1391,6 +1414,7 @@ function ManualJourneyModal({
       track,
       phase,
       clientId: customerId.trim() || undefined,
+      productVersion: productVersion.trim() || undefined,
       phone: phone.trim(),
       status,
       startDate: submittedStartDate,
@@ -1481,7 +1505,12 @@ function ManualJourneyModal({
               Cadastre um cliente existente ou informe os dados manualmente.
             </p>
           </div>
-          <button className="icon-button" type="button" onClick={onClose}>
+          <button
+            className="icon-button"
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar inserção de cliente"
+          >
             <X size={18} />
           </button>
         </header>
@@ -1546,6 +1575,21 @@ function ManualJourneyModal({
               value={phone}
               onChange={(event) => setPhone(event.target.value)}
             />
+          </label>
+          <label>
+            Versão
+            <input
+              aria-label="Versão do cliente"
+              list="cs-manual-version-options"
+              value={productVersion}
+              onChange={(event) => setProductVersion(event.target.value)}
+              placeholder="Selecione ou informe a versão"
+            />
+            <datalist id="cs-manual-version-options">
+              {versionOptions.map((entry) => (
+                <option key={entry} value={entry} />
+              ))}
+            </datalist>
           </label>
           <label>
             Responsável
