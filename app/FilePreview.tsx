@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, Eye, FileText, X } from "lucide-react";
+import { downloadLinkedFile, linkedFileBlob } from "@/lib/linked-files";
+import PdfDocumentPreview from "@/app/PdfDocumentPreview";
 
 type Props = {
   url: string;
@@ -20,6 +22,13 @@ export default function FilePreview({
   disabled = false,
 }: Props) {
   const [open, setOpen] = useState(false);
+  const [error, setError] = useState("");
+  const [downloading, setDownloading] = useState(false);
+  const [preview, setPreview] = useState<{
+    input: string;
+    name: string;
+    url: string;
+  } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const extension = name.split(".").pop()?.toLowerCase() || "";
   const dataType = url.startsWith("data:")
@@ -39,8 +48,69 @@ export default function FilePreview({
       : /^(mp3|wav|m4a|oga|ogg|opus|webm)$/.test(extension);
   const pdf =
     dataType !== null ? dataType === "application/pdf" : extension === "pdf";
+  useEffect(() => {
+    if (!open || !(pdf || image) || /^(data:|blob:)/.test(url)) return;
+    const controller = new AbortController();
+    let objectUrl = "";
+    void linkedFileBlob(url, name, controller.signal)
+      .then(async (blob) => {
+        if (pdf) {
+          if (
+            blob.type !== "application/pdf" &&
+            (await blob.slice(0, 5).text()) !== "%PDF-"
+          )
+            throw new Error(
+              "Este anexo não contém um PDF válido para visualização. Baixe o arquivo original para conferir.",
+            );
+          blob = new Blob([blob], { type: "application/pdf" });
+        } else if (
+          image &&
+          !/^image\/(png|jpeg|gif|webp|avif)$/.test(blob.type)
+        ) {
+          throw new Error(
+            "O formato deste anexo não permite visualizar a imagem. Baixe o arquivo original para conferir.",
+          );
+        }
+        if (controller.signal.aborted) return;
+        objectUrl = URL.createObjectURL(blob);
+        setPreview({ input: url, name, url: objectUrl });
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted)
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Não foi possível visualizar o anexo.",
+          );
+      });
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [open, url, name, pdf, image]);
+  const download = async () => {
+    setDownloading(true);
+    setError("");
+    try {
+      await downloadLinkedFile(url, name);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível baixar o anexo.",
+      );
+    } finally {
+      setDownloading(false);
+    }
+  };
+  const source = /^(data:|blob:)/.test(url)
+    ? url
+    : preview?.input === url && preview.name === name
+      ? preview.url
+      : "";
   const close = () => {
     setOpen(false);
+    setPreview(null);
     requestAnimationFrame(() => trigger.current?.focus());
   };
   if (!url) return <span>{name} · Arquivo indisponível</span>;
@@ -50,7 +120,11 @@ export default function FilePreview({
         ref={trigger}
         type="button"
         className="file-preview-open"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setError("");
+          setPreview(null);
+          setOpen(true);
+        }}
         aria-label={`Visualizar ${name}`}
       >
         <FileText size={18} />
@@ -62,6 +136,20 @@ export default function FilePreview({
         </span>
         <Eye size={17} />
       </button>
+      <button
+        type="button"
+        className="file-preview-download-button"
+        disabled={downloading || disabled}
+        aria-label={`Baixar ${name}`}
+        onClick={() => void download()}
+      >
+        <Download size={17} />
+      </button>
+      {!open && error && (
+        <span className="file-preview-error" role="alert">
+          {error}
+        </span>
+      )}
       {onRemove && (
         <button
           type="button"
@@ -84,6 +172,7 @@ export default function FilePreview({
           >
             <section
               className="file-preview-dialog"
+              data-preview-kind={pdf ? "pdf" : undefined}
               role="dialog"
               aria-modal="true"
               aria-label={`Visualizar ${name}`}
@@ -96,7 +185,7 @@ export default function FilePreview({
                 if (event.key === "Tab") {
                   const controls = [
                     ...event.currentTarget.querySelectorAll<HTMLElement>(
-                      "button:not([disabled]),a[href],video[controls],audio[controls],iframe",
+                      "button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],video[controls],audio[controls],iframe",
                     ),
                   ];
                   const first = controls[0],
@@ -116,9 +205,14 @@ export default function FilePreview({
             >
               <header>
                 <strong>{name}</strong>
-                <a href={url} download={name}>
+                <button
+                  type="button"
+                  className="file-preview-download-button"
+                  disabled={downloading}
+                  onClick={() => void download()}
+                >
                   <Download size={18} /> Baixar
-                </a>
+                </button>
                 <button
                   type="button"
                   autoFocus
@@ -128,15 +222,21 @@ export default function FilePreview({
                   <X size={20} />
                 </button>
               </header>
-              <div>
-                {image ? (
-                  <img src={url} alt={name} />
+              <div className="file-preview-body">
+                {error ? (
+                  <p className="file-preview-error" role="alert">
+                    {error}
+                  </p>
+                ) : (image || pdf) && !source ? (
+                  <p role="status">Carregando documento…</p>
+                ) : image ? (
+                  <img src={source} alt={name} />
                 ) : video ? (
                   <video src={url} controls />
                 ) : audio ? (
                   <audio src={url} controls />
                 ) : pdf ? (
-                  <iframe src={url} title={name} />
+                  <PdfDocumentPreview key={source} url={source} name={name} />
                 ) : (
                   <div className="file-preview-download">
                     <FileText size={48} />
@@ -144,9 +244,14 @@ export default function FilePreview({
                     <p>
                       Baixe o arquivo para abrir no aplicativo correspondente.
                     </p>
-                    <a href={url} download={name}>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={downloading}
+                      onClick={() => void download()}
+                    >
                       <Download size={18} /> Baixar arquivo
-                    </a>
+                    </button>
                   </div>
                 )}
               </div>

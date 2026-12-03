@@ -419,9 +419,9 @@ test("exibe uploads com prévia sob demanda e preserva links dos anexos de taref
   ]);
   assertCode.match(field, /media-upload-links/);
   assertCode.match(field, /LocalFilePreview/);
-  assertCode.match(preview, /onClick=\{\(\) => setOpen\(true\)\}/);
+  assertCode.match(preview, /setOpen\(true\)/);
   assertCode.match(preview, /role="dialog"/);
-  assertCode.match(preview, /download=\{name\}/);
+  assertCode.match(preview, /downloadLinkedFile\(url, name\)/);
   assertCode.match(field, /previewUrl/);
   assertCode.match(tasks, /className="task-attachment-link"/);
   assertCode.doesNotMatch(tasks, /function TaskFilePreview/);

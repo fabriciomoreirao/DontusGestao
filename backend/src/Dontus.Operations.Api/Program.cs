@@ -952,13 +952,14 @@ var internalChatFiles = app.MapGroup("/api/internal-chats")
 internalChatFiles.MapGet("", async (
     int? historyDays,
     Guid? roomId,
+    Guid? messageId,
     ClaimsPrincipal principal,
     IInternalChatService internalChatService,
     IAccessControlService accessControl,
     CancellationToken cancellationToken) =>
 {
     var actor = await accessControl.ResolveActorAsync(principal.ToIdentity(), cancellationToken);
-    return Results.Ok(await internalChatService.GetModuleAsync(actor, cancellationToken, historyDays ?? 30, roomId));
+    return Results.Ok(await internalChatService.GetModuleAsync(actor, cancellationToken, historyDays ?? 30, roomId, targetMessageId: messageId));
 });
 
 internalChatFiles.MapGet("/photos/{kind}/{id:guid}", async (

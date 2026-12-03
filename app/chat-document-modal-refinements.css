@@ -1,0 +1,189 @@
+@layer modal-polish {
+  .app-shell .drawer[data-detail-drawer-layout="true"] {
+    display: flex !important;
+    flex-direction: column !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  .app-shell
+    .drawer[data-detail-drawer-layout="true"]
+    > .standard-record-header {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    flex: 0 0 auto;
+  }
+  .app-shell .drawer > [data-detail-scroll-body="true"] {
+    min-width: 0 !important;
+    min-height: 0 !important;
+    flex: 1 1 auto !important;
+    overflow-y: auto !important;
+  }
+}
+.internal-chat-bubble > button.internal-chat-quoted-message {
+  display: grid;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 7px 9px;
+  border: 0;
+  border-left: 3px solid var(--primary);
+  border-radius: 5px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.internal-chat-quoted-message:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.internal-chat-quoted-message:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.internal-chat-jump-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  flex: 0 0 auto;
+}
+.internal-chat-jump-tools > button {
+  padding: 8px 12px;
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--primary);
+  cursor: pointer;
+}
+.file-preview-dialog[data-preview-kind="pdf"] {
+  height: min(94dvh, 1000px);
+}
+.file-preview-dialog > .file-preview-body {
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.file-preview-dialog[data-preview-kind="pdf"] > .file-preview-body {
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  padding: 0;
+  overflow: hidden;
+}
+.pdf-document-preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  flex: 1;
+  color: var(--ink);
+  background: var(--surface);
+}
+.pdf-preview-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex: 0 0 auto;
+  font-size: 13px;
+}
+.pdf-preview-toolbar button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--primary);
+  background: var(--surface);
+  cursor: pointer;
+}
+.pdf-preview-toolbar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pdf-preview-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 14px;
+}
+.pdf-preview-toolbar select {
+  min-height: 36px;
+  max-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--surface);
+}
+.pdf-preview-page-scroll {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  overflow: auto;
+  padding: 16px;
+  background: color-mix(in srgb, var(--ink) 12%, var(--surface));
+}
+.pdf-preview-page-scroll canvas {
+  display: block;
+  margin-inline: auto;
+  background: white;
+  box-shadow: 0 2px 12px #0002;
+}
+.pdf-preview-status,
+.pdf-preview-password {
+  margin: auto;
+  padding: 24px;
+  text-align: center;
+}
+.pdf-preview-password {
+  display: grid;
+  gap: 12px;
+  max-width: 100%;
+}
+.pdf-preview-password label {
+  display: grid;
+  gap: 8px;
+}
+.pdf-preview-password input {
+  min-height: 40px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--surface);
+}
+@media (max-width: 640px) {
+  .pdf-preview-toolbar {
+    gap: 6px;
+  }
+  .pdf-preview-toolbar label {
+    margin-left: 0;
+  }
+  .pdf-preview-toolbar select {
+    max-width: 160px;
+  }
+  .file-preview-dialog[data-preview-kind="pdf"] {
+    height: calc(100dvh - 40px);
+    max-height: calc(100dvh - 40px);
+  }
+}

@@ -28,8 +28,9 @@ export async function GET(request: Request) {
   try {
     const query = new URL(request.url).searchParams;
     const roomId = query.get("roomId");
+    const messageId = query.get("messageId");
     const response = await fetch(
-      `${apiBase()}/api/internal-chats?historyDays=${Math.max(30, Math.min(36500, Number(query.get("historyDays")) || 30))}${roomId ? `&roomId=${encodeURIComponent(roomId)}` : ""}`,
+      `${apiBase()}/api/internal-chats?historyDays=${Math.max(30, Math.min(36500, Number(query.get("historyDays")) || 30))}${roomId ? `&roomId=${encodeURIComponent(roomId)}` : ""}${messageId ? `&messageId=${encodeURIComponent(messageId)}` : ""}`,
       {
         headers,
         cache: "no-store",

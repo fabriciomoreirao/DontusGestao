@@ -9,6 +9,41 @@ namespace Dontus.Operations.Tests;
 public sealed class InternalChatServiceTests
 {
     [Fact]
+    public async Task Message_context_loads_the_old_original_and_bounded_neighbours_with_membership_and_join_date_checks()
+    {
+        await using var db = CreateContext();
+        var creator = AddUser(db, "context-creator@test", "Criador"); creator.IsCoordinator = true;
+        var reader = AddUser(db, "context-reader@test", "Leitor");
+        var outsider = AddUser(db, "context-outsider@test", "Outro");
+        await db.SaveChangesAsync(); var service = CreateService(db);
+        var roomId = await service.CreateRoomAsync(new("Histórico", null, true, [reader.Id]), Actor(creator));
+        foreach (var member in db.InternalChatRoomMembers) member.JoinedAt = DateTimeOffset.UtcNow.AddDays(-120);
+        var start = DateTimeOffset.UtcNow.AddDays(-100);
+        var messages = Enumerable.Range(0, 150).Select(index => new InternalChatMessage
+        {
+            RoomId = roomId, SenderUserId = creator.Id, Type = index == 75 ? "image" : "text",
+            Body = "Mensagem " + index, FileName = index == 75 ? "imagem-original.png" : "",
+            CreatedAt = start.AddMinutes(index), UpdatedAt = start.AddMinutes(index),
+        }).ToArray();
+        messages[80].DeletedAt = start.AddDays(1);
+        db.InternalChatMessages.AddRange(messages);
+        db.InternalChatMessages.Add(new() { RoomId = roomId, SenderUserId = creator.Id, Type = "pin", Body = System.Text.Json.JsonSerializer.Serialize(new { messageId = messages[74].Id, pinned = true }) });
+        var beforeJoin = new InternalChatMessage { RoomId = roomId, SenderUserId = creator.Id, Type = "text", Body = "Anterior à entrada", CreatedAt = start.AddDays(-30), UpdatedAt = start.AddDays(-30) };
+        db.InternalChatMessages.Add(beforeJoin); await db.SaveChangesAsync();
+        Assert.DoesNotContain((await service.GetModuleAsync(Actor(reader))).Rooms.Single().Messages, message => message.Id == messages[75].Id);
+        var context = await service.GetModuleAsync(Actor(reader), roomId: roomId, targetMessageId: messages[75].Id);
+        var room = Assert.Single(context.Rooms); Assert.True(room.MessagesPartial); Assert.Equal(41, room.Messages.Count);
+        Assert.Contains(room.Messages, message => message.Id == messages[75].Id && message.Type == "image" && message.FileName == "imagem-original.png");
+        Assert.True(room.Messages.Single(message => message.Id == messages[74].Id).IsPinned);
+        Assert.Equal("", room.Messages.Single(message => message.Id == messages[80].Id).Body);
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.GetModuleAsync(Actor(outsider), roomId: roomId, targetMessageId: messages[75].Id))).StatusCode);
+        Assert.Equal(404, (await Assert.ThrowsAsync<DomainException>(() => service.GetModuleAsync(Actor(reader), roomId: roomId, targetMessageId: beforeJoin.Id))).StatusCode);
+        var otherRoom = await service.CreateRoomAsync(new(null, null, false, [reader.Id]), Actor(creator));
+        Assert.Equal(404, (await Assert.ThrowsAsync<DomainException>(() => service.GetModuleAsync(Actor(reader), roomId: otherRoom, targetMessageId: messages[75].Id))).StatusCode);
+        Assert.Equal(400, (await Assert.ThrowsAsync<DomainException>(() => service.GetModuleAsync(Actor(reader), targetMessageId: messages[75].Id))).StatusCode);
+    }
+
+    [Fact]
     public async Task Pinned_messages_outside_history_window_are_available_for_navigation_and_unpinning_removes_them()
     {
         await using var db = CreateContext();
@@ -417,6 +452,26 @@ public sealed class InternalChatServiceTests
         Assert.Equal("Equipe atualizada", updated.Name);
         Assert.StartsWith($"/api/internal-chat-photos/room/{roomId}?v=", updated.PhotoDataUrl);
         Assert.Equal(secondPhoto, (await db.InternalChatRooms.SingleAsync()).PhotoDataUrl);
+    }
+
+    [Fact]
+    public async Task Group_creator_can_rename_without_an_admin_flag_but_other_members_cannot()
+    {
+        await using var db = CreateContext();
+        var creator = AddUser(db, "rename-creator@dontus.local", "Criador"); creator.IsCoordinator = true;
+        var participant = AddUser(db, "rename-member@dontus.local", "Participante");
+        await db.SaveChangesAsync(); var service = CreateService(db);
+        var roomId = await service.CreateRoomAsync(new("Nome anterior", null, true, [participant.Id]), Actor(creator));
+        var membership = await db.InternalChatRoomMembers.SingleAsync(member => member.RoomId == roomId && member.UserId == creator.Id);
+        membership.IsAdmin = false; creator.IsCoordinator = false; await db.SaveChangesAsync();
+        var creatorView = Actor(creator) with { Permissions = [new("internalChat", true, false, false, false, false)] };
+        await service.UpdateGroupAsync(new(roomId, "  Nome atualizado  ", null), creatorView);
+        var room = Assert.Single((await service.GetModuleAsync(Actor(creator))).Rooms);
+        Assert.True(room.CanManage); Assert.Equal("Nome atualizado", room.Name);
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.UpdateGroupAsync(new(roomId, null, "data:image/png;base64,AA=="), creatorView))).StatusCode);
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.UpdateGroupAsync(new(roomId, "Indevido", null), Actor(participant)))).StatusCode);
+        await Assert.ThrowsAsync<DomainException>(() => service.UpdateGroupAsync(new(roomId, " ", null), Actor(creator)));
+        await Assert.ThrowsAsync<DomainException>(() => service.UpdateGroupAsync(new(roomId, new string('a', 121), null), Actor(creator)));
     }
 
     [Fact]

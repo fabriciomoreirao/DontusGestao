@@ -76,8 +76,8 @@ export default function TaskClientNoticeModal({
                 <span className="eyebrow">COMUNICAÇÃO COM CLIENTE</span>
                 <h2 id="client-notice-title">Avisar o cliente</h2>
                 <p id="client-notice-description">
-                  Oriente o criador, o responsável e as coordenações sobre o
-                  contato com o cliente.
+                  Oriente o criador, o responsável, o aprovador e as
+                  coordenações sobre o contato com o cliente.
                 </p>
               </div>
               <button
@@ -144,8 +144,8 @@ export default function TaskClientNoticeModal({
                 />
                 <div className="client-notice-message-meta">
                   <span>
-                    Criador, responsável e coordenadores receberão esta
-                    orientação.
+                    Criador, responsável, aprovador e coordenadores receberão
+                    esta orientação.
                   </span>
                   <span>
                     {message.length.toLocaleString("pt-BR")} caracteres

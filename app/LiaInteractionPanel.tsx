@@ -77,7 +77,12 @@ export default function LiaInteractionPanel({
           Histórico <span>{groups.history.length}</span>
         </button>
       </div>
-      <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`}>
+      <div
+        role="tabpanel"
+        id={`${id}-panel`}
+        aria-labelledby={`${id}-${tab}`}
+        data-compact-comments={tab === "comments" ? "true" : undefined}
+      >
         {tab === "comments" && (
           <div className="lia-comment-composer">
             <CommentInput

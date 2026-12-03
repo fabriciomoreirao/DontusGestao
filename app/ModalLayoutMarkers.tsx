@@ -11,11 +11,18 @@ import {
 // that the browser reevaluates across every message while a textarea changes.
 export default function ModalLayoutMarkers() {
   useEffect(() => {
-    const update = (modal: Element) =>
+    const update = (modal: Element) => {
       modal.classList.toggle(
         "form-grid-layout",
         Boolean(modal.querySelector(".form-grid")),
       );
+      modal.classList.toggle(
+        "scroll-form-layout",
+        Array.from(modal.children).some((child) =>
+          child.matches("form.form-grid,.form-grid"),
+        ),
+      );
+    };
     document.querySelectorAll(".modal,.modal-shell").forEach(update);
     document
       .querySelectorAll<HTMLElement>(DETAIL_HEADER_SELECTOR)

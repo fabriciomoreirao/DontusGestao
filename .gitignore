@@ -48,3 +48,4 @@ next-env.d.ts
 /.openai/outputs/
 /.openai/*.log
 /.openai/pdf-fonts/
+/public/pdfjs/
