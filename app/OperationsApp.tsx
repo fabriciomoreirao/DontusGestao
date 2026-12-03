@@ -1,6 +1,10 @@
 "use client";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import { inDateRange, dateRangeLabel } from "@/lib/date-range";
+import {
+  commercialLeadInPeriod,
+  matchesCommercialLeadSearch,
+} from "@/lib/commercial-lead-filters";
 import { workspaceFileUrl } from "@/lib/workspace-upload";
 import {
   DEFAULT_RECRUITMENT_STAGES,
@@ -16,6 +20,7 @@ import RecordOptionsMenu, {
 } from "@/app/RecordOptionsMenu";
 import RecordPagesProvider from "@/app/RecordPagesProvider";
 import { OperationsContextProvider, BaseAccessButton } from "@/app/BaseAccess";
+import { recordBaseIdentification } from "@/lib/base-access";
 import { mergeRecordPage } from "@/lib/record-pages";
 
 import EnterpriseNetworkInsights from "@/app/EnterpriseNetworkInsights";
@@ -2562,11 +2567,17 @@ export default function OperationsApp() {
   const kanbanItems = useMemo(() => {
     if (!workItems || !kanbanModules.has(active) || active === "cancellations")
       return workItems ?? [];
-    const currentMonth = brasiliaMonthKey();
     const requestedCard = new URLSearchParams(window.location.search).get(
       "card",
     );
     const visible = (item: WorkItem) => {
+      // CRM leads apply their entry-date filter inside the module, before pagination.
+      if (
+        active === "commercial" &&
+        commercialFlow === "crm" &&
+        item.record_type === commercialRecordType("crm")
+      )
+        return true;
       if (
         item.id === requestedCard ||
         (item.module === "ti" && item.record_type === "Configuração de Kanban")
@@ -2590,12 +2601,6 @@ export default function OperationsApp() {
       const matchesMonth =
         inDateRange(item.created_at, kanbanMonth) ||
         inDateRange(item.updated_at, kanbanMonth);
-      if (active === "commercial" && commercialFlow === "crm") {
-        const terminal = /(ganh|perdid|cancel|finaliz|conclu)/i.test(
-          `${item.status} ${item.description}`,
-        );
-        if (kanbanMonth === currentMonth && !terminal) return true;
-      }
       return matchesMonth;
     };
     return workItems.filter((item) => item.module !== active || visible(item));
@@ -4547,6 +4552,11 @@ export default function OperationsApp() {
                       )}
                       {active === "lia" && (
                         <LiaJourneyModule
+                          onOpenCancellations={
+                            userCan(data.user, "cancellations", "view")
+                              ? () => navigate("cancellations")
+                              : undefined
+                          }
                           canViewValidation={
                             followupValidationAccess(data.user).view
                           }
@@ -12530,9 +12540,12 @@ function CommercialLeadsModule({
         )
         .filter((item) => {
           const details = parseCommercialLead(item.description);
+          if (flow === "crm" && !commercialLeadInPeriod(item, details, period))
+            return false;
           if (
             view === "kanban" &&
             flow !== "retention" &&
+            flow !== "crm" &&
             !visibleAfterMonthlyReset(
               item,
               details,
@@ -12563,14 +12576,7 @@ function CommercialLeadsModule({
           if (reminderFilter === "scheduled" && linked.length === 0)
             return false;
           if (reminderFilter === "none" && linked.length > 0) return false;
-          const search =
-            `${item.title} ${item.customer_name} ${item.owner} ${details?.phone ?? ""} ${details?.clientId ?? ""}`.toLocaleLowerCase(
-              "pt-BR",
-            );
-          return (
-            !query.trim() ||
-            search.includes(query.trim().toLocaleLowerCase("pt-BR"))
-          );
+          return matchesCommercialLeadSearch(item, details, query);
         }),
     [
       items,
@@ -12581,6 +12587,7 @@ function CommercialLeadsModule({
       temperature,
       productFilter,
       query,
+      period,
       remindersByLead,
       reminderFilter,
       now,
@@ -12644,19 +12651,24 @@ function CommercialLeadsModule({
       setSelectedFunnel(funnels[0].entry.id);
   }, [funnels, selectedFunnel]);
   useEffect(() => {
-    const requestedLeadId = new URLSearchParams(window.location.search).get(
-      "lead",
-    );
+    const params = new URLSearchParams(window.location.search);
+    const requestedLeadId = params.get("lead") || params.get("card");
     if (!requestedLeadId || selected) return;
-    const requestedLead = leads.find((item) => item.id === requestedLeadId);
+    const requestedLead = items.find(
+      (item) =>
+        item.id === requestedLeadId &&
+        item.module === "commercial" &&
+        item.record_type === commercialRecordType(flow),
+    );
     if (requestedLead) setSelected(requestedLead);
-  }, [leads, selected]);
+  }, [items, flow, selected]);
   const closeSelectedLead = () => {
     setEditRequested(false);
     setLossReasonRequested("");
     setSelected(null);
     const url = new URL(window.location.href);
     url.searchParams.delete("lead");
+    url.searchParams.delete("card");
     window.history.replaceState(window.history.state, "", url);
   };
   const chooseFunnel = (id: string) => {
@@ -16253,6 +16265,9 @@ function CommercialLeadDrawer({
   const [strategicNetworkId, setStrategicNetworkId] = useState(
     lead.strategicNetworkId || linkedCustomer?.strategic_network_id || "",
   );
+  const [networkLinkOpen, setNetworkLinkOpen] = useState(false);
+  const [networkTraining, setNetworkTraining] = useState("");
+  const [networkObservation, setNetworkObservation] = useState("");
   const transferFunnel = transferableFunnels.find(
     (entry) => entry.entry.id === transferFunnelId,
   );
@@ -16391,38 +16406,34 @@ function CommercialLeadDrawer({
       ],
     });
   };
-  const saveStrategicNetwork = async () => {
-    if (!linkedCustomer) return;
+  const saveStrategicNetwork = async (
+    trainingRequired?: boolean,
+    observation?: string,
+  ) => {
+    if (!linkedCustomer) return false;
     const networkName =
       strategicNetworks.find((entry) => entry.id === strategicNetworkId)
         ?.title || "nenhuma rede";
-    const saved = await saveLead({
-      ...lead,
-      strategicNetworkId,
-      follows: [
-        ...lead.follows,
-        {
-          type: "Conta estratégica",
-          text: strategicNetworkId
-            ? `Cliente vinculado à rede ${networkName}.`
-            : "Vínculo com rede estratégica removido.",
-          createdAt: new Date().toISOString(),
-          author: lead.seller || item.owner,
-        },
-      ],
-    });
-    if (!saved) return;
-    await onAgendaOperation(
+    const result = await onAgendaOperation(
       {
         action: "updateCustomer",
         id: linkedCustomer.id,
         strategic: Boolean(strategicNetworkId),
         strategicNetworkId: strategicNetworkId || null,
+        strategicLeadId: item.id,
+        strategicLeadVersion: item.version,
+        ...(strategicNetworkId
+          ? {
+              strategicTrainingRequired: trainingRequired,
+              strategicObservation: observation?.trim(),
+            }
+          : {}),
       },
       strategicNetworkId
         ? `Cliente vinculado à rede ${networkName} e criado como unidade.`
         : "Vínculo com a rede estratégica removido.",
     );
+    return Boolean(result);
   };
   const qualifiedStage =
     stages.find((entry) => /qualificado|conclu/i.test(entry.name))?.name ??
@@ -17274,7 +17285,15 @@ function CommercialLeadDrawer({
                         linkedCustomer?.strategic_network_id ||
                         "")
                   }
-                  onClick={() => void saveStrategicNetwork()}
+                  onClick={() => {
+                    if (!strategicNetworkId) {
+                      void saveStrategicNetwork();
+                      return;
+                    }
+                    setNetworkTraining("");
+                    setNetworkObservation("");
+                    setNetworkLinkOpen(true);
+                  }}
                 >
                   <UsersRound size={17} />
                   Vincular rede
@@ -17897,6 +17916,75 @@ function CommercialLeadDrawer({
               }
             }}
           />
+        )}
+        {networkLinkOpen && (
+          <ModalShell
+            title="Vincular cliente à rede"
+            eyebrow="CONTA ESTRATÉGICA"
+            subtitle={
+              strategicNetworks.find((entry) => entry.id === strategicNetworkId)
+                ?.title || "Confirme os dados da unidade."
+            }
+            className="strategic-network-link-modal"
+            onClose={() => !busy && setNetworkLinkOpen(false)}
+          >
+            <form
+              className="form-grid"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (!networkTraining || busy) return;
+                const saved = await saveStrategicNetwork(
+                  networkTraining === "yes",
+                  networkObservation,
+                );
+                if (saved) setNetworkLinkOpen(false);
+              }}
+            >
+              <label className="span-2">
+                O cliente vai precisar de treinamento? *
+                <select
+                  required
+                  value={networkTraining}
+                  disabled={busy}
+                  onChange={(event) => setNetworkTraining(event.target.value)}
+                >
+                  <option value="">Selecione</option>
+                  <option value="yes">Sim</option>
+                  <option value="no">Não</option>
+                </select>
+              </label>
+              <label className="span-2">
+                Observação comercial
+                <textarea
+                  rows={4}
+                  maxLength={4000}
+                  value={networkObservation}
+                  disabled={busy}
+                  onChange={(event) =>
+                    setNetworkObservation(event.target.value)
+                  }
+                  placeholder="Informações para o acompanhamento nas contas estratégicas."
+                />
+              </label>
+              <div className="form-actions">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={() => setNetworkLinkOpen(false)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="primary-button"
+                  disabled={busy || !networkTraining}
+                >
+                  Confirmar vínculo
+                </button>
+              </div>
+            </form>
+          </ModalShell>
         )}
         {editing && (
           <CommercialLeadEditModal
@@ -20194,6 +20282,7 @@ type EnterpriseUnit = {
   followUpUpdatedAt?: string;
   sourceLeadId?: string;
   saleObservation?: string;
+  commercialObservation?: string;
   trainingRequired?: boolean;
   trainingPending?: boolean;
   pendingFollowUp?: boolean;
@@ -20270,9 +20359,11 @@ const parseEnterpriseNetwork = (value: string): EnterpriseNetwork | null => {
                 followUpUpdatedAt: unit.followUpUpdatedAt,
                 sourceLeadId: unit.sourceLeadId,
                 saleObservation: unit.saleObservation,
+                commercialObservation: unit.commercialObservation,
                 trainingRequired:
-                  unit.trainingRequired === true ||
-                  unit.pendingFollowUp === true,
+                  typeof unit.trainingRequired === "boolean"
+                    ? unit.trainingRequired
+                    : unit.pendingFollowUp === true,
                 trainingPending: unit.trainingPending,
                 pendingFollowUp: unit.pendingFollowUp === true,
                 trackingScore: unit.trackingScore,
@@ -20852,14 +20943,6 @@ function EnterpriseNetworkCard({
           </time>
         </footer>
       </button>
-      <div className="enterprise-card-access">
-        <BaseAccessButton
-          customerName={item.title}
-          clients={network.units
-            .filter((unit) => /^\d+$/.test(unit.externalId?.trim() || ""))
-            .map((unit) => ({ id: unit.externalId.trim(), name: unit.name }))}
-        />
-      </div>
     </article>
   );
 }
@@ -21269,6 +21352,18 @@ function EnterpriseNetworkDrawer({
                 </div>
               </div>
               <div className="lead-header-actions">
+                <BaseAccessButton
+                  customerName={item.title}
+                  clients={network.units.map((entry) => ({
+                    key: entry.id,
+                    id: recordBaseIdentification(
+                      entry.externalId,
+                      entry.customerId,
+                      customers,
+                    ),
+                    name: entry.name,
+                  }))}
+                />
                 {canEdit && (
                   <button
                     type="button"
@@ -21503,6 +21598,10 @@ function EnterpriseNetworkDrawer({
                     </span>
                   </div>
                   <SaleObservation text={unit.saleObservation} />
+                  <SaleObservation
+                    text={unit.commercialObservation}
+                    label="Observação comercial"
+                  />
                   <UnitObservation text={unit.notes} />
                 </>
               )}

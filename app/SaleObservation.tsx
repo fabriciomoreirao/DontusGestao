@@ -1,9 +1,11 @@
 export default function SaleObservation({
   text,
   compact = false,
+  label = "Observação da venda",
 }: {
   text?: string;
   compact?: boolean;
+  label?: string;
 }) {
   if (!text?.trim()) return null;
   return (
@@ -11,7 +13,7 @@ export default function SaleObservation({
       className={`sale-observation${compact ? " compact" : ""}`}
       role="note"
     >
-      <strong>Observação da venda</strong>
+      <strong>{label}</strong>
       <span title={compact ? text : undefined}>{text}</span>
     </span>
   );

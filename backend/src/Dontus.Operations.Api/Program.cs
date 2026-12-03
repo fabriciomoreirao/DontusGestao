@@ -1256,7 +1256,7 @@ operations.MapPost("", async (
                 request.DueDay, request.Server, request.PaymentMethod, request.InvoiceCompany,
                 request.GraceDays, request.DueDays, request.Subscription, request.Email,
                 request.Phone, request.Website, request.Notes, request.Address, request.City,
-                request.State), actor, cancellationToken);
+                request.State, request.StrategicTrainingRequired, request.StrategicObservation, request.StrategicLeadId, request.StrategicLeadVersion), actor, cancellationToken);
             break;
 
         case "saveCustomerCatalog":
@@ -2470,6 +2470,10 @@ public sealed class OperationsRequest
     public long? MonthlyRevenueCents { get; init; }
     public bool? Strategic { get; init; }
     public Guid? StrategicNetworkId { get; init; }
+    public bool? StrategicTrainingRequired { get; init; }
+    public string? StrategicObservation { get; init; }
+    public Guid? StrategicLeadId { get; init; }
+    public long? StrategicLeadVersion { get; init; }
     public bool? StrategicClient { get; init; }
     public bool? CancellationRisk { get; init; }
     public string? Priority { get; init; }
