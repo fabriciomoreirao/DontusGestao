@@ -1,6 +1,7 @@
 "use client";
 import { BaseAccessButton } from "@/app/BaseAccess";
 import RecordOptionsMenu from "@/app/RecordOptionsMenu";
+import { followupCancellationLink } from "@/lib/followup-cancellation";
 import {
   openAgendaComposer,
   openClientAlert,
@@ -1209,6 +1210,7 @@ export default function CustomerSuccessJourneyModule({
       {selected && (
         <JourneyDrawer
           key={selected.id}
+          relatedItems={items}
           distribution={distribution?.find((board) => board.track === track)}
           item={selected}
           journey={parseJourney(selected.description)!}
@@ -1973,6 +1975,7 @@ function JourneyList({
 }
 
 export function JourneyDrawer({
+  relatedItems = [],
   item,
   journey,
   commercialSource,
@@ -1995,6 +1998,7 @@ export function JourneyDrawer({
   operate,
   onSave,
 }: {
+  relatedItems?: WorkItem[];
   item: WorkItem;
   journey: CsJourney;
   commercialSource?: WorkItem;
@@ -2043,6 +2047,11 @@ export function JourneyDrawer({
     journey.phase === "validation"
       ? followupValidationAccess(currentUser).edit
       : moduleCanEdit;
+  const cancellationLink = followupCancellationLink(
+    item.id,
+    journey,
+    relatedItems,
+  );
   const commercial = commercialSource
     ? parseCommercial(commercialSource.description)
     : null;
@@ -2862,6 +2871,22 @@ export function JourneyDrawer({
           </button>
           <div className="cs-drawer-head-actions">
             <RecordOptionsMenu name="Opções do acompanhamento">
+              {["cancelled", "cancelledWithoutTraining"].includes(
+                journey.phase,
+              ) && (
+                <button
+                  type="button"
+                  disabled={!cancellationLink}
+                  title={
+                    !cancellationLink
+                      ? "Cancelamento vinculado não encontrado"
+                      : undefined
+                  }
+                  onClick={() => window.location.assign(cancellationLink)}
+                >
+                  <ExternalLink size={18} /> Acessar card cancelamento
+                </button>
+              )}
               <BaseAccessButton
                 clientId={journey.clientId}
                 customerId={item.customer_id}

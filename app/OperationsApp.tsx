@@ -21644,6 +21644,7 @@ function EnterpriseNetworkDrawer({
       {openedJourney && openedJourneyDetail && unit && (
         <JourneyDrawer
           item={openedJourney}
+          relatedItems={items}
           journey={openedJourneyDetail}
           commercialSource={items.find(
             (entry) => entry.id === openedJourneyDetail.sourceLeadId,

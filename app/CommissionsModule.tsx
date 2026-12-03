@@ -1,16 +1,26 @@
 "use client";
+import {
+  buildCommissionData,
+  parseRecord,
+  safe,
+  type WorkItem,
+  type Customer,
+  type Catalog,
+  type Employee,
+  type User,
+  type OperationResult,
+  type Scope,
+  type CommissionRecord,
+  type Row,
+} from "@/lib/commission-data";
+
 import DateRangeFilter from "@/app/DateRangeFilter";
-import { inDateRange, dateRangeLabel, dateRangeBounds } from "@/lib/date-range";
+import { dateRangeLabel, dateRangeBounds } from "@/lib/date-range";
 
 import PaginatedItems from "@/app/PaginatedItems";
 import PhoneLink from "@/app/PhoneLink";
 
-import {
-  commercialCommissionSource,
-  commissionEmployeeKey,
-  liaCommissionStages,
-  type LiaCommissionStages,
-} from "@/lib/commission-sources";
+import { liaCommissionStages } from "@/lib/commission-sources";
 import CommissionSettings from "@/app/CommissionSettings";
 import CommissionValueModal from "@/app/CommissionValueModal";
 import ManualCommissionModal from "@/app/ManualCommissionModal";
@@ -21,13 +31,7 @@ import {
 import { useReminderFilter } from "@/app/ReminderFilters";
 import {
   calculateCommission,
-  customerSuccessScore,
-  findCommissionRule,
-  journeyCommissionDate,
   normalizeCommissionName,
-  parseCommissionRule,
-  validSalesTiers,
-  type CommissionRule,
 } from "@/lib/commission-rules";
 
 import {
@@ -46,127 +50,15 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-
-type WorkItem = {
-  id: string;
-  module: string;
-  record_type: string;
-  title: string;
-  customer_id?: string | null;
-  customer_name: string;
-  owner: string;
-  team: string;
-  status: string;
-  amount_cents: number;
-  description: string;
-  version: number;
-  updated_at: string;
-  created_at: string;
-};
-type Customer = {
-  id: string;
-  trade_name: string;
-  legal_name: string;
-  status: string;
-  email?: string;
-  phone?: string;
-  city?: string;
-  state?: string;
-  product_version?: string;
-  project?: string;
-  monthly_revenue_cents?: number;
-  document_masked?: string;
-};
-type Catalog = {
-  id: string;
-  catalog: string;
-  name: string;
-  description: string;
-  active: boolean;
-};
-type Employee = {
-  id: string;
-  displayName: string;
-  email: string;
-  departmentName: string;
-  departmentNames: string[];
-  photoDataUrl?: string;
-  active: boolean;
-};
-type User = {
-  email: string;
-  displayName: string;
-  role: string;
-  department: string;
-  photoDataUrl: string;
-};
-type OperationResult = { id?: string } | false;
-type Scope = "commercial" | "cs" | "lia";
-type Decision = "pending" | "approved" | "rejected";
-type Rule = CommissionRule;
-type CommissionRecord = {
-  kind: "commissionRecord";
-  manual?: boolean;
-  manualCommissionCents?: number;
-  manualReason?: string;
-  manualCustomerCode?: string;
-  sourceKey: string;
-  sourceId: string;
-  scope: Scope;
-  competence: string;
-  employeeId: string;
-  employeeName: string;
-  employeePhoto: string;
-  customerName: string;
-  product: string;
-  saleValueCents: number;
-  monthlySalesCents?: number;
-  commissionOffsetCents?: number;
-  liaStages?: LiaCommissionStages;
-  score: number | null;
-  customerStatus?: string;
-  sourceStatus?: string;
-  usageStatus?: string;
-  responsible?: string;
-  sector?: string;
-  routedAt?: string;
-  commissionCents: number;
-  ruleLabel: string;
-  decision: Decision;
-  reason: string;
-  decidedBy: string;
-  decidedAt: string;
-  viewedAt: string;
-  agreedAt: string;
-};
-type Row = Omit<
-  CommissionRecord,
-  | "kind"
-  | "commissionCents"
-  | "ruleLabel"
-  | "decision"
-  | "reason"
-  | "decidedBy"
-  | "decidedAt"
-  | "viewedAt"
-  | "agreedAt"
-> & {
-  record?: WorkItem;
-  recordDetail?: CommissionRecord;
-  proposedCents: number;
-  ruleLabel: string;
-  ruleFound: boolean;
-  needsReview?: boolean;
-  appliedRule?: Rule;
-};
+import { useEffect, useMemo, useState } from "react";
 
 const stageValue = (value: string) =>
   /^\d{4}-\d{2}-\d{2}/.test(value) ? confirmationDate(value) : value;
-const money = (cents: number) =>
-  new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
-    cents / 100,
-  );
+const currencyFormatter = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+const money = (cents: number) => currencyFormatter.format(cents / 100);
 const date = (value?: string) =>
   value
     ? new Intl.DateTimeFormat("pt-BR", {
@@ -184,13 +76,6 @@ const currentMonth = () =>
     month: "2-digit",
     timeZone: "America/Sao_Paulo",
   }).format(new Date());
-const safe = <T,>(value: string): T | null => {
-  try {
-    return JSON.parse(value) as T;
-  } catch {
-    return null;
-  }
-};
 const normalize = normalizeCommissionName;
 const escapeHtml = (value: string) =>
   value.replace(
@@ -224,34 +109,6 @@ const scopeLabel = (scope: Scope) =>
     : scope === "lia"
       ? "LIA"
       : "Sucesso do Cliente";
-
-const parseRule = parseCommissionRule;
-function parseRecord(value: string) {
-  const parsed = safe<Partial<CommissionRecord>>(value);
-  return parsed?.kind === "commissionRecord"
-    ? ({
-        ...parsed,
-        score: typeof parsed.score === "number" ? parsed.score : null,
-        commissionCents: Number(parsed.commissionCents || 0),
-        decision: parsed.decision || "pending",
-        reason: parsed.reason || "",
-        decidedBy: parsed.decidedBy || "",
-        decidedAt: parsed.decidedAt || "",
-        viewedAt: parsed.viewedAt || "",
-        agreedAt: parsed.agreedAt || "",
-      } as CommissionRecord)
-    : null;
-}
-function commercialProducts(detail: Record<string, unknown>) {
-  const products = Array.isArray(detail.products)
-    ? (detail.products as Array<Record<string, unknown>>)
-    : [];
-  return products.map((product) => ({
-    name: String(product.product || product.name || "Produto não informado"),
-    quantity: Math.max(1, Number(product.quantity || 1)),
-    unit: Number(product.unitValue ?? product.value ?? 0),
-  }));
-}
 
 export default function CommissionsModule({
   items: allItems,
@@ -291,104 +148,18 @@ export default function CommissionsModule({
       ? null
       : new URLSearchParams(window.location.search).get("commission"),
   );
-  const commissionEligible = (item: WorkItem) => {
-    const customer = customers.find(
-      (entry) =>
-        entry.id === item.customer_id ||
-        normalize(entry.trade_name) === normalize(item.customer_name) ||
-        normalize(entry.legal_name) === normalize(item.customer_name),
-    );
-    const state = `${item.status} ${customer?.status || ""}`;
-    return (
-      /cancel/i.test(state) ||
-      !/inativ|deslig|perdid|sem sucesso|não convertido|nao convertido/i.test(
-        state,
-      )
-    );
-  };
-  const items = allItems.filter(
-    (item) => item.module === "commissions" || commissionEligible(item),
+  const { rows, activeEmployees } = useMemo(
+    () =>
+      buildCommissionData({
+        allItems,
+        customers,
+        catalogs,
+        employees,
+        scope,
+        competence,
+      }),
+    [allItems, customers, catalogs, employees, scope, competence],
   );
-  const activeEmployees = employees.filter((employee) => employee.active);
-  const rules = catalogs
-    .map((entry) => ({ entry, rule: parseRule(entry.description) }))
-    .filter(
-      (entry): entry is { entry: Catalog; rule: Rule } =>
-        entry.entry.active &&
-        entry.entry.catalog === "commissionRule" &&
-        Boolean(entry.rule),
-    )
-    .filter(
-      ({ rule }) =>
-        rule.scope === "cs" ||
-        (rule.type === "percentage" &&
-          (rule.scope !== "commercial" || validSalesTiers(rule.salesTiers))),
-    );
-  const records = items
-    .filter((item) => item.module === "commissions")
-    .map((item) => ({ item, detail: parseRecord(item.description) }))
-    .filter((entry): entry is { item: WorkItem; detail: CommissionRecord } =>
-      Boolean(entry.detail),
-    )
-    .filter((entry) => {
-      const source = allItems.find((item) => item.id === entry.detail.sourceId);
-      if (source) return commissionEligible(source);
-      const customer = customers.find(
-        (item) =>
-          normalize(item.trade_name) === normalize(entry.detail.customerName) ||
-          normalize(item.legal_name) === normalize(entry.detail.customerName),
-      );
-      const state = `${entry.detail.sourceStatus || ""} ${entry.detail.customerStatus || ""} ${customer?.status || ""}`;
-      return (
-        /cancel/i.test(state) ||
-        !/inativ|deslig|perdid|sem sucesso|não convertido|nao convertido/i.test(
-          state,
-        )
-      );
-    })
-    .flatMap((entry) => {
-      if (
-        entry.detail.scope === "commercial" &&
-        !entry.detail.manual &&
-        entry.detail.decision === "pending"
-      ) {
-        const source = allItems.find(
-          (item) => item.id === entry.detail.sourceId,
-        );
-        const sale = source
-          ? commercialCommissionSource(source, catalogs)
-          : null;
-        return sale
-          ? [
-              {
-                ...entry,
-                detail: { ...entry.detail, competence: sale.day.slice(0, 7) },
-              },
-            ]
-          : [];
-      }
-      if (
-        entry.detail.manual ||
-        ["approved", "rejected"].includes(entry.detail.decision) ||
-        !["cs", "lia"].includes(entry.detail.scope)
-      )
-        return [entry];
-      const source = allItems.find((item) => item.id === entry.detail.sourceId);
-      if (!source) return [entry];
-      const start = journeyCommissionDate(
-        entry.detail.scope as "cs" | "lia",
-        safe<Record<string, unknown>>(source.description) || {},
-        source.created_at,
-      );
-      return start
-        ? [
-            {
-              ...entry,
-              detail: { ...entry.detail, competence: start.slice(0, 7) },
-            },
-          ]
-        : [];
-    });
   useEffect(() => {
     if (!requestedCommission) return;
     const timer = window.setTimeout(() => {
@@ -407,345 +178,6 @@ export default function CommissionsModule({
     }, 0);
     return () => window.clearTimeout(timer);
   }, [requestedCommission, allItems]);
-  const monthlySales = new Map<string, number>();
-  const monthlyOffsets = new Map<string, number>();
-  [...items]
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .forEach((item) => {
-      const sale = commercialCommissionSource(item, catalogs);
-      if (!sale) return;
-      const seller = sale.seller || item.owner;
-      const employee = employees.find(
-        (entry) => normalize(entry.displayName) === normalize(seller),
-      );
-      const key =
-        sale.day.slice(0, 7) +
-        ":" +
-        commissionEmployeeKey(employee?.id || "", seller);
-      monthlyOffsets.set(item.id, monthlySales.get(key) || 0);
-      monthlySales.set(key, (monthlySales.get(key) || 0) + sale.valueCents);
-    });
-  const sourceRows = (() => {
-    const rows: Array<
-      Omit<
-        Row,
-        "proposedCents" | "ruleLabel" | "ruleFound" | "record" | "recordDetail"
-      >
-    > = [];
-    if (scope === "commercial")
-      items.forEach((item) => {
-        const sale = commercialCommissionSource(item, catalogs);
-        if (!sale || !inDateRange(sale.day, competence)) return;
-        const detail = safe<Record<string, unknown>>(item.description) || {};
-        const seller = sale.seller || item.owner || "Não atribuído";
-        const employee = employees.find(
-          (entry) => normalize(entry.displayName) === normalize(seller),
-        );
-        const customer = customers.find(
-          (entry) =>
-            entry.id === item.customer_id ||
-            normalize(entry.trade_name) === normalize(item.customer_name) ||
-            normalize(entry.legal_name) === normalize(item.customer_name),
-        );
-        const base = {
-          sourceId: item.id,
-          scope: "commercial" as const,
-          competence: sale.day.slice(0, 7),
-          employeeId: employee?.id || "",
-          employeeName: seller,
-          employeePhoto: employee?.photoDataUrl || "",
-          customerName: String(
-            detail.name || detail.customer || item.customer_name || item.title,
-          ),
-          score: null,
-          customerStatus: customer?.status || "Lead",
-          sourceStatus: String(detail.stage || item.status),
-          usageStatus: String(detail.retentionStatus || "Não informado"),
-          responsible: seller,
-          sector: item.team || "Comercial",
-          routedAt: sale.day + "T00:00:00-03:00",
-        };
-        const legacy = records.filter(
-          (entry) =>
-            entry.detail.scope === "commercial" &&
-            entry.detail.sourceId === item.id &&
-            entry.detail.sourceKey.startsWith(item.id + ":"),
-        );
-        if (legacy.length)
-          commercialProducts(detail).forEach((product, index) =>
-            rows.push({
-              ...base,
-              sourceKey: item.id + ":" + index,
-              product: product.name,
-              saleValueCents: Math.round(product.unit * product.quantity * 100),
-            }),
-          );
-        else
-          rows.push({
-            ...base,
-            sourceKey: item.id,
-            product: sale.product,
-            saleValueCents: sale.valueCents,
-          });
-      });
-    else
-      items
-        .filter((item) => item.module === scope)
-        .forEach((item) => {
-          const detail = safe<Record<string, unknown>>(item.description) || {};
-          if (
-            (scope === "cs" && detail.kind !== "csJourney") ||
-            (scope === "lia" && detail.kind !== "liaJourney")
-          )
-            return;
-          const commissionStart = journeyCommissionDate(
-            scope as "cs" | "lia",
-            detail,
-            item.created_at,
-          );
-          if (!commissionStart) return;
-          const entryMonth = commissionStart.slice(0, 7);
-          if (
-            !inDateRange(commissionStart, competence) ||
-            commissionStart >
-              new Intl.DateTimeFormat("en-CA", {
-                timeZone: "America/Sao_Paulo",
-                year: "numeric",
-                month: "2-digit",
-                day: "2-digit",
-              }).format(new Date())
-          )
-            return;
-          const employee = activeEmployees.find(
-            (entry) => normalize(entry.displayName) === normalize(item.owner),
-          );
-          const source = allItems.find(
-            (entry) =>
-              entry.id === String(detail.sourceLeadId || detail.sourceId || ""),
-          );
-          const sourceDetail = source
-            ? safe<Record<string, unknown>>(source.description) || {}
-            : {};
-          const customer = customers.find(
-            (entry) =>
-              entry.id === item.customer_id ||
-              Boolean(
-                detail.clientId &&
-                (entry.id === String(detail.clientId) ||
-                  entry.document_masked === String(detail.clientId)),
-              ) ||
-              normalize(entry.trade_name) === normalize(item.customer_name) ||
-              normalize(entry.legal_name) === normalize(item.customer_name),
-          );
-          const products = commercialProducts(sourceDetail);
-          const defaultBase = catalogs
-            .filter(
-              (entry) =>
-                entry.active &&
-                (entry.catalog === "csFeatureBase" ||
-                  (["csFeature", "csFeatureActive", "csFeaturePlus"].includes(
-                    entry.catalog,
-                  ) &&
-                    safe<{ featureBase?: boolean }>(entry.description)
-                      ?.featureBase === true)),
-            )
-            .map((entry) => entry.name);
-          const score =
-            scope === "cs" ? customerSuccessScore(detail, defaultBase) : null;
-          const base = {
-            ...(scope === "lia"
-              ? { liaStages: liaCommissionStages(detail, item.status) }
-              : {}),
-            sourceId: item.id,
-            scope,
-            competence: entryMonth,
-            employeeId: employee?.id || "",
-            employeeName: item.owner || "Não atribuído",
-            employeePhoto: employee?.photoDataUrl || "",
-            customerName: item.customer_name || item.title,
-            score,
-            customerStatus: customer?.status || "Cliente",
-            sourceStatus: String(detail.status || item.status),
-            usageStatus:
-              scope === "cs"
-                ? String(score) + "% de utilização"
-                : String(detail.usageStatus || "Aguardando alimentação"),
-            responsible: item.owner || "Não atribuído",
-            sector: item.team || scopeLabel(scope),
-            routedAt: commissionStart + "T00:00:00-03:00",
-          };
-          if (
-            scope === "lia" &&
-            products.length &&
-            records.some(
-              (entry) =>
-                entry.detail.scope === "lia" &&
-                entry.detail.sourceId === item.id &&
-                entry.detail.sourceKey.startsWith(item.id + ":"),
-            )
-          )
-            products.forEach((product, index) =>
-              rows.push({
-                ...base,
-                sourceKey: item.id + ":" + index,
-                product: product.name,
-                saleValueCents: Math.round(
-                  product.unit * product.quantity * 100,
-                ),
-              }),
-            );
-          else
-            rows.push({
-              ...base,
-              sourceKey: item.id,
-              product:
-                products.map((product) => product.name).join(", ") ||
-                item.record_type,
-              saleValueCents:
-                item.amount_cents ||
-                source?.amount_cents ||
-                Math.round(
-                  products.reduce(
-                    (sum, product) =>
-                      sum + product.unit * product.quantity * 100,
-                    0,
-                  ),
-                ) ||
-                customer?.monthly_revenue_cents ||
-                0,
-            });
-        });
-    return rows.filter(
-      (row) =>
-        !records.some(
-          (entry) =>
-            entry.detail.scope === row.scope &&
-            entry.detail.sourceKey === row.sourceKey &&
-            ["approved", "rejected"].includes(entry.detail.decision),
-        ),
-    );
-  })();
-  const consolidatedRows = [
-    ...sourceRows,
-    ...records
-      .filter(
-        (entry) =>
-          entry.detail.scope === scope &&
-          inDateRange(
-            entry.detail.routedAt || entry.detail.competence,
-            competence,
-          ) &&
-          !sourceRows.some((row) => row.sourceKey === entry.detail.sourceKey),
-      )
-      .map(({ detail }) => ({
-        sourceKey: detail.sourceKey,
-        sourceId: detail.sourceId,
-        scope: detail.scope,
-        competence: detail.competence,
-        employeeId: detail.employeeId,
-        employeeName: detail.employeeName,
-        employeePhoto: detail.employeePhoto,
-        customerName: detail.customerName,
-        product: detail.product,
-        saleValueCents: detail.saleValueCents,
-        liaStages: detail.liaStages,
-        score: detail.score,
-        customerStatus: detail.customerStatus,
-        sourceStatus: detail.sourceStatus,
-        usageStatus: detail.usageStatus,
-        responsible: detail.responsible,
-        sector: detail.sector,
-        routedAt: detail.routedAt,
-        manual: detail.manual,
-        manualCommissionCents: detail.manualCommissionCents,
-        manualReason: detail.manualReason,
-        manualCustomerCode: detail.manualCustomerCode,
-      })),
-  ];
-  const rows: Row[] = consolidatedRows.map((row) => {
-    const saved = records.find(
-      (entry) =>
-        entry.detail.sourceKey === row.sourceKey &&
-        entry.detail.scope === scope &&
-        entry.detail.competence === row.competence,
-    );
-    const record = saved?.item;
-    const recordDetail = saved?.detail;
-    const rule = findCommissionRule(
-      rules.map((entry) => entry.rule),
-      { ...row, scope },
-    );
-    const saleValueCents =
-      row.scope === "commercial" && !row.manual
-        ? row.saleValueCents
-        : (recordDetail?.saleValueCents ?? row.saleValueCents);
-    const monthlySalesCents =
-      monthlySales.get(
-        row.competence +
-          ":" +
-          commissionEmployeeKey(row.employeeId, row.employeeName),
-      ) || 0;
-    const source = allItems.find((item) => item.id === row.sourceId);
-    const productIndex = row.sourceKey.includes(":")
-      ? Number(row.sourceKey.split(":")[1])
-      : 0;
-    const productOffset =
-      source && productIndex > 0
-        ? commercialProducts(
-            safe<Record<string, unknown>>(source.description) || {},
-          )
-            .slice(0, productIndex)
-            .reduce((sum, p) => sum + Math.round(p.unit * p.quantity * 100), 0)
-        : 0;
-    const commissionOffsetCents =
-      (monthlyOffsets.get(row.sourceId) || 0) + productOffset;
-    const calculation = rule
-      ? calculateCommission(
-          rule,
-          saleValueCents,
-          row.score,
-          monthlySalesCents,
-          commissionOffsetCents,
-        )
-      : null;
-    const decided = recordDetail && recordDetail.decision !== "pending";
-    const liaSource =
-      row.scope === "lia"
-        ? allItems.find((item) => item.id === row.sourceId)
-        : undefined;
-    const liaStages = liaSource
-      ? liaCommissionStages(
-          safe<Record<string, unknown>>(liaSource.description) || {},
-          liaSource.status,
-        )
-      : row.liaStages;
-    return {
-      ...row,
-      needsReview:
-        row.scope === "commercial" &&
-        !row.manual &&
-        recordDetail?.decision === "approved" &&
-        Boolean(rule?.salesTiers) &&
-        calculation?.cents !== recordDetail.commissionCents,
-      liaStages,
-      saleValueCents,
-      monthlySalesCents,
-      commissionOffsetCents,
-      appliedRule: rule,
-      record,
-      recordDetail,
-      proposedCents: recordDetail?.manual
-        ? recordDetail.manualCommissionCents || 0
-        : decided
-          ? recordDetail.commissionCents
-          : (calculation?.cents ?? 0),
-      ruleLabel:
-        recordDetail?.manual || decided
-          ? recordDetail.ruleLabel
-          : calculation?.label || "Regra não configurada",
-      ruleFound: recordDetail?.manual ? true : Boolean(calculation),
-    };
-  });
   const reminderFilter = useReminderFilter("commissions");
   const [selectedCustomer, setSelectedCustomer] = useState<Row | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
