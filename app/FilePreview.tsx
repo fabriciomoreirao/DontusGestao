@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, Eye, FileText, X } from "lucide-react";
 import { downloadLinkedFile, linkedFileBlob } from "@/lib/linked-files";
+import PdfDocumentPreview from "@/app/PdfDocumentPreview";
 
 type Props = {
   url: string;
@@ -171,6 +172,7 @@ export default function FilePreview({
           >
             <section
               className="file-preview-dialog"
+              data-preview-kind={pdf ? "pdf" : undefined}
               role="dialog"
               aria-modal="true"
               aria-label={`Visualizar ${name}`}
@@ -183,7 +185,7 @@ export default function FilePreview({
                 if (event.key === "Tab") {
                   const controls = [
                     ...event.currentTarget.querySelectorAll<HTMLElement>(
-                      "button:not([disabled]),a[href],video[controls],audio[controls],iframe",
+                      "button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],video[controls],audio[controls],iframe",
                     ),
                   ];
                   const first = controls[0],
@@ -220,7 +222,7 @@ export default function FilePreview({
                   <X size={20} />
                 </button>
               </header>
-              <div>
+              <div className="file-preview-body">
                 {error ? (
                   <p className="file-preview-error" role="alert">
                     {error}
@@ -234,7 +236,7 @@ export default function FilePreview({
                 ) : audio ? (
                   <audio src={url} controls />
                 ) : pdf ? (
-                  <iframe src={source} title={name} />
+                  <PdfDocumentPreview key={source} url={source} name={name} />
                 ) : (
                   <div className="file-preview-download">
                     <FileText size={48} />

@@ -50,6 +50,7 @@ import "./workspace-review.css";
 import "./crm-network-lia-refinements.css";
 import "./homolog-workspace-refinements.css";
 import "./followup-compact-comments.css";
+import "./chat-document-modal-refinements.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"] });

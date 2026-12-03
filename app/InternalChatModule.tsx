@@ -71,6 +71,7 @@ import {
 import { userIsOnline } from "@/lib/chat-presence";
 import useActivityClock from "@/app/useActivityClock";
 import { chatReplyPreview, type ChatReplyMessage } from "@/lib/chat-replies";
+import { chatMessageWindow } from "@/lib/chat-navigation";
 import {
   CHAT_REACTIONS,
   chatSeenLabel,
@@ -393,6 +394,13 @@ export default function InternalChatModule({
     roomId: string;
     id: string;
   } | null>(null);
+  const [messageFocus, setMessageFocus] = useState<{
+    roomId: string;
+    id: string;
+  } | null>(null);
+  const [locatingMessageId, setLocatingMessageId] = useState("");
+  const messageContextRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => messageContextRequest.current?.abort(), []);
   const [historyExhausted, setHistoryExhausted] = useState<
     Record<string, boolean>
   >({});
@@ -522,6 +530,8 @@ export default function InternalChatModule({
     (entry) => entry.key === effectiveSelectedKey,
   );
   const selectedRoom = selectedConversation?.room;
+  const selectedRoomId = selectedRoom?.id;
+  const selectedRoomMessages = selectedRoom?.messages;
   useLayoutEffect(() => {
     if (effectiveSelectedKey && canCreate)
       composerInput.current?.focus({ preventScroll: true });
@@ -536,27 +546,85 @@ export default function InternalChatModule({
     outgoing.filter(
       (message) => message.conversationKey === effectiveSelectedKey,
     ),
-    olderMessages[selectedRoom?.id || ""] || [],
-    selectedRoom?.messages || [],
+    olderMessages[selectedRoomId || ""] || [],
+    selectedRoomMessages || [],
   );
+  const navigationMessages = useRef<{
+    roomId?: string;
+    messages: InternalChatMessage[];
+  }>({ messages: [] });
+  useLayoutEffect(() => {
+    navigationMessages.current = {
+      roomId: selectedRoomId,
+      messages: visibleMessages,
+    };
+  });
   const messageLimit = messageLimits[selectedRoom?.id || ""] ?? messagePageSize;
   const latestVisibleMessageId = visibleMessages.at(-1)?.id;
-  const displayedMessages = visibleMessages.slice(-messageLimit);
+  const messageWindow = chatMessageWindow(
+    visibleMessages,
+    messageLimit,
+    messageFocus?.roomId === selectedRoom?.id ? messageFocus?.id : undefined,
+  );
+  const displayedMessages = messageWindow.messages;
   const firstDisplayedMessageId = displayedMessages[0]?.id;
-  const hasEarlierMessages = visibleMessages.length > messageLimit;
-  const jumpToPinnedMessage = (id: string) => {
-    if (!selectedRoom) return;
-    const index = visibleMessages.findIndex((message) => message.id === id);
-    if (index < 0) return;
-    followingMessages.current = false;
-    historyScrollAnchor.current = null;
-    setMessageLimits((current) => ({
-      ...current,
-      [selectedRoom.id]: Math.max(messageLimit, visibleMessages.length - index),
-    }));
-    setMessageJump({ roomId: selectedRoom.id, id });
-    setPinnedOpen(false);
-  };
+  const hasEarlierMessages = messageWindow.hasEarlier;
+  const jumpToMessage = useCallback(async (id: string) => {
+    const { roomId, messages } = navigationMessages.current;
+    if (!roomId) return;
+    messageContextRequest.current?.abort();
+    const controller = new AbortController();
+    messageContextRequest.current = controller;
+    setHistoryError("");
+    try {
+      if (!messages.some((message) => message.id === id)) {
+        setLocatingMessageId(id);
+        const response = await fetch(
+          `/api/internal-chat?roomId=${encodeURIComponent(roomId)}&messageId=${encodeURIComponent(id)}`,
+          { cache: "no-store", signal: controller.signal },
+        );
+        const data = await response.json();
+        if (!response.ok)
+          throw new Error(
+            data.detail || "Não foi possível localizar a mensagem original.",
+          );
+        const context =
+          (data as InternalChatModuleData).rooms.find(
+            (room) => room.id === roomId,
+          )?.messages || [];
+        if (!context.some((message) => message.id === id))
+          throw new Error(
+            "A mensagem original não está mais disponível nesta conversa.",
+          );
+        if (controller.signal.aborted || scrolledRoom.current !== roomId)
+          return;
+        setOlderMessages((current) => ({
+          ...current,
+          [roomId]: mergeVisibleMessages([], current[roomId] || [], context),
+        }));
+      }
+      if (controller.signal.aborted || scrolledRoom.current !== roomId) return;
+      followingMessages.current = false;
+      historyScrollAnchor.current = null;
+      setMessageLimits((current) => ({
+        ...current,
+        [roomId]: messagePageSize,
+      }));
+      setMessageFocus({ roomId, id });
+      setMessageJump({ roomId, id });
+      setPinnedOpen(false);
+    } catch (error) {
+      if (!controller.signal.aborted && scrolledRoom.current === roomId)
+        setHistoryError(
+          error instanceof Error
+            ? error.message
+            : "Não foi possível localizar a mensagem original.",
+        );
+    } finally {
+      if (messageContextRequest.current === controller)
+        setLocatingMessageId("");
+    }
+  }, []);
   useLayoutEffect(() => {
     if (!messageJump || messageJump.roomId !== selectedRoom?.id) return;
     const element = messagesRef.current?.querySelector<HTMLElement>(
@@ -643,7 +711,10 @@ export default function InternalChatModule({
       const messages =
         data.rooms.find((room) => room.id === roomId)?.messages || [];
       preserveScroll();
-      setOlderMessages((current) => ({ ...current, [roomId]: messages }));
+      setOlderMessages((current) => ({
+        ...current,
+        [roomId]: mergeVisibleMessages([], current[roomId] || [], messages),
+      }));
       setMessageLimits((current) => ({
         ...current,
         [roomId]: messageLimit + messagePageSize,
@@ -723,6 +794,7 @@ export default function InternalChatModule({
       if (!container) return;
       const lastMessage = selectedRoom?.messages.at(-1);
       if (
+        !messageWindow.focused &&
         !document.hidden &&
         document.hasFocus() &&
         isCloseToChatEnd(container) &&
@@ -733,7 +805,8 @@ export default function InternalChatModule({
     };
     const handleScroll = () => {
       if (!container) return;
-      followingMessages.current = isCloseToChatEnd(container);
+      followingMessages.current =
+        !messageWindow.focused && isCloseToChatEnd(container);
       readVisibleRoom();
     };
     readVisibleRoom();
@@ -750,6 +823,7 @@ export default function InternalChatModule({
     selectedRoom?.id,
     selectedRoom?.unreadCount,
     selectedRoom?.messages,
+    messageWindow.focused,
   ]);
 
   useEffect(() => {
@@ -1337,6 +1411,8 @@ export default function InternalChatModule({
                 <button
                   className={`internal-chat-room ${effectiveSelectedKey === entry.key ? "active" : ""}`}
                   onClick={() => {
+                    messageContextRequest.current?.abort();
+                    setMessageFocus(null);
                     setSelectedKey(entry.key);
                     if (entry.key === effectiveSelectedKey)
                       composerInput.current?.focus({ preventScroll: true });
@@ -1641,7 +1717,7 @@ export default function InternalChatModule({
                       <article key={entry.id}>
                         <button
                           type="button"
-                          onClick={() => jumpToPinnedMessage(entry.id)}
+                          onClick={() => void jumpToMessage(entry.id)}
                           aria-label={`Ir para mensagem fixada de ${entry.senderName}`}
                         >
                           <b>{entry.senderName}</b>
@@ -1830,6 +1906,31 @@ export default function InternalChatModule({
                 </div>
               )}
               <div className="internal-chat-history">
+                {messageWindow.focused && (
+                  <div className="internal-chat-jump-tools">
+                    <span>Exibindo a mensagem original</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMessageFocus(null);
+                        setMessageJump(null);
+                        followingMessages.current = true;
+                        setMessageLimits((current) => ({
+                          ...current,
+                          [selectedRoom!.id]: messagePageSize,
+                        }));
+                        requestAnimationFrame(() =>
+                          messagesRef.current?.scrollTo({
+                            top: messagesRef.current.scrollHeight,
+                            behavior: "smooth",
+                          }),
+                        );
+                      }}
+                    >
+                      Voltar às mensagens recentes
+                    </button>
+                  </div>
+                )}
                 <div className="internal-chat-messages" ref={messagesRef}>
                   <div
                     className="internal-chat-message-content"
@@ -1853,6 +1954,9 @@ export default function InternalChatModule({
                         </button>
                       )}
                     {historyError && <p role="alert">{historyError}</p>}
+                    {locatingMessageId && (
+                      <p role="status">Localizando mensagem original...</p>
+                    )}
                     {!visibleMessages.length && (
                       <div className="internal-chat-first-message">
                         <SmilePlus size={23} />
@@ -1880,6 +1984,8 @@ export default function InternalChatModule({
                             messageJump?.id === item.id
                           }
                           onReply={selectReply}
+                          onJump={jumpToMessage}
+                          locatingMessageId={locatingMessageId}
                           message={item}
                           showSeenReceipt={item.id === lastSeenMessageId}
                           now={presenceNow}
@@ -2390,6 +2496,8 @@ const MessageBubble = memo(function MessageBubble({
   highlighted,
   message,
   onReply,
+  onJump,
+  locatingMessageId,
   showSeenReceipt,
   now,
   onReact,
@@ -2409,6 +2517,8 @@ const MessageBubble = memo(function MessageBubble({
   highlighted: boolean;
   message: InternalChatMessage;
   onReply: (message: InternalChatMessage) => void;
+  onJump: (id: string) => Promise<void>;
+  locatingMessageId: string;
   showSeenReceipt: boolean;
   now: number;
   onReact: (
@@ -2514,10 +2624,17 @@ const MessageBubble = memo(function MessageBubble({
           className={`internal-chat-bubble ${message.type === "sticker" ? "sticker" : ""} ${message.type === "poll" ? "poll" : ""}`}
         >
           {!message.deletedAt && message.replyTo && (
-            <div className="internal-chat-quoted-message">
+            <button
+              type="button"
+              className="internal-chat-quoted-message"
+              aria-label={`Ver mensagem original de ${message.replyTo.senderName}`}
+              disabled={locatingMessageId === message.replyTo.id}
+              aria-busy={locatingMessageId === message.replyTo.id}
+              onClick={() => void onJump(message.replyTo!.id)}
+            >
               <strong>{message.replyTo.senderName}</strong>
               <span>{chatReplyPreview(message.replyTo)}</span>
-            </div>
+            </button>
           )}
           {message.deletedAt ? (
             <p className="internal-chat-deleted-message">Mensagem excluída</p>

@@ -17,3 +17,4 @@ coverage
 .openai/calendar-fixture.json
 .openai/*calendar*.mjs
 .openai/pdf-fonts
+public/pdfjs

@@ -6,8 +6,8 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "dev": "vinext dev",
-    "build": "vinext build",
+    "dev": "node server/prepare-pdf-assets.mjs && vinext dev",
+    "build": "node server/prepare-pdf-assets.mjs && vinext build",
     "start": "node server/start.mjs",
     "typecheck": "tsc --noEmit --incremental false",
     "test": "npm run build && node --test tests/*.test.mjs",
@@ -22,6 +22,7 @@
     "lucide-react": "^0.468.0",
     "magic-string": "0.30.21",
     "next": "16.4.2",
+    "pdfjs-dist": "6.5.438",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-server-dom-webpack": "19.2.8",

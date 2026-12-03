@@ -202,6 +202,18 @@ function createMenu(header: HTMLElement): MenuState {
 
 export function standardizeModalHeader(header: HTMLElement) {
   header.classList.add("standard-record-header");
+  const drawer = header.parentElement;
+  if (drawer?.matches('.drawer[role="dialog"]:not(.employee-profile-drawer)')) {
+    const body = Array.from(drawer.children).find((child) =>
+      child.matches(
+        ".drawer-body,.drawer-content,.service-request-drawer-body,.candidate-detail-body,.cs-drawer-body,.journey-drawer-body,.development-drawer-content,.hr-drawer-body,.commercial-lead-drawer-content,.retention-detail-body,.suggestion-detail-body,.marketing-drawer-body",
+      ),
+    );
+    if (body instanceof HTMLElement) {
+      drawer.dataset.detailDrawerLayout = "true";
+      body.dataset.detailScrollBody = "true";
+    }
+  }
   markHeaderControls(header);
   const sources =
     header.querySelector(".record-options-menu") ||
