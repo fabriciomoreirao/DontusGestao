@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.AddHttpClient<DontusApiClient>(client => client.Timeout = TimeSpan.FromSeconds(12))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddScoped<CommissionConfirmationService>();
+        services.AddScoped<WorkspaceFileAudit>();
         services.AddScoped<ReferralCommissionRulesService>();
         services.AddScoped<ServiceRequestCreationService>();
         services.AddScoped<ServiceRequestRoutingService>();
@@ -52,6 +53,7 @@ public static class DependencyInjection
         services.AddScoped<RealtimePresencePublisher>();
         services.AddScoped<InternalChatTypingService>();
         services.AddHostedService<RealtimeListener>();
+        services.AddHostedService<WorkspaceFilePreservationWorker>();
         services.AddScoped<IOperationsService, OperationsService>();
         services.AddScoped<IAccessControlService, AccessControlService>();
         services.AddScoped<IAgendaService, AgendaService>();

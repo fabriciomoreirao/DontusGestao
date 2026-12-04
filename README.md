@@ -205,10 +205,19 @@ Os cards guardam referências privadas em vez de vídeos e documentos em base64.
 Uploads multipart das demais ferramentas atravessam o proxy por streaming;
 Tarefas, Sugestões e formulários LIA usam disco temporário e S3 multipart.
 
-O volume **dontus_workspace_files**, montado em `/app/workspace-files`, precisa
-ser preservado e incluído no backup junto ao banco. Ele guarda os novos arquivos
-e a contingência de anexos grandes quando o S3 está indisponível. Em outro
-ambiente, use armazenamento persistente nesse caminho ou `WorkspaceFiles:Path`.
+O ticket e cada trecho confirmado desses uploads são gravados no PostgreSQL,
+nas tabelas `workspace_files` e `workspace_file_chunks`, antes da resposta ao
+cliente. A conclusão valida a sequência e o tamanho de todos os trechos. Assim,
+outra instância pode continuar o envio e recuperar o arquivo após um reinício.
+Inclua as duas tabelas nos backups. Arquivos legados ainda presentes no cache
+são preservados automaticamente, sem depender de uma visualização do usuário.
+
+O volume **dontus_workspace_files**, montado em `/app/workspace-files`, também
+precisa ser preservado. Além do cache, ele contém a contingência de anexos grandes
+quando o S3 está indisponível. O workflow ECS verifica um EFS gravável nesse
+caminho e, quando não há volume dedicado, reutiliza o volume privado de arquivos
+já existente. A publicação é interrompida se não houver armazenamento persistente.
+Em outro ambiente, use armazenamento persistente nesse caminho ou `WorkspaceFiles:Path`.
 O espaço disponível e restrições dos provedores externos continuam se aplicando.
 
 ### Anexos, contatos e metas

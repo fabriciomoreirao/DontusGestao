@@ -12,82 +12,13 @@ public sealed record WorkspaceUpload(string Name, string ContentType, long Size,
 public sealed record WorkspaceFile(Guid Id, string Name, string ContentType, long Size, string Module, Guid? SourceId, string Owner, DateTimeOffset CreatedAt, bool Complete);
 
 /// <summary>Private files with a disk cache and a durable, chunked database copy.</summary>
-public sealed class WorkspaceFileStorage(IConfiguration configuration, OperationsDbContext db, ITaskService? taskService = null)
+public sealed partial class WorkspaceFileStorage(IConfiguration configuration, OperationsDbContext db, ITaskService? taskService = null, Microsoft.Extensions.Logging.ILogger<WorkspaceFileStorage>? logger = null)
 {
     private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> Locks = new();
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly HashSet<string> Modules = ["marketing", "hr", "cancellations", "commercial", "cs", "lia", "support", "waitingQueue", "serviceRequests", "serviceFollowup", "notes", "reminders", "ti", "admin", "profile", "suggestions", "tasks", "goals", "referrals", "diary", "internalChat"];
     private string Root => configuration["WorkspaceFiles:Path"] ?? Path.Combine(AppContext.BaseDirectory, "workspace-files");
     private string PathFor(Guid id, string suffix) => Path.Combine(Root, id.ToString("N") + suffix);
-
-    public async Task<WorkspaceFile> BeginAsync(WorkspaceUpload input, ActorContext actor, CancellationToken ct)
-    {
-        if (!Modules.Contains(input.Module) || input.Size <= 0) throw new DomainException("Arquivo ou funcionalidade inválidos.");
-        if (input.Module != "profile" && !actor.HasPermission(input.Module, "edit") && !actor.HasPermission(input.Module, "create") && !actor.HasPermission(input.Module, "manage"))
-            throw new DomainException("Seu acesso não permite enviar arquivos nesta funcionalidade.", 403);
-        var name = Path.GetFileName(input.Name.Replace('\\', '/'));
-        if (string.IsNullOrWhiteSpace(name) || name.Length > 255) throw new DomainException("Informe um nome de arquivo válido.");
-        var mime = MediaTypeHeaderValue.TryParse(input.ContentType, out var parsed) ? parsed.MediaType ?? "application/octet-stream" : "application/octet-stream";
-        if (input.Module == "profile" && !mime.StartsWith("image/", StringComparison.Ordinal)) throw new DomainException("Selecione um arquivo de imagem.");
-        var entry = new WorkspaceFile(Guid.NewGuid(), name, mime, input.Size, input.Module, input.SourceId, actor.Email, DateTimeOffset.UtcNow, false);
-        if (input.SourceId.HasValue) await RequireSourceAsync(entry, actor, ct);
-        Directory.CreateDirectory(Root);
-        await File.WriteAllTextAsync(PathFor(entry.Id, ".json"), JsonSerializer.Serialize(entry, Json), ct);
-        await using var stream = new FileStream(PathFor(entry.Id, ".part"), FileMode.CreateNew);
-        return entry;
-    }
-
-    public async Task<long> AppendAsync(Guid id, long offset, Stream content, ActorContext actor, CancellationToken ct)
-    {
-        var gate = Locks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(ct);
-        try
-        {
-            var entry = await ReadAsync(id, ct);
-            RequireOwner(entry, actor);
-            if (entry.Complete) throw new DomainException("Este envio já foi concluído.", 409);
-            await using var file = new FileStream(PathFor(id, ".part"), FileMode.Open, FileAccess.ReadWrite, FileShare.None, 81920, true);
-            // A retry after a lost response must acknowledge a chunk already written.
-            if (offset < file.Length) return file.Length;
-            if (offset != file.Length) throw new DomainException("A posição do envio mudou. Tente novamente.", 409);
-            file.Position = offset;
-            try
-            {
-                var buffer = new byte[81920];
-                int read;
-                while ((read = await content.ReadAsync(buffer, ct)) > 0)
-                {
-                    if (file.Position > entry.Size - read) throw new DomainException("O envio excede o tamanho informado.");
-                    await file.WriteAsync(buffer.AsMemory(0, read), ct);
-                }
-                return file.Length;
-            }
-            catch { file.SetLength(offset); throw; }
-        }
-        finally { gate.Release(); }
-    }
-
-    public async Task<WorkspaceFile> CompleteAsync(Guid id, ActorContext actor, CancellationToken ct)
-    {
-        var gate = Locks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(ct);
-        try
-        {
-            var entry = await ReadAsync(id, ct);
-            RequireOwner(entry, actor);
-            if (!entry.Complete && !File.Exists(PathFor(id, ".bin")))
-            {
-                if (!File.Exists(PathFor(id, ".part")) || new FileInfo(PathFor(id, ".part")).Length != entry.Size)
-                    throw new DomainException("O arquivo ainda não foi recebido por completo.", 409);
-                File.Move(PathFor(id, ".part"), PathFor(id, ".bin"));
-            }
-            await PersistAsync(entry, PathFor(id, ".bin"), ct);
-            entry = entry with { Complete = true };
-            await File.WriteAllTextAsync(PathFor(id, ".json"), JsonSerializer.Serialize(entry, Json), ct);
-            return entry;
-        }
-        finally { gate.Release(); }
-    }
 
     public async Task<(WorkspaceFile File, string Path)> DownloadAsync(Guid id, ActorContext actor, CancellationToken ct)
     {
@@ -120,6 +51,8 @@ public sealed class WorkspaceFileStorage(IConfiguration configuration, Operation
         {
             var path = PathFor(id, ".bin");
             if (!File.Exists(path) || new FileInfo(path).Length != entry.Size)
+                await CopyLegacyCacheAsync(entry, path, ct);
+            if (!File.Exists(path) || new FileInfo(path).Length != entry.Size)
                 await RestoreAsync(entry, path, ct);
             // Existing disk uploads are preserved on their first authorized read.
             await PersistAsync(entry, path, ct);
@@ -150,70 +83,6 @@ public sealed class WorkspaceFileStorage(IConfiguration configuration, Operation
             if (!actor.FullAccess && !actor.HasPermission(item.Module, "manage") && item.Owner != actor.DisplayName && item.CreatedBy != actor.Email && item.CustomerName != actor.Email)
                 throw new DomainException("Sem acesso ao arquivo deste registro.", 403);
         }
-    }
-
-    private async Task<WorkspaceFile> ReadAsync(Guid id, CancellationToken ct)
-    {
-        var path = PathFor(id, ".json");
-        WorkspaceFile? cached = null;
-        if (File.Exists(path))
-        {
-            try { cached = JsonSerializer.Deserialize<WorkspaceFile>(await File.ReadAllTextAsync(path, ct), Json); }
-            catch (JsonException) { /* Recover interrupted metadata writes from the durable copy. */ }
-        }
-        if (cached?.Complete == true) return cached;
-        var saved = await db.StoredWorkspaceFiles.AsNoTracking().SingleOrDefaultAsync(entry => entry.Id == id && entry.Complete, ct);
-        if (saved is null) return cached ?? throw new DomainException("Arquivo não encontrado. Solicite o reenvio do anexo original.", 404);
-        return new(saved.Id, saved.Name, saved.ContentType, saved.Size, saved.Module, saved.SourceId, saved.Owner, saved.CreatedAt, true);
-    }
-
-    private Task PersistAsync(WorkspaceFile entry, string path, CancellationToken ct) =>
-        db.Database.CreateExecutionStrategy().ExecuteAsync(() => PersistCopyAsync(entry, path, ct));
-
-    private async Task PersistCopyAsync(WorkspaceFile entry, string path, CancellationToken ct)
-    {
-        foreach (var tracked in db.ChangeTracker.Entries().Where(tracked =>
-            tracked.Entity is StoredWorkspaceFile file && file.Id == entry.Id
-            || tracked.Entity is WorkspaceFileChunk chunk && chunk.FileId == entry.Id).ToArray())
-            tracked.State = EntityState.Detached;
-        // Two API replicas may preserve the same legacy file at the same time.
-        await using var transaction = db.Database.IsRelational() && db.Database.CurrentTransaction is null
-            ? await db.Database.BeginTransactionAsync(ct) : null;
-        if (db.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
-        {
-            var lockKey = BitConverter.ToInt64(entry.Id.ToByteArray(), 0);
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({lockKey})", ct);
-        }
-        var saved = await db.StoredWorkspaceFiles.SingleOrDefaultAsync(file => file.Id == entry.Id, ct);
-        if (saved?.Complete == true) return;
-        if (!File.Exists(path) || new FileInfo(path).Length != entry.Size)
-            throw new DomainException("O anexo original não está disponível. Solicite o reenvio do arquivo.", 404);
-        if (saved is null)
-        {
-            saved = new StoredWorkspaceFile
-            {
-                Id = entry.Id, Name = entry.Name, ContentType = entry.ContentType, Size = entry.Size,
-                Module = entry.Module, SourceId = entry.SourceId, Owner = entry.Owner, CreatedAt = entry.CreatedAt,
-            };
-            db.StoredWorkspaceFiles.Add(saved);
-            await db.SaveChangesAsync(ct);
-        }
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
-        var buffer = new byte[8 * 1024 * 1024];
-        while (stream.Position < stream.Length)
-        {
-            var offset = stream.Position;
-            var length = (int)Math.Min(buffer.Length, stream.Length - offset);
-            await stream.ReadExactlyAsync(buffer.AsMemory(0, length), ct);
-            if (await db.WorkspaceFileChunks.AnyAsync(chunk => chunk.FileId == entry.Id && chunk.Offset == offset, ct)) continue;
-            var chunk = new WorkspaceFileChunk { FileId = entry.Id, Offset = offset, Content = buffer.AsSpan(0, length).ToArray() };
-            db.WorkspaceFileChunks.Add(chunk);
-            await db.SaveChangesAsync(ct);
-            db.Entry(chunk).State = EntityState.Detached;
-        }
-        saved.Complete = true;
-        await db.SaveChangesAsync(ct);
-        if (transaction is not null) await transaction.CommitAsync(ct);
     }
 
     private async Task RestoreAsync(WorkspaceFile entry, string path, CancellationToken ct)

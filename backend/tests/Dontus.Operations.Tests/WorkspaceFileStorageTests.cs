@@ -14,6 +14,25 @@ public sealed class WorkspaceFileStorageTests : IDisposable
     private WorkspaceFileStorage Store => new(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["WorkspaceFiles:Path"] = root }).Build(), db);
 
     [Fact]
+    public async Task An_upload_can_begin_append_complete_and_download_on_different_instances_without_local_files()
+    {
+        var options = new DbContextOptionsBuilder<OperationsDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var first = new OperationsDbContext(options);
+        await using var second = new OperationsDbContext(options);
+        WorkspaceFileStorage Instance(OperationsDbContext context, string directory) => new(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["WorkspaceFiles:Path"] = Path.Combine(root, directory) }).Build(), context);
+        var ticket = await Instance(first, "first").BeginAsync(new("imagem original.png", "image/png", 5, "marketing"), Owner, default);
+        await Instance(second, "second").AppendAsync(ticket.Id, 0, new MemoryStream([1, 2]), Owner, default);
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+        first.ChangeTracker.Clear(); second.ChangeTracker.Clear();
+        await Instance(first, "third").AppendAsync(ticket.Id, 2, new MemoryStream([3, 4, 5]), Owner, default);
+        Assert.True((await Instance(second, "fourth").CompleteAsync(ticket.Id, Owner, default)).Complete);
+        var download = await Instance(first, "fifth").DownloadAsync(ticket.Id, Owner, default);
+        Assert.Equal("imagem original.png", download.File.Name);
+        Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, await File.ReadAllBytesAsync(download.Path));
+    }
+
+    [Fact]
     public async Task Streams_large_files_in_chunks_and_retries_do_not_duplicate_bytes()
     {
         var store = Store;
@@ -52,6 +71,50 @@ public sealed class WorkspaceFileStorageTests : IDisposable
     {
         var entry = await Store.BeginAsync(new("backup.zip", "application/zip", 5_000_000_000_000, "marketing"), Owner, default);
         Assert.Equal(5_000_000_000_000, entry.Size);
+    }
+
+    [Fact]
+    public async Task Metadata_and_each_acknowledged_chunk_are_durable_before_completion_and_pending_files_stay_private()
+    {
+        var store = Store; var entry = await store.BeginAsync(new("planilha.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 5, "marketing"), Owner, default);
+        Assert.False((await db.StoredWorkspaceFiles.SingleAsync(file => file.Id == entry.Id)).Complete);
+        Assert.Equal(3, await store.AppendAsync(entry.Id, 0, new MemoryStream([1, 2, 3]), Owner, default));
+        Assert.Equal(new byte[] { 1, 2, 3 }, (await db.WorkspaceFileChunks.SingleAsync(chunk => chunk.FileId == entry.Id)).Content);
+        Assert.Equal(404, (await Assert.ThrowsAsync<DomainException>(() => store.DownloadAsync(entry.Id, Owner, default))).StatusCode);
+        Assert.Equal(409, (await Assert.ThrowsAsync<DomainException>(() => store.AppendAsync(entry.Id, 4, new MemoryStream([4]), Owner, default))).StatusCode);
+        Assert.Equal(3, await store.AppendAsync(entry.Id, 0, new MemoryStream([1, 2, 3]), Owner, default));
+        Assert.Single(db.WorkspaceFileChunks.Where(chunk => chunk.FileId == entry.Id));
+        await store.AppendAsync(entry.Id, 3, new MemoryStream([4, 5]), Owner, default);
+        Assert.True((await store.CompleteAsync(entry.Id, Owner, default)).Complete);
+        Assert.Equal(409, (await Assert.ThrowsAsync<DomainException>(() => store.AppendAsync(entry.Id, 0, new MemoryStream([1]), Owner, default))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Legacy_files_are_preserved_without_waiting_for_a_user_to_open_them()
+    {
+        var entry = await Store.BeginAsync(new("arquivo antigo.pdf", "application/pdf", 4, "marketing"), Owner, default);
+        await Store.AppendAsync(entry.Id, 0, new MemoryStream([1, 2, 3, 4]), Owner, default); await Store.CompleteAsync(entry.Id, Owner, default);
+        db.WorkspaceFileChunks.RemoveRange(db.WorkspaceFileChunks); db.StoredWorkspaceFiles.RemoveRange(db.StoredWorkspaceFiles); await db.SaveChangesAsync();
+        var result = await Store.PreserveLegacyFilesAsync(default);
+        Assert.Equal(1, result.Preserved); Assert.Equal(0, result.Missing);
+        Directory.Delete(root, true);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, await File.ReadAllBytesAsync((await Store.DownloadAsync(entry.Id, Owner, default)).Path));
+    }
+
+    [Fact]
+    public async Task Public_recruitment_uploads_remain_linked_to_the_correct_form_after_cache_loss()
+    {
+        var process = new WorkItem { Module = "admin", RecordType = "Processo seletivo", Title = "Seleção QA", Status = "Ativo", CreatedBy = Owner.Email };
+        db.WorkItems.Add(process); await db.SaveChangesAsync();
+        var publicActor = new ActorContext("public-upload:token-test", "Envio público", "Público", "", [new("admin", true, true, true, false, false)]);
+        var entry = await Store.BeginAsync(new("Currículo.pdf", "application/pdf", 4, "admin", process.Id), publicActor, default);
+        await Store.AppendAsync(entry.Id, 0, new MemoryStream([1, 2, 3, 4]), publicActor, default);
+        Directory.Delete(root, true);
+        await Store.CompleteAsync(entry.Id, publicActor, default);
+        Assert.Equal(entry.Id, (await Store.RequireRecruitmentFileAsync(process.Id, "/api/workspace-files/" + entry.Id, default)).Id);
+        await Assert.ThrowsAsync<DomainException>(() => Store.RequireRecruitmentFileAsync(Guid.NewGuid(), "/api/workspace-files/" + entry.Id, default));
+        var viewer = Owner with { Permissions = [new("admin", true, true, true, true, true)] };
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, await File.ReadAllBytesAsync((await Store.DownloadAsync(entry.Id, viewer, default)).Path));
     }
 
     [Fact]
