@@ -17,7 +17,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-var builder = WebApplication.CreateBuilder(args);
+var workspaceFileAudit = args.Contains("--workspace-files-audit");
+var builder = WebApplication.CreateBuilder(args.Where(argument => argument != "--workspace-files-audit").ToArray());
 var serviceRequestTypes = new[] { "Dúvida sobre o sistema", "Tarefa", "Reclamação", "Sugestão", "Bug", "Cancelamento", "Nova contratação" };
 
 builder.Services.AddProblemDetails();
@@ -72,6 +73,22 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+if (workspaceFileAudit)
+{
+    try
+    {
+        using var scope = app.Services.CreateScope();
+        var result = await scope.ServiceProvider.GetRequiredService<WorkspaceFileAudit>().RunAsync(CancellationToken.None);
+        Console.WriteLine(JsonSerializer.Serialize(new { kind = "workspace-file-audit", result }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    }
+    catch (Exception error)
+    {
+        Console.Error.WriteLine(JsonSerializer.Serialize(new { kind = "workspace-file-audit", error = error.GetType().Name }));
+        Environment.ExitCode = 1;
+    }
+    await app.DisposeAsync();
+    return;
+}
 app.MapWorkspaceFiles();
 app.MapPublicRecruitment();
 app.MapRecordPages();
