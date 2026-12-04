@@ -66,6 +66,9 @@ jobs:
             any(.containerDefinitions[]; .name == $api)
           ' task-definition.json > /dev/null
 
+      - name: Ensure persistent workspace file volume
+        run: node .github/scripts/prepare-workspace-volume.mjs task-definition.json "$API_CONTAINER_NAME"
+
       - name: Login to Amazon ECR
         id: ecr
         uses: aws-actions/amazon-ecr-login@v2
