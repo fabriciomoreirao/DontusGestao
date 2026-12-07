@@ -826,3 +826,34 @@
   font-size: 12px;
   line-height: 1.5;
 }
+
+.lia-client-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lia-client-name > h2,
+.lia-client-name > h3 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.lia-client-name > .lia-client-edit-name {
+  flex: 0 0 auto;
+  min-width: 32px;
+  min-height: 32px;
+}
+.journey-card > .lia-client-name {
+  margin: 0 0 8px;
+}
+.lia-client-table .lia-client-name > button:first-child {
+  min-width: 0;
+  text-align: left;
+}
+.lia-client-table .lia-client-name > .lia-client-edit-name {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary);
+}

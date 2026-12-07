@@ -53,6 +53,7 @@ import { beginKanbanDrag, readKanbanDrop } from "@/lib/kanban-drag";
 import {
   crmResponsible,
   crmResponsibleOptions,
+  crmReassignmentOptions,
   isCsEmployee,
   matchesCrmResponsible,
 } from "@/lib/crm-responsibles";
@@ -16765,6 +16766,8 @@ function CommercialLeadDrawer({
           <RetentionLeadEditModal
             item={item}
             lead={lead}
+            employees={employees}
+            currentUserName={currentUserName}
             busy={busy}
             onClose={() => setEditing(false)}
             onSave={async (payload) => {
@@ -19006,22 +19009,48 @@ function RetentionStatusPanel({
 function RetentionLeadEditModal({
   item,
   lead,
+  employees,
+  currentUserName,
   busy,
   onClose,
   onSave,
 }: {
   item: WorkItem;
   lead: CommercialLead;
+  employees: AssignmentEmployee[];
+  currentUserName?: string;
   busy: boolean;
   onClose: () => void;
   onSave: (payload: Record<string, unknown>) => Promise<OperationResult>;
 }) {
+  const currentOwner = crmResponsible(item);
+  const responsibleOptions = crmReassignmentOptions(employees, currentOwner);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (busy) return;
     const form = new FormData(event.currentTarget);
     const company = String(form.get("company") || "").trim();
+    const owner = String(form.get("owner") || currentOwner).trim();
+    if (
+      owner !== currentOwner &&
+      !responsibleOptions.some((person) => person.displayName === owner)
+    )
+      return;
     const next: CommercialLead = {
       ...lead,
+      seller: owner,
+      follows:
+        owner === currentOwner
+          ? lead.follows
+          : [
+              ...lead.follows,
+              {
+                type: "Responsável alterado",
+                text: `Responsável alterado de ${currentOwner} para ${owner}.`,
+                author: currentUserName || currentOwner,
+                createdAt: new Date().toISOString(),
+              },
+            ],
       clientId: String(form.get("clientId") || "").trim(),
       customer: company,
       entryDate: String(form.get("entryDate") || ""),
@@ -19031,6 +19060,7 @@ function RetentionLeadEditModal({
     void onSave({
       title: company,
       customerName: company,
+      owner,
       description: JSON.stringify(next),
     });
   };
@@ -19089,7 +19119,25 @@ function RetentionLeadEditModal({
         </label>
         <label>
           Responsável
-          <input readOnly value={lead.seller || item.owner} />
+          <SearchablePeopleSelect
+            name="owner"
+            searchLabel="Responsável pelo cliente de retenção"
+            defaultValue={currentOwner}
+            required
+            disabled={busy}
+          >
+            {!responsibleOptions.some(
+              (person) => person.displayName === currentOwner,
+            ) && <option value={currentOwner}>{currentOwner}</option>}
+            {responsibleOptions.map((person) => (
+              <option key={person.id} value={person.displayName}>
+                {person.displayName}
+              </option>
+            ))}
+          </SearchablePeopleSelect>
+          <small>
+            Selecione um colaborador ativo do mesmo setor do responsável atual.
+          </small>
         </label>
         <div className="form-actions wide">
           <button type="button" onClick={onClose}>

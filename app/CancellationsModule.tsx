@@ -1,4 +1,5 @@
 "use client";
+import { cancellationStageLabel } from "@/lib/cancellation-stages";
 import PaginatedItems from "@/app/PaginatedItems";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import { dateKey, inDateRange } from "@/lib/date-range";
@@ -167,7 +168,11 @@ type CancellationRoute = "activation" | "retention" | "lia";
 const STAGES = [
   { id: "Fila de espera", label: "Fila de espera", color: "#3b82f6" },
   { id: "Em processo", label: "Em processo", color: "#f59e0b" },
-  { id: "Follow up", label: "Follow up", color: "#8b5cf6" },
+  {
+    id: "Follow up",
+    label: cancellationStageLabel("Follow up"),
+    color: "#8b5cf6",
+  },
   { id: "Convertido", label: "Convertido", color: "#22c55e" },
   { id: "Não convertido", label: "Não convertido", color: "#ef4444" },
 ] as const;
@@ -597,7 +602,7 @@ export default function CancellationsModule({
         confirmed: true,
         boardMove: true,
       },
-      `Cancelamento movido para ${next}.`,
+      `Cancelamento movido para ${cancellationStageLabel(next)}.`,
     );
     if (moved) {
       const detail = parse(
@@ -1581,7 +1586,7 @@ function CancellationCard({
                 {onboarding
                   ? "Escolha o onboarding"
                   : nextStage
-                    ? `Próxima etapa: ${nextStage}`
+                    ? `Próxima etapa: ${cancellationStageLabel(nextStage)}`
                     : "Escolha o destino"}
               </small>
               <button
@@ -1677,7 +1682,8 @@ function CancellationRouteModal({
             <span>
               <b>Próxima etapa operacional</b>
               <small>
-                {item.status} → {nextStage}
+                {cancellationStageLabel(item.status)} →{" "}
+                {cancellationStageLabel(nextStage)}
               </small>
             </span>
             <ArrowRight size={17} />
@@ -2401,7 +2407,9 @@ function CancellationDrawer({
                   onChange={(event) => void onMove(event.target.value)}
                 >
                   {stages.map((value) => (
-                    <option key={value}>{value}</option>
+                    <option key={value} value={value}>
+                      {cancellationStageLabel(value)}
+                    </option>
                   ))}
                 </select>
               </label>
