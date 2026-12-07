@@ -743,11 +743,197 @@
   gap: 10px;
   padding: 10px;
 }
-.app-shell .content .lia-journey-module .lia-kanban .journey-card {
+/* Card no formato do card de Tarefas: compacto, só o essencial. */
+.app-shell .content .lia-journey-module .lia-kanban .lia-card {
+  display: grid;
+  gap: 6px;
   max-width: none;
-  min-height: 11.75rem;
-  padding: 0.75rem;
-  gap: 0.4375rem;
+  min-height: 188px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  font-size: 12.5px;
+}
+.lia-journey-module .lia-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.lia-journey-module .lia-card-title {
+  min-width: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+}
+.lia-journey-module .lia-card-form {
+  flex: none;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--muted) 8%, var(--surface));
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 850;
+  line-height: 14px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.lia-journey-module .lia-card-form.positive {
+  border-color: color-mix(in srgb, #16a34a 35%, var(--line));
+  background: color-mix(in srgb, #16a34a 9%, var(--surface));
+  color: #15803d;
+}
+.lia-journey-module .lia-card-form.warning {
+  border-color: color-mix(in srgb, #d97706 35%, var(--line));
+  background: color-mix(in srgb, #d97706 9%, var(--surface));
+  color: #b45309;
+}
+.lia-journey-module .lia-card-labels {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.lia-journey-module .lia-card-plan {
+  min-width: 0;
+  overflow: hidden;
+  padding: 4px 6px;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--line));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lia-journey-module .lia-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.lia-journey-module .lia-card-id {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 650;
+}
+.lia-journey-module .lia-card-idle {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 0;
+  border-radius: 6px;
+  color: #10b981;
+  font-size: 11px;
+  line-height: 13px;
+  white-space: nowrap;
+}
+.lia-journey-module .lia-card-idle svg {
+  flex: none;
+}
+.app-shell .content .lia-journey-module .lia-kanban .lia-card {
+  min-width: 0;
+  overflow: hidden;
+}
+.lia-journey-module .lia-card-idle.alert {
+  color: #d97706;
+}
+.app-shell .content .lia-journey-module .lia-card > footer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 7px 0 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 12px;
+}
+.lia-journey-module .lia-card-sector-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.lia-journey-module .lia-card-origin {
+  min-width: 0;
+  overflow: hidden;
+  padding: 4px 6px;
+  border-radius: 6px;
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lia-journey-module .lia-card-sector-value > b {
+  flex: none;
+  color: var(--ink);
+  font-size: 12px;
+}
+.lia-journey-module .lia-card-owner {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+.lia-journey-module .lia-card-owner > i {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #087fea, #14b4d4);
+  background-position: center;
+  background-size: cover;
+  color: white;
+}
+.lia-journey-module .lia-card-owner > span {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+/* Mesma exceção do card de Tarefas à regra global que força small em 12px. */
+.app-shell .main .lia-journey-module .lia-card-owner small {
+  color: var(--muted);
+  font-size: 10px !important;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  line-height: 11px;
+  text-transform: uppercase;
+}
+.lia-journey-module .lia-card-owner b {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lia-journey-module .lia-card-owner > svg {
+  color: var(--muted);
 }
 .lia-journey-module .lia-kanban .journey-card[draggable="true"] {
   cursor: grab;
@@ -792,4 +978,18 @@
   background: transparent;
   color: var(--muted);
   cursor: pointer;
+}
+
+.app-shell .content .lia-journey-module .journey-drawer .lia-name-edit,
+.app-shell .journey-drawer .lia-name-edit {
+  width: min(100%, 420px);
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 800;
 }

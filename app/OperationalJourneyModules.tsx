@@ -19,8 +19,6 @@ import { liaDateFilterError, matchesLiaDates } from "@/lib/lia-date-filter";
 import PhoneLink from "@/app/PhoneLink";
 import CommentInput from "@/app/CommentInput";
 
-import SearchablePeopleSelect from "@/app/SearchablePeopleSelect";
-
 import { useReminderFilter } from "@/app/ReminderFilters";
 
 import {
@@ -39,6 +37,7 @@ import {
   Search,
   Settings,
   Trash2,
+  UserRound,
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -93,6 +92,7 @@ type Employee = {
   id: string;
   displayName: string;
   departmentName: string;
+  departmentNames?: string[];
   photoDataUrl?: string;
   active: boolean;
 };
@@ -161,6 +161,28 @@ function daysSince(value?: string) {
     Math.floor((Date.now() - new Date(value).getTime()) / 86400000),
   );
 }
+// Selo curto do formulário no card do kanban; o detalhe fica na ficha.
+function liaCardFormState(requests: Array<{ submittedAt?: string | null }>) {
+  if (!requests.length)
+    return {
+      tone: "neutral",
+      label: "Sem form.",
+      title: "Formulário não enviado",
+    };
+  const answered = requests.filter((entry) => entry.submittedAt).length;
+  const suffix = requests.length > 1 ? ` · ${answered}/${requests.length}` : "";
+  return answered === requests.length
+    ? {
+        tone: "positive",
+        label: "Respondido",
+        title: `Formulário respondido${suffix}`,
+      }
+    : {
+        tone: "warning",
+        label: "Pendente",
+        title: `Formulário não respondido${suffix}`,
+      };
+}
 function mergeDetail(item: Item, detail: Detail) {
   return {
     action: "updateWorkItem",
@@ -220,6 +242,8 @@ export function LiaJourneyModule(props: CommonProps) {
   const [creating, setCreating] = useState(false);
   const [changingOwner, setChangingOwner] = useState(false);
   const [editingClient, setEditingClient] = useState(false);
+  const [renamingId, setRenamingId] = useState("");
+  const [nameDraft, setNameDraft] = useState("");
   const [allClients, setAllClients] = useState(false);
   const [view, setView] = useState<"board" | "list">("board");
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -251,6 +275,23 @@ export function LiaJourneyModule(props: CommonProps) {
       (!owner || i.owner === owner),
   );
   const visible = filtered;
+  const liaOwners = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          employees
+            .filter(
+              (e) =>
+                e.active &&
+                [e.departmentName, ...(e.departmentNames ?? [])].some((name) =>
+                  /\bLIA\b/i.test(name ?? ""),
+                ),
+            )
+            .map((e) => e.displayName),
+        ),
+      ).sort((a, b) => a.localeCompare(b, "pt-BR")),
+    [employees],
+  );
   const stageItems = (stageKey: string) =>
     visible.filter(
       (i) => liaStageForStatus(i.status, liaStages).key === stageKey,
@@ -484,6 +525,42 @@ export function LiaJourneyModule(props: CommonProps) {
       });
     return Boolean(result);
   }
+  async function renameClient() {
+    if (!selected) return;
+    const name = nameDraft.trim();
+    const current = selected.customer_name || selected.title;
+    setRenamingId("");
+    if (!name || name === current) return;
+    const detail = parseDetail(selected.description);
+    const next = {
+      ...detail,
+      history: [
+        ...(detail.history ?? []),
+        {
+          id: crypto.randomUUID(),
+          text: `Nome do cliente alterado de "${current}" para "${name}".`,
+          at: new Date().toISOString(),
+          author: currentUser,
+        },
+      ],
+    };
+    const result = await operate(
+      {
+        ...mergeDetail(selected, next),
+        title: name,
+        customerName: name,
+      },
+      "Nome do cliente atualizado.",
+    );
+    if (result)
+      setSelected({
+        ...selected,
+        title: name,
+        customer_name: name,
+        description: JSON.stringify(next),
+        version: selected.version + 1,
+      });
+  }
   async function copyPhone(value: string) {
     try {
       await navigator.clipboard.writeText(value.replace(/\D/g, ""));
@@ -664,80 +741,96 @@ export function LiaJourneyModule(props: CommonProps) {
           )}
         </div>
       </header>
-      <div
-        className="journey-filterbar reminder-filter-toolbar compact-operational-filters lia-compact-filters"
-        role="region"
-        aria-label="Filtros do acompanhamento LIA"
-      >
-        <label className="lia-search-filter">
-          <span>Pesquisar</span>
-          <div>
-            <Search size={16} />
-            <input
-              type="search"
-              aria-label="Pesquisar cliente, ID ou responsável"
-              placeholder="Pesquisar cliente, ID ou responsável"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
+      <div className="review-workspace-panel">
+        <section
+          className="review-filter-panel"
+          aria-label="Filtros do acompanhamento LIA"
+        >
+          <div className="review-filter-grid">
+            <label className="review-search-field">
+              <span>Pesquisar</span>
+              <span className="review-search-control">
+                <Search size={17} aria-hidden="true" />
+                <input
+                  type="search"
+                  aria-label="Pesquisar cliente, ID ou responsável"
+                  placeholder="Cliente, ID ou responsável"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </span>
+            </label>
+            <label>
+              <span>Responsável</span>
+              <select
+                aria-label="Filtrar responsável LIA"
+                value={owner}
+                onChange={(e) => setOwner(e.target.value)}
+              >
+                <option value="">Todos os responsáveis</option>
+                {liaOwners.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </label>
+            {reminderFilter.control}
           </div>
-        </label>
-        {reminderFilter.control}
-        <label className="lia-owner-filter">
-          <span>Responsável</span>
-          <SearchablePeopleSelect
-            searchLabel="Filtrar responsável LIA"
-            aria-label="Filtrar responsável LIA"
-            value={owner}
-            onChange={(e) => setOwner(e.target.value)}
-          >
-            <option value="">Todos os responsáveis</option>
-            {employees
-              .filter((e) => e.active)
-              .map((e) => (
-                <option key={e.id}>{e.displayName}</option>
-              ))}
-          </SearchablePeopleSelect>
-        </label>
-        <DateRangeFilter
-          className="lia-date-range"
-          label="Período do LIA"
-          value={`${startDate}..${endDate}`}
-          onChange={(period) => {
-            const { from, to } = dateRangeBounds(period);
-            setStartDate(from);
-            setEndDate(to);
-          }}
-        />
-        <div className="lia-filter-results">
-          <div
-            className="view-switch"
-            aria-label="Visualização dos clientes LIA"
-          >
+          <div className="review-filter-period">
+            <DateRangeFilter
+              showClear={false}
+              label="Período do LIA"
+              value={`${startDate}..${endDate}`}
+              onChange={(period) => {
+                const { from, to } = dateRangeBounds(period);
+                setStartDate(from);
+                setEndDate(to);
+              }}
+            />
             <button
               type="button"
-              aria-label="Visualizar em cards"
-              aria-pressed={view === "board"}
-              className={view === "board" ? "active" : ""}
+              className="secondary-button operation-filter-clear"
+              aria-label="Limpar todos os filtros"
               onClick={() => {
-                setAllClients(false);
-                setView("board");
+                setQuery("");
+                setOwner("");
+                setStartDate("");
+                setEndDate("");
+                reminderFilter.setMode("all");
               }}
             >
-              <Columns3 size={15} /> Cards
+              Limpar
             </button>
-            <button
-              type="button"
-              aria-label="Visualizar em lista"
-              aria-pressed={view === "list"}
-              className={view === "list" ? "active" : ""}
-              onClick={() => setView("list")}
-            >
-              <List size={15} /> Lista
-            </button>
+            <span className="filter-row-summary" aria-live="polite">
+              {visible.length} cliente(s)
+              <span
+                className="commercial-view-switch segmented"
+                aria-label="Visualização dos clientes LIA"
+              >
+                <button
+                  type="button"
+                  aria-label="Visualizar em cards"
+                  aria-pressed={view === "board"}
+                  className={view === "board" ? "active" : ""}
+                  onClick={() => {
+                    setAllClients(false);
+                    setView("board");
+                  }}
+                >
+                  <Columns3 size={15} /> Cards
+                </button>
+                <button
+                  type="button"
+                  aria-label="Visualizar em lista"
+                  aria-pressed={view === "list"}
+                  className={view === "list" ? "active" : ""}
+                  onClick={() => setView("list")}
+                >
+                  <List size={15} /> Lista
+                </button>
+              </span>
+            </span>
           </div>
-          <strong aria-live="polite">{visible.length} cliente(s)</strong>
-        </div>
+        </section>
       </div>
       {dateError ? (
         <p id="lia-date-error" className="form-error" role="alert">
@@ -983,10 +1076,15 @@ export function LiaJourneyModule(props: CommonProps) {
                           (d.history ?? []).at(-1)?.at ||
                           d.startDate ||
                           item.created_at;
+                        const formState = liaCardFormState(
+                          formRequests.filter(
+                            (entry) => entry.workItemId === item.id,
+                          ),
+                        );
                         return (
                           <article
                             data-reminder-entity-id={item.id}
-                            className={`journey-card${dragging?.id === item.id ? " dragging" : ""}`}
+                            className={`journey-card lia-card${dragging?.id === item.id ? " dragging" : ""}`}
                             key={item.id}
                             role="button"
                             tabIndex={0}
@@ -1011,53 +1109,49 @@ export function LiaJourneyModule(props: CommonProps) {
                               if (!suppressKanbanClick()) setSelected(item);
                             }}
                           >
-                            <div className="journey-card-top">
-                              <span className="journey-avatar">
-                                {(item.customer_name || item.title)
-                                  .slice(0, 2)
-                                  .toUpperCase()}
-                              </span>
-                              <span className="status-pill">
-                                {liaStageForStatus(
-                                  item.status,
-                                  liaStages,
-                                ).label.replace(/^\d+\. /, "")}
+                            <div className="lia-card-heading">
+                              <strong className="lia-card-title">
+                                {item.customer_name || item.title}
+                              </strong>
+                              <span
+                                className={`lia-card-form ${formState.tone}`}
+                                title={formState.title}
+                              >
+                                {formState.label}
                               </span>
                             </div>
-                            <h3>{item.customer_name || item.title}</h3>
-                            <small>
-                              ID{" "}
-                              {d.clientId ||
-                                item.customer_id ||
-                                item.id.slice(0, 6)}
-                            </small>
-                            <span className="lia-plan-chip">
-                              Plano LIA:{" "}
-                              {liaContractedPlan(d) || "Não informado"}
-                            </span>
-                            <div className="lia-sale-value">
-                              <span>Valor final da venda</span>
-                              <strong>{formatMoney(item.amount_cents)}</strong>
+                            <div className="lia-card-labels">
+                              <span className="lia-card-plan">
+                                {liaContractedPlan(d) || "Plano não informado"}
+                              </span>
                             </div>
-                            <div className="journey-meta">
-                              <span>
-                                <CalendarDays size={14} />
-                                {daysSince(d.startDate || item.created_at)} dias
-                                em acompanhamento
+                            <div className="lia-card-meta">
+                              <span className="lia-card-id">
+                                ID{" "}
+                                {d.clientId ||
+                                  item.customer_id ||
+                                  item.id.slice(0, 6)}
                               </span>
                               <span
-                                className={
-                                  daysSince(lastInteraction) >= 5
-                                    ? "journey-inactive-alert"
-                                    : ""
-                                }
+                                className={`lia-card-idle${daysSince(lastInteraction) >= 5 ? " alert" : ""}`}
+                                title="Dias sem interação"
                               >
-                                <Clock3 size={14} />
+                                <Clock3 size={12} />
                                 {daysSince(lastInteraction)} dia(s) sem
                                 interação
                               </span>
+                            </div>
+                            <footer>
+                              <div className="lia-card-sector-value">
+                                <span className="lia-card-origin">
+                                  {d.sector || "Origem não informada"}
+                                </span>
+                                <b title="Valor final da venda">
+                                  {formatMoney(item.amount_cents)}
+                                </b>
+                              </div>
                               <span
-                                className="journey-owner-chip"
+                                className="lia-card-owner"
                                 data-collaborator-name={item.owner}
                               >
                                 <i
@@ -1068,39 +1162,17 @@ export function LiaJourneyModule(props: CommonProps) {
                                         }
                                       : undefined
                                   }
-                                />
-                                {item.owner || "Fila compartilhada"}
-                              </span>
-                            </div>
-                            <SaleObservation text={d.saleObservation} compact />
-                            <div className="lia-card-form-state">
-                              <LiaFormStatus
-                                requests={formRequests.filter(
-                                  (entry) => entry.workItemId === item.id,
-                                )}
-                              />
-                              {formRequests.some(
-                                (entry) =>
-                                  entry.workItemId === item.id &&
-                                  entry.submittedAt,
-                              ) && (
-                                <a
-                                  href={`/lia-form-responses/${item.id}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  onClick={(event) => event.stopPropagation()}
                                 >
-                                  Ver respostas ↗
-                                </a>
-                              )}
-                            </div>
-                            <footer>
-                              <span>
-                                <PhoneLink
-                                  phone={d.whatsapp || "WhatsApp não informado"}
-                                />
+                                  {!responsible?.photoDataUrl && (
+                                    <UserRound size={12} />
+                                  )}
+                                </i>
+                                <span>
+                                  <small>Responsável</small>
+                                  <b>{item.owner || "Fila compartilhada"}</b>
+                                </span>
+                                <ChevronRight size={17} />
                               </span>
-                              <ChevronRight size={17} />
                             </footer>
                           </article>
                         );
@@ -1144,7 +1216,44 @@ export function LiaJourneyModule(props: CommonProps) {
             <header>
               <div>
                 <p className="eyebrow">ACOMPANHAMENTO LIA</p>
-                <h2>{selected.customer_name || selected.title}</h2>
+                {renamingId === selected.id ? (
+                  <input
+                    className="lia-name-edit"
+                    aria-label="Nome do cliente"
+                    autoFocus
+                    maxLength={120}
+                    value={nameDraft}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    onBlur={() => void renameClient()}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        e.currentTarget.blur();
+                      }
+                      if (e.key === "Escape") {
+                        e.stopPropagation();
+                        setNameDraft("");
+                        setRenamingId("");
+                      }
+                    }}
+                  />
+                ) : (
+                  <h2
+                    title={
+                      canEditClient
+                        ? "Clique duas vezes para editar o nome"
+                        : undefined
+                    }
+                    style={canEditClient ? { cursor: "text" } : undefined}
+                    onDoubleClick={() => {
+                      if (!canEditClient || busy) return;
+                      setNameDraft(selected.customer_name || selected.title);
+                      setRenamingId(selected.id);
+                    }}
+                  >
+                    {selected.customer_name || selected.title}
+                  </h2>
+                )}
                 <span>
                   ID{" "}
                   {parseDetail(selected.description).clientId ||
