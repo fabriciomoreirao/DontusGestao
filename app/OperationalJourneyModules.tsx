@@ -508,12 +508,15 @@ export function LiaJourneyModule(props: CommonProps) {
     canEdit && canCoordinate && selected?.status === "ConferenciaFinal";
   const selectedCanEdit =
     selected?.status === "Validacao" ? canValidate : canEdit;
-  const canEditClient = Boolean(
-    selectedCanEdit &&
-    selected &&
-    (selected.status === "Validacao" ||
-      liaCanReassign(selected.owner, currentUser)),
-  );
+  const canEditClientItem = (item: Item) =>
+    (item.status === "Validacao" ? canValidate : canEdit) &&
+    (item.status === "Validacao" || liaCanReassign(item.owner, currentUser));
+  const canEditClient = Boolean(selected && canEditClientItem(selected));
+  const openClientEdit = (item: Item) => {
+    if (!canEditClientItem(item) || busy) return;
+    setSelected(item);
+    setEditingClient(true);
+  };
   const canReassign = Boolean(
     canEditClient &&
     (selected?.status !== "Validacao" ||
@@ -782,15 +785,32 @@ export function LiaJourneyModule(props: CommonProps) {
                   return (
                     <tr key={item.id}>
                       <td>
-                        <button type="button" onClick={() => setSelected(item)}>
-                          <strong>{item.customer_name || item.title}</strong>
-                          <small>
-                            ID{" "}
-                            {detail.clientId ||
-                              item.customer_id ||
-                              item.id.slice(0, 6)}
-                          </small>
-                        </button>
+                        <div className="lia-client-name">
+                          <button
+                            type="button"
+                            onClick={() => setSelected(item)}
+                          >
+                            <strong>{item.customer_name || item.title}</strong>
+                            <small>
+                              ID{" "}
+                              {detail.clientId ||
+                                item.customer_id ||
+                                item.id.slice(0, 6)}
+                            </small>
+                          </button>
+                          {canEditClientItem(item) && (
+                            <button
+                              type="button"
+                              className="icon-button lia-client-edit-name"
+                              disabled={busy}
+                              aria-label={`Editar nome de ${item.customer_name || item.title}`}
+                              title="Editar dados do cliente"
+                              onClick={() => openClientEdit(item)}
+                            >
+                              <Pencil size={15} aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                       <td>{liaContractedPlan(detail) || "Não informado"}</td>
                       <td>{item.owner || "Fila compartilhada"}</td>
@@ -933,7 +953,8 @@ export function LiaJourneyModule(props: CommonProps) {
                   role="button"
                   tabIndex={0}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter") {
+                    if (event.target !== event.currentTarget) return;
+                    if (event.key === "Enter" || event.key === " ") {
                       event.preventDefault();
                       setSelected(item);
                     }
@@ -953,7 +974,24 @@ export function LiaJourneyModule(props: CommonProps) {
                       )}
                     </span>
                   </div>
-                  <h3>{item.customer_name || item.title}</h3>
+                  <div className="lia-client-name">
+                    <h3>{item.customer_name || item.title}</h3>
+                    {canEditClientItem(item) && (
+                      <button
+                        type="button"
+                        className="icon-button lia-client-edit-name"
+                        disabled={busy}
+                        aria-label={`Editar nome de ${item.customer_name || item.title}`}
+                        title="Editar dados do cliente"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openClientEdit(item);
+                        }}
+                      >
+                        <Pencil size={15} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
                   <small>
                     ID {d.clientId || item.customer_id || item.id.slice(0, 6)}
                   </small>
@@ -1063,7 +1101,21 @@ export function LiaJourneyModule(props: CommonProps) {
             <header>
               <div>
                 <p className="eyebrow">ACOMPANHAMENTO LIA</p>
-                <h2>{selected.customer_name || selected.title}</h2>
+                <div className="lia-client-name">
+                  <h2>{selected.customer_name || selected.title}</h2>
+                  {canEditClient && (
+                    <button
+                      type="button"
+                      className="icon-button lia-client-edit-name"
+                      disabled={busy}
+                      aria-label="Editar nome do cliente LIA"
+                      title="Editar dados do cliente"
+                      onClick={() => openClientEdit(selected)}
+                    >
+                      <Pencil size={15} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
                 <span>
                   ID{" "}
                   {parseDetail(selected.description).clientId ||
