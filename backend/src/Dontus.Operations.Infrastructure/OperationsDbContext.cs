@@ -834,6 +834,9 @@ public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> op
             entity.Property(x => x.ClientWhatsApp).HasMaxLength(20);
             entity.Property(x => x.ClientNotificationState).HasMaxLength(40);
             entity.Property(x => x.ExternalLink).HasMaxLength(1000);
+            entity.Property(x => x.DevelopmentStage).HasMaxLength(80);
+            entity.Property(x => x.DevelopmentTriageStage).HasMaxLength(80);
+            entity.HasIndex(x => x.DevelopmentVersionId);
             entity.HasIndex(x => x.Number).IsUnique();
             entity.HasIndex(x => new { x.CurrentDepartmentId, x.StatusId });
             entity.HasIndex(x => x.AssigneeUserId);

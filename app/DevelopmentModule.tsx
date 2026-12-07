@@ -141,6 +141,38 @@ function readDevelopment(raw: string): DevelopmentData | null {
     return null;
   }
 }
+// Tarefas de tipos marcados como Desenvolvimento entram nos quadros como cards, sem cópia:
+// o card aponta para a própria tarefa e mover o card muda a etapa na tarefa.
+const TASK_ITEM_TYPE = "Tarefa";
+const isTaskItem = (item: WorkItem) => item.record_type === TASK_ITEM_TYPE;
+function developmentTaskItems(module?: TaskModuleData | null): WorkItem[] {
+  return (module?.tasks ?? [])
+    .filter((task) => task.isDevelopment && task.developmentStage)
+    .map((task) => ({
+      id: task.id,
+      module: "ti",
+      record_type: TASK_ITEM_TYPE,
+      title: task.title,
+      customer_name: task.customerName,
+      owner: task.assigneeName,
+      team: task.departmentName,
+      status: task.statusName,
+      priority: task.priorityName,
+      amount_cents: 0,
+      description: JSON.stringify({
+        kind: "developmentTask",
+        sourceProtocol: task.protocol,
+        sourceDepartment: task.departmentName,
+        triageStage: task.developmentTriageStage || "Recebida",
+        processStage: task.developmentStage,
+        history: [],
+      }),
+      version: task.version,
+      created_at: task.createdAt,
+      updated_at: task.updatedAt,
+    }));
+}
+
 function withLiveSource(
   detail: DevelopmentData,
   module?: TaskModuleData | null,
@@ -222,9 +254,15 @@ export default function DevelopmentModule({
   busy,
   operate,
 }: Props) {
-  const [tab, setTab] = useState<"triage" | "process" | "version">("triage");
+  const [selectedTab, setTab] = useState<"triage" | "process" | "version">(
+    "triage",
+  );
+  // Triagem e Versões são do coordenador do setor Desenvolvimento; os demais veem só o processo.
+  const canTriage = taskModule?.canTriageDevelopment ?? false;
+  const tab = canTriage ? selectedTab : "process";
   const [view, setView] = useState<"list" | "kanban">("kanban");
   const [selected, setSelected] = useState<WorkItem | null>(null);
+  const [triageTaskId, setTriageTaskId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [configuring, setConfiguring] = useState(false);
   const settings = items.find(
@@ -237,12 +275,20 @@ export default function DevelopmentModule({
   } catch {
     /* defaults */
   }
+  const taskItems = useMemo(
+    () => developmentTaskItems(taskModule),
+    [taskModule],
+  );
+  const boardItems = useMemo(
+    () => [...items, ...taskItems],
+    [items, taskItems],
+  );
   const triageStages = [
     ...new Set([
       "Recebida",
       "Sugestões aprovadas",
       ...(configured.triage || ["Em análise"]),
-      ...items.flatMap((item) => {
+      ...boardItems.flatMap((item) => {
         const detail = readDevelopment(item.description);
         return detail?.processStage === "Aguardando triagem"
           ? [detail.triageStage]
@@ -254,7 +300,7 @@ export default function DevelopmentModule({
   const stages = [
     ...new Set([
       ...(configured.process || processColumns.map((column) => column.name)),
-      ...items.flatMap((item) => {
+      ...boardItems.flatMap((item) => {
         const stage = readDevelopment(item.description)?.processStage;
         return stage && !["Aguardando triagem", "Finalizada"].includes(stage)
           ? [stage]
@@ -271,10 +317,10 @@ export default function DevelopmentModule({
   const handledSubtaskRef = useRef("");
   const records = useMemo(
     () =>
-      items.filter(
+      boardItems.filter(
         (item) => item.module === "ti" && readDevelopment(item.description),
       ),
-    [items],
+    [boardItems],
   );
   const releases = useMemo(
     () =>
@@ -415,13 +461,43 @@ export default function DevelopmentModule({
         : detail.processStage === target
     )
       return;
+    if (isTaskItem(item)) {
+      await operate(
+        {
+          action: "moveTaskDevelopment",
+          taskId: item.id,
+          developmentStage: next.processStage,
+          developmentTriageStage: next.triageStage ?? "",
+          version: item.version,
+        },
+        `Tarefa movida para ${target}.`,
+      );
+      return;
+    }
     await save(
       item,
       stamp(next, `Movida para ${target} pelo kanban.`, user.displayName),
       `Demanda movida para ${target}.`,
     );
   };
+  const open = (item: WorkItem) => {
+    if (isTaskItem(item)) {
+      // Na triagem, o coordenador faz a triagem aqui mesmo; nos demais casos abre a tarefa.
+      if (
+        canTriage &&
+        readDevelopment(item.description)?.processStage === "Aguardando triagem"
+      ) {
+        setTriageTaskId(item.id);
+        return;
+      }
+      window.location.href = `/?mod=tasks&task=${item.id}`;
+      return;
+    }
+    setSelected(item);
+  };
+  const triageTask = taskModule?.tasks.find((task) => task.id === triageTaskId);
   const remove = async (item: WorkItem) => {
+    if (isTaskItem(item)) return false;
     const result = await operate(
       { action: "deleteWorkItem", id: item.id },
       "Demanda excluída com sucesso.",
@@ -518,7 +594,7 @@ export default function DevelopmentModule({
           </span>
         </div>
         <div className="module-page-actions">
-          {canEdit && (settings || canCreate) && (
+          {canTriage && canEdit && (settings || canCreate) && (
             <button
               className="secondary-button"
               onClick={() => setConfiguring(true)}
@@ -526,7 +602,7 @@ export default function DevelopmentModule({
               Configurar etapas dos kanbans
             </button>
           )}
-          {canCreate && (
+          {canTriage && canCreate && (
             <>
               <button
                 className="primary-button"
@@ -539,26 +615,28 @@ export default function DevelopmentModule({
         </div>
       </header>
       <nav className="development-tabs">
-        <button
-          className={tab === "triage" ? "active" : ""}
-          onClick={() => setTab("triage")}
-        >
-          <ClipboardList size={16} /> 1. Triagem{" "}
-          <b>
-            {
-              records.filter(
-                (item) =>
-                  (readDevelopment(item.description)?.processStage ?? "") ===
-                  "Aguardando triagem",
-              ).length
-            }
-          </b>
-        </button>
+        {canTriage && (
+          <button
+            className={tab === "triage" ? "active" : ""}
+            onClick={() => setTab("triage")}
+          >
+            <ClipboardList size={16} /> 1. Triagem{" "}
+            <b>
+              {
+                records.filter(
+                  (item) =>
+                    (readDevelopment(item.description)?.processStage ?? "") ===
+                    "Aguardando triagem",
+                ).length
+              }
+            </b>
+          </button>
+        )}
         <button
           className={tab === "process" ? "active" : ""}
           onClick={() => setTab("process")}
         >
-          <Code2 size={16} /> 2. Processo{" "}
+          <Code2 size={16} /> {canTriage ? "2. Processo" : "Dev board"}{" "}
           <b>
             {
               records.filter((item) => {
@@ -570,12 +648,14 @@ export default function DevelopmentModule({
             }
           </b>
         </button>
-        <button
-          className={tab === "version" ? "active" : ""}
-          onClick={() => setTab("version")}
-        >
-          <Rocket size={16} /> 3. Versão <b>{releases.length}</b>
-        </button>
+        {canTriage && (
+          <button
+            className={tab === "version" ? "active" : ""}
+            onClick={() => setTab("version")}
+          >
+            <Rocket size={16} /> 3. Versão <b>{releases.length}</b>
+          </button>
+        )}
         <span className="development-view-toggle">
           <button
             className={view === "list" ? "active" : ""}
@@ -640,7 +720,7 @@ export default function DevelopmentModule({
           view={view}
           canEdit={canEdit}
           canDelete={canDelete}
-          onOpen={setSelected}
+          onOpen={open}
           onDelete={remove}
           onMove={(item, stage) => void moveCard(item, stage, "triage")}
         />
@@ -652,7 +732,7 @@ export default function DevelopmentModule({
           view={view}
           canEdit={canEdit}
           canDelete={canDelete}
-          onOpen={setSelected}
+          onOpen={open}
           onDelete={remove}
           onMove={(item, stage) => void moveCard(item, stage, "process")}
         />
@@ -667,7 +747,18 @@ export default function DevelopmentModule({
           onCreate={() => setEditingRelease("new")}
           onEdit={setEditingRelease}
           onDelete={remove}
-          onOpen={setSelected}
+          onOpen={open}
+        />
+      )}
+      {triageTask && (
+        <TaskTriageDrawer
+          task={triageTask}
+          firstStage={stages[0] ?? "Ajuste"}
+          releases={releases}
+          employees={employees}
+          busy={busy}
+          operate={operate}
+          onClose={() => setTriageTaskId(null)}
         />
       )}
       {selected && selectedDetail && (
@@ -855,6 +946,7 @@ function DevelopmentCard({
   onDragStart?: (event: DragEvent<HTMLElement>) => void;
 }) {
   const detail = readDevelopment(item.description)!;
+  const deletable = canDelete && !isTaskItem(item);
   const daysInStage = Math.max(
     0,
     Math.floor((Date.now() - new Date(item.updated_at).getTime()) / 86_400_000),
@@ -890,7 +982,7 @@ function DevelopmentCard({
           <em>{daysInStage} dia(s) na etapa</em>
         </footer>
       </div>
-      {(canEdit || canDelete) && (
+      {(canEdit || deletable) && (
         <span className="development-card-actions">
           {canEdit && (
             <button
@@ -902,7 +994,7 @@ function DevelopmentCard({
               <Pencil size={14} />
             </button>
           )}
-          {canDelete && (
+          {deletable && (
             <button
               type="button"
               className="delete"
@@ -1339,7 +1431,7 @@ function DevelopmentListRow({
             <Pencil size={14} />
           </button>
         )}
-        {canDelete && (
+        {canDelete && !isTaskItem(item) && (
           <button
             type="button"
             className="delete"
@@ -2374,6 +2466,182 @@ function DevelopmentDrawerV2({
           }}
         />
       )}
+    </div>
+  );
+}
+
+// Triagem de uma tarefa que chegou ao Desenvolvimento: o coordenador lê a demanda, define
+// tipo, responsável do TI e versão, e envia para a primeira coluna do processo.
+function TaskTriageDrawer({
+  task,
+  firstStage,
+  releases,
+  employees,
+  busy,
+  operate,
+  onClose,
+}: {
+  task: TaskModuleData["tasks"][number];
+  firstStage: string;
+  releases: WorkItem[];
+  employees: Props["employees"];
+  busy: boolean;
+  operate: Props["operate"];
+  onClose: () => void;
+}) {
+  const [kind, setKind] = useState<"Bug" | "Novo desenvolvimento">("Bug");
+  const [assigneeId, setAssigneeId] = useState("");
+  const [versionId, setVersionId] = useState(task.developmentVersionId ?? "");
+  const comments = task.comments ?? [];
+  const sendToProcess = async () => {
+    const result = await operate(
+      {
+        action: "triageTaskDevelopment",
+        taskId: task.id,
+        assigneeUserId: assigneeId,
+        developmentType: kind,
+        developmentStage: firstStage,
+        developmentVersionId: versionId || null,
+        version: task.version,
+      },
+      `Triagem concluída. Tarefa enviada para ${firstStage}.`,
+    );
+    if (result) onClose();
+  };
+  return (
+    <div
+      className="drawer-backdrop"
+      onMouseDown={(event) => event.currentTarget === event.target && onClose()}
+    >
+      <aside className="drawer development-drawer">
+        <header className="drawer-head simple">
+          <div>
+            <span className="eyebrow">TI · Triagem</span>
+            <h2>{task.title}</h2>
+            <p>
+              Tarefa {task.protocol} · enviada por {task.creatorName}
+            </p>
+          </div>
+          <div className="development-drawer-head-actions">
+            <button className="icon-button" onClick={onClose}>
+              <X size={20} />
+            </button>
+          </div>
+        </header>
+        <div className="development-drawer-content">
+          <section className="development-info-grid">
+            <div>
+              <span>Cliente</span>
+              <strong>{task.customerName || "Interno"}</strong>
+            </div>
+            <div>
+              <span>Prioridade</span>
+              <strong>{task.priorityName}</strong>
+            </div>
+            <div>
+              <span>Tipo da tarefa</span>
+              <strong>{task.typeName}</strong>
+            </div>
+            <div>
+              <span>Etapa da triagem</span>
+              <strong>{task.developmentTriageStage || "Recebida"}</strong>
+            </div>
+          </section>
+          <section className="development-description">
+            <span>DESCRIÇÃO DA TAREFA</span>
+            <p>{task.description || "Sem descrição."}</p>
+            {task.attachments?.length ? (
+              <div className="comment-attachments">
+                {task.attachments.map((file) => (
+                  <FilePreview
+                    key={file.id}
+                    url={file.url}
+                    name={file.fileName || "Anexo"}
+                  />
+                ))}
+              </div>
+            ) : (
+              <small>Sem anexos.</small>
+            )}
+            {comments.length > 0 && (
+              <div className="development-triage-comments">
+                <span>COMENTÁRIOS</span>
+                {comments.map((comment) => (
+                  <p key={comment.id}>
+                    <b>{comment.authorName}:</b> {comment.body}
+                  </p>
+                ))}
+              </div>
+            )}
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => {
+                window.location.href = `/?mod=tasks&task=${task.id}`;
+              }}
+            >
+              <ClipboardList size={15} /> Abrir tarefa completa
+            </button>
+          </section>
+          <section className="development-actions">
+            <h3>Triagem e encaminhamento</h3>
+            <div className="lead-control-grid">
+              <label>
+                Tipo
+                <select
+                  value={kind}
+                  onChange={(event) =>
+                    setKind(
+                      event.target.value as "Bug" | "Novo desenvolvimento",
+                    )
+                  }
+                >
+                  <option>Bug</option>
+                  <option>Novo desenvolvimento</option>
+                </select>
+              </label>
+              <label>
+                Responsável do TI
+                <SearchablePeopleSelect
+                  searchLabel="Responsável do TI"
+                  value={assigneeId}
+                  onChange={(event) => setAssigneeId(event.target.value)}
+                >
+                  <option value="">Selecionar colaborador</option>
+                  {employees.map((employee) => (
+                    <option value={employee.id} key={employee.id}>
+                      {employee.displayName}
+                    </option>
+                  ))}
+                </SearchablePeopleSelect>
+              </label>
+              <label>
+                Versão
+                <select
+                  value={versionId}
+                  onChange={(event) => setVersionId(event.target.value)}
+                >
+                  <option value="">Sem versão</option>
+                  {releases.map((release) => (
+                    <option value={release.id} key={release.id}>
+                      {release.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="drawer-actions">
+              <button
+                className="primary-button"
+                disabled={busy || !assigneeId}
+                onClick={() => void sendToProcess()}
+              >
+                <Send size={15} /> Enviar para o processo
+              </button>
+            </div>
+          </section>
+        </div>
+      </aside>
     </div>
   );
 }

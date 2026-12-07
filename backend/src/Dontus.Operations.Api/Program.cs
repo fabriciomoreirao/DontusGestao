@@ -1705,6 +1705,29 @@ operations.MapPost("", async (
                 request.Version ?? 0), actor, cancellationToken);
             break;
 
+        case "sendTaskToDevelopment":
+            await taskService.SendToDevelopmentAsync(new SendTaskToDevelopmentCommand(
+                request.TaskId ?? throw new DomainException("Tarefa obrigatória."),
+                request.Version ?? 0), actor, cancellationToken);
+            id = request.TaskId;
+            break;
+
+        case "triageTaskDevelopment":
+            await taskService.TriageDevelopmentAsync(new TriageTaskDevelopmentCommand(
+                request.TaskId ?? throw new DomainException("Tarefa obrigatória."),
+                request.AssigneeUserId ?? throw new DomainException("Selecione o responsável do TI."),
+                request.DevelopmentType ?? "", request.DevelopmentStage ?? "",
+                request.DevelopmentVersionId, request.Version ?? 0), actor, cancellationToken);
+            id = request.TaskId;
+            break;
+
+        case "moveTaskDevelopment":
+            await taskService.MoveDevelopmentAsync(new MoveTaskDevelopmentCommand(
+                request.TaskId ?? throw new DomainException("Tarefa obrigatória."),
+                request.DevelopmentStage ?? "", request.DevelopmentTriageStage ?? "",
+                request.Version ?? 0), actor, cancellationToken);
+            break;
+
         case "updateTask":
             await taskService.UpdateAsync(new UpdateCorporateTaskCommand(
                 request.TaskId ?? request.Id ?? throw new DomainException("Tarefa obrigatória."),
@@ -1805,7 +1828,8 @@ operations.MapPost("", async (
             id = await taskService.SaveTypeAsync(new SaveTaskTypeCommand(
                 request.Id, request.Name ?? "", request.CatalogDescription ?? "", request.DefaultPriorityId,
                 request.DefaultSlaPolicyId, request.InitialStatusId ?? throw new DomainException("Status inicial obrigatório."),
-                request.DepartmentIds ?? [], request.AllowedStatusIds ?? [], request.Active ?? true), actor, cancellationToken);
+                request.DepartmentIds ?? [], request.AllowedStatusIds ?? [], request.Active ?? true,
+                request.IsDevelopment ?? false), actor, cancellationToken);
             break;
 
         case "saveTaskCollaborator":
@@ -2030,7 +2054,7 @@ operations.MapPost("", async (
         return Results.Ok(new { ok = true, id });
     if (request.Action is "markNoticeViewed" or "markNoticeRead")
         return Results.Ok(new { ok = true, noticesModule = await service.GetNoticesModuleAsync(actor, cancellationToken) });
-    if ((request.Action is "createTask" or "updateTask" or "updateTaskDetails" or "deleteTask" or "changeTaskStatus" or "requestTaskApproval"
+    if ((request.Action is "createTask" or "updateTask" or "updateTaskDetails" or "moveTaskDevelopment" or "sendTaskToDevelopment" or "triageTaskDevelopment" or "deleteTask" or "changeTaskStatus" or "requestTaskApproval"
         or "generateTaskPriority" or "changeTaskPriority" or "changeTaskSla" or "transferTask" or "assignTask"
         or "addTaskComment" or "publishTaskComment" or "updateTaskComment" or "communicateWithClient" or "markTaskNotificationRead")
         && actor.HasPermission("tasks", "view"))
@@ -2499,6 +2523,11 @@ public sealed class OperationsRequest
     public int? CommentAttachmentCount { get; init; }
     public bool? CommentHasAttachments { get; init; }
     public string? TaskDetailField { get; init; }
+    public string? DevelopmentStage { get; init; }
+    public string? DevelopmentTriageStage { get; init; }
+    public string? DevelopmentType { get; init; }
+    public Guid? DevelopmentVersionId { get; init; }
+    public bool? IsDevelopment { get; init; }
     public DateTimeOffset? DueAt { get; init; }
     public DateTimeOffset? SlaDueAt { get; init; }
     public long? AmountCents { get; init; }

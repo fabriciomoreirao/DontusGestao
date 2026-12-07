@@ -1090,6 +1090,171 @@ public sealed class TaskServiceTests
         Assert.False(await db.TaskAttachments.AnyAsync(x => x.Id == attachmentId));
     }
 
+    private static async Task<(TaskType Development, TaskType Regular)> DevelopmentTypesAsync(OperationsDbContext db, TaskService service, ActorContext admin)
+    {
+        var regular = await db.TaskTypes.SingleAsync();
+        var departmentIds = await db.TaskTypeDepartments.Where(x => x.TaskTypeId == regular.Id).Select(x => x.DepartmentId).ToArrayAsync();
+        var statusIds = await db.TaskTypeStatuses.Where(x => x.TaskTypeId == regular.Id).Select(x => x.StatusId).ToArrayAsync();
+        var developmentId = await service.SaveTypeAsync(new(null, "Desenvolvimento", "", null, null, regular.InitialStatusId, departmentIds, statusIds, true, true), admin);
+        return (await db.TaskTypes.SingleAsync(x => x.Id == developmentId), regular);
+    }
+
+    private static CreateCorporateTaskCommand NewTask(string title, Guid typeId, Guid departmentId) =>
+        new(title, "Descrição", typeId, null, null, departmentId, departmentId, null, null, null, null, "5511999990000", null, null, null, null, false, [], []);
+
+    [Fact]
+    public async Task Development_type_tasks_start_in_triage_and_are_visible_to_the_development_team()
+    {
+        await using var db = CreateContext(); var (service, admin) = await InitializeAsync(db);
+        var department = await db.TaskDepartments.SingleAsync(x => x.Name == "Suporte");
+        var (development, regular) = await DevelopmentTypesAsync(db, service, admin);
+        Assert.True(development.IsDevelopment);
+
+        var created = await service.CreateAsync(NewTask("Nova tela", development.Id, department.Id), admin);
+        var task = await db.CorporateTasks.SingleAsync(x => x.Id == created.Id);
+        Assert.Equal(TaskService.DevelopmentTriageStage, task.DevelopmentStage);
+        Assert.Equal(TaskService.DevelopmentInitialTriage, task.DevelopmentTriageStage);
+        var ordinary = await service.CreateAsync(NewTask("Dúvida comum", regular.Id, department.Id), admin);
+        Assert.Equal("", (await db.CorporateTasks.SingleAsync(x => x.Id == ordinary.Id)).DevelopmentStage);
+
+        // Equipe de TI sem acesso a Tarefas nem vínculo com o setor vê só as tarefas de Desenvolvimento.
+        var developer = new AppUser { Email = "dev-team@test", DisplayName = "Dev", CreatedBy = "tests" };
+        db.Users.Add(developer); await db.SaveChangesAsync();
+        var devActor = new ActorContext(developer.Email, developer.DisplayName, "Colaborador", "", [new("ti", true, false, false, false, false)]);
+        var visible = Assert.Single((await service.GetModuleAsync(devActor)).Tasks);
+        Assert.Equal(created.Id, visible.Id);
+        Assert.True(visible.IsDevelopment);
+        Assert.Equal(TaskService.DevelopmentTriageStage, visible.DevelopmentStage);
+        await Assert.ThrowsAsync<DomainException>(() => service.MoveDevelopmentAsync(new(task.Id, TaskService.DevelopmentTriageStage, "Em análise", task.Version), devActor));
+    }
+
+    [Fact]
+    public async Task Marking_an_existing_type_as_development_moves_only_its_open_tasks_to_triage()
+    {
+        await using var db = CreateContext(); var (service, admin) = await InitializeAsync(db);
+        var department = await db.TaskDepartments.SingleAsync(x => x.Name == "Suporte");
+        var type = await db.TaskTypes.SingleAsync();
+        var open = await service.CreateAsync(NewTask("Aberta", type.Id, department.Id), admin);
+        var done = await service.CreateAsync(NewTask("Concluída", type.Id, department.Id), admin);
+        var doneTask = await db.CorporateTasks.SingleAsync(x => x.Id == done.Id);
+        doneTask.CompletedAt = DateTimeOffset.UtcNow; await db.SaveChangesAsync();
+        var departmentIds = await db.TaskTypeDepartments.Where(x => x.TaskTypeId == type.Id).Select(x => x.DepartmentId).ToArrayAsync();
+        var statusIds = await db.TaskTypeStatuses.Where(x => x.TaskTypeId == type.Id).Select(x => x.StatusId).ToArrayAsync();
+
+        await service.SaveTypeAsync(new(type.Id, type.Name, type.Description, null, null, type.InitialStatusId, departmentIds, statusIds, true, true), admin);
+
+        Assert.Equal(TaskService.DevelopmentTriageStage, (await db.CorporateTasks.SingleAsync(x => x.Id == open.Id)).DevelopmentStage);
+        Assert.Equal("", doneTask.DevelopmentStage);
+    }
+
+    [Fact]
+    public async Task Development_moves_need_development_edit_access_and_leaving_the_type_clears_the_flow()
+    {
+        await using var db = CreateContext(); var (service, admin) = await InitializeAsync(db);
+        var department = await db.TaskDepartments.SingleAsync(x => x.Name == "Suporte");
+        var (development, regular) = await DevelopmentTypesAsync(db, service, admin);
+        var created = await service.CreateAsync(NewTask("Ajuste de tela", development.Id, department.Id), admin);
+        var task = await db.CorporateTasks.SingleAsync(x => x.Id == created.Id);
+        var editor = new AppUser { Email = "dev-editor@test", DisplayName = "Dev editor", CreatedBy = "tests" };
+        db.Users.Add(editor); await db.SaveChangesAsync();
+        var editorActor = new ActorContext(editor.Email, editor.DisplayName, "Colaborador", "", [new("ti", true, false, true, false, false)]);
+
+        Assert.Equal(409, (await Assert.ThrowsAsync<DomainException>(() =>
+            service.MoveDevelopmentAsync(new(task.Id, TaskService.DevelopmentTriageStage, "Em análise", task.Version - 1), editorActor))).StatusCode);
+        await Assert.ThrowsAsync<DomainException>(() => service.MoveDevelopmentAsync(new(task.Id, TaskService.DevelopmentTriageStage, "", task.Version), editorActor));
+        await service.MoveDevelopmentAsync(new(task.Id, TaskService.DevelopmentTriageStage, "Em análise", task.Version), editorActor);
+        Assert.Equal("Em análise", task.DevelopmentTriageStage);
+        Assert.Contains(await db.TaskHistory.ToArrayAsync(), x => x.TaskId == task.Id && x.EventType == "development_moved");
+
+        var ordinary = await service.CreateAsync(NewTask("Comum", regular.Id, department.Id), admin);
+        var ordinaryTask = await db.CorporateTasks.SingleAsync(x => x.Id == ordinary.Id);
+        await Assert.ThrowsAsync<DomainException>(() => service.MoveDevelopmentAsync(new(ordinaryTask.Id, "Ajuste", "", ordinaryTask.Version), admin));
+
+        await service.UpdateAsync(new(task.Id, task.Title, task.Description, regular.Id, null, null, null, "5511999990000", false, [], task.Version), admin);
+        Assert.Equal("", task.DevelopmentStage);
+        Assert.Equal("", task.DevelopmentTriageStage);
+    }
+
+    [Fact]
+    public async Task Sending_an_ordinary_task_to_development_moves_it_to_the_development_department_in_triage()
+    {
+        await using var db = CreateContext(); var (service, admin) = await InitializeAsync(db);
+        var department = await db.TaskDepartments.SingleAsync(x => x.Name == "Suporte");
+        var developmentDepartment = await db.TaskDepartments.SingleAsync(x => x.Name == TaskService.DevelopmentDepartmentName);
+        var (_, regular) = await DevelopmentTypesAsync(db, service, admin);
+        var created = await service.CreateAsync(NewTask("Ajuste pedido pelo comercial", regular.Id, department.Id), admin);
+        var task = await db.CorporateTasks.SingleAsync(x => x.Id == created.Id);
+        var workItemsBefore = await db.WorkItems.CountAsync();
+
+        Assert.Equal(409, (await Assert.ThrowsAsync<DomainException>(() =>
+            service.SendToDevelopmentAsync(new(task.Id, task.Version - 1), admin))).StatusCode);
+        await service.SendToDevelopmentAsync(new(task.Id, task.Version), admin);
+
+        Assert.Equal(TaskService.DevelopmentTriageStage, task.DevelopmentStage);
+        Assert.Equal(TaskService.DevelopmentInitialTriage, task.DevelopmentTriageStage);
+        Assert.Null(task.CompletedAt);
+        Assert.Equal(developmentDepartment.Id, task.CurrentDepartmentId);
+        Assert.Null(task.AssigneeUserId);
+        Assert.False((await db.TaskStatuses.SingleAsync(x => x.Id == task.StatusId)).IsFinal);
+        Assert.Contains(await db.TaskTransfers.ToArrayAsync(), x => x.TaskId == task.Id
+            && x.FromDepartmentId == department.Id && x.ToDepartmentId == developmentDepartment.Id);
+        Assert.Equal(workItemsBefore, await db.WorkItems.CountAsync());
+        Assert.Contains(await db.TaskHistory.ToArrayAsync(), x => x.TaskId == task.Id && x.EventType == "development_sent");
+        await Assert.ThrowsAsync<DomainException>(() => service.SendToDevelopmentAsync(new(task.Id, task.Version), admin));
+
+        // A equipe de TI enxerga e movimenta a tarefa encaminhada, mesmo o tipo não sendo de Desenvolvimento.
+        var developer = new AppUser { Email = "dev-sent@test", DisplayName = "Dev", CreatedBy = "tests" };
+        db.Users.Add(developer); await db.SaveChangesAsync();
+        var devActor = new ActorContext(developer.Email, developer.DisplayName, "Colaborador", "", [new("ti", true, false, true, false, false)]);
+        var visible = Assert.Single((await service.GetModuleAsync(devActor)).Tasks);
+        Assert.True(visible.IsDevelopment);
+        await service.MoveDevelopmentAsync(new(task.Id, "Ajuste", "", task.Version), devActor);
+        Assert.Equal("Ajuste", task.DevelopmentStage);
+    }
+
+    [Fact]
+    public async Task Only_the_development_coordinator_triages_a_task_choosing_type_assignee_and_version()
+    {
+        await using var db = CreateContext(); var (service, admin) = await InitializeAsync(db);
+        var support = await db.TaskDepartments.SingleAsync(x => x.Name == "Suporte");
+        var developmentDepartment = await db.TaskDepartments.SingleAsync(x => x.Name == TaskService.DevelopmentDepartmentName);
+        var (_, regular) = await DevelopmentTypesAsync(db, service, admin);
+        var created = await service.CreateAsync(NewTask("Erro na agenda", regular.Id, support.Id), admin);
+        var task = await db.CorporateTasks.SingleAsync(x => x.Id == created.Id);
+        await service.SendToDevelopmentAsync(new(task.Id, task.Version), admin);
+
+        var coordinator = new AppUser { Email = "dev-coord@test", DisplayName = "Coordenador Dev", CreatedBy = "tests" };
+        var developer = new AppUser { Email = "dev-member@test", DisplayName = "Desenvolvedor", CreatedBy = "tests" };
+        db.Users.AddRange(coordinator, developer);
+        db.UserDepartments.AddRange(
+            new() { UserId = coordinator.Id, DepartmentId = developmentDepartment.Id, IsCoordinator = true },
+            new() { UserId = developer.Id, DepartmentId = developmentDepartment.Id });
+        var release = new WorkItem { Module = "ti", RecordType = "Versão", Title = "202612.0001", Status = "Planejada", CreatedBy = "tests",
+            Description = "{\"kind\":\"developmentRelease\"}" };
+        db.WorkItems.Add(release);
+        await db.SaveChangesAsync();
+        var coordinatorActor = new ActorContext(coordinator.Email, coordinator.DisplayName, "Colaborador", "", [new("ti", true, false, true, false, false)]);
+        var developerActor = new ActorContext(developer.Email, developer.DisplayName, "Colaborador", "", [new("ti", true, false, true, false, false)]);
+
+        Assert.True((await service.GetModuleAsync(coordinatorActor)).CanTriageDevelopment);
+        Assert.False((await service.GetModuleAsync(developerActor)).CanTriageDevelopment);
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.TriageDevelopmentAsync(
+            new(task.Id, developer.Id, "Bug", "Ajuste", null, task.Version), developerActor))).StatusCode);
+        await Assert.ThrowsAsync<DomainException>(() => service.TriageDevelopmentAsync(
+            new(task.Id, developer.Id, "Outro", "Ajuste", null, task.Version), coordinatorActor));
+
+        await service.TriageDevelopmentAsync(new(task.Id, developer.Id, "Bug", "Ajuste", release.Id, task.Version), coordinatorActor);
+
+        Assert.Equal(developer.Id, task.AssigneeUserId);
+        Assert.Equal("Ajuste", task.DevelopmentStage);
+        Assert.Equal(release.Id, task.DevelopmentVersionId);
+        Assert.Null(task.CompletedAt);
+        Assert.Contains(await db.TaskHistory.ToArrayAsync(), x => x.TaskId == task.Id && x.EventType == "development_triaged");
+        // Fora da triagem, não dá para triar de novo.
+        await Assert.ThrowsAsync<DomainException>(() => service.TriageDevelopmentAsync(
+            new(task.Id, developer.Id, "Bug", "Ajuste", null, task.Version), coordinatorActor));
+    }
+
     private static async Task<(TaskService Service, ActorContext Actor)> InitializeAsync(
         OperationsDbContext db,
         ITaskFileStorage? storage = null)

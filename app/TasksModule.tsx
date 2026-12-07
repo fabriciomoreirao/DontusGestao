@@ -107,6 +107,7 @@ export type TaskModuleData = {
   slaPolicies: Sla[];
   collaborators: Collaborator[];
   notifications: Notification[];
+  canTriageDevelopment?: boolean;
 };
 export type CatalogSection =
   | "departments"
@@ -121,6 +122,14 @@ const TaskCatalogActions = createContext<{
   remove: (catalog: string, id: string, label: string) => Promise<void>;
   toggle: (catalog: string, id: string, label: string) => Promise<void>;
 } | null>(null);
+
+const developmentStageLabel = (task: {
+  developmentStage?: string;
+  developmentTriageStage?: string;
+}) =>
+  task.developmentStage === "Aguardando triagem"
+    ? `Desenvolvimento · Triagem: ${task.developmentTriageStage || "Recebida"}`
+    : `Desenvolvimento · ${task.developmentStage}`;
 
 const mergeSelectedFiles = (current: File[], incoming: File[]) => {
   const files = [...current];
@@ -188,6 +197,10 @@ type CorporateTask = {
   }>;
   participantUserIds: string[];
   approverUserId?: string | null;
+  isDevelopment?: boolean;
+  developmentStage?: string;
+  developmentTriageStage?: string;
+  developmentVersionId?: string | null;
 };
 type Department = {
   approverUserId?: string | null;
@@ -229,6 +242,7 @@ type TaskType = {
   departmentIds: string[];
   allowedStatusIds: string[];
   active: boolean;
+  isDevelopment?: boolean;
 };
 type Sla = {
   id: string;
@@ -1099,6 +1113,15 @@ function Kanban({
                         <CircleDot size={13} />
                         <span>{task.typeName}</span>
                       </span>
+                      {task.isDevelopment && task.developmentStage && (
+                        <span
+                          className="task-card-type task-card-development"
+                          title="Tarefa no fluxo de Desenvolvimento"
+                        >
+                          <Code2 size={13} />
+                          <span>{developmentStageLabel(task)}</span>
+                        </span>
+                      )}
                       {taskPriorityRequest(task.history) && (
                         <Flag
                           className="task-priority-flag"
@@ -3042,7 +3065,18 @@ export function TaskDetail({
                     <Flag size={15} /> Gerar prioridade
                   </button>
                 )}
-                {linkedDevelopment || developmentSubtaskId ? (
+                {task.isDevelopment && task.developmentStage ? (
+                  <button
+                    className="task-dev-detail-action"
+                    type="button"
+                    title="Esta tarefa já está no fluxo de Desenvolvimento"
+                    onClick={() => {
+                      window.location.href = "/?mod=ti";
+                    }}
+                  >
+                    <Code2 size={15} /> {developmentStageLabel(task)}
+                  </button>
+                ) : linkedDevelopment || developmentSubtaskId ? (
                   <button
                     className="task-dev-detail-action"
                     type="button"
@@ -3872,6 +3906,7 @@ function TaskSettings({
             departmentIds: item.departmentIds,
             allowedStatusIds: item.allowedStatusIds,
             active: !item.active,
+            isDevelopment: item.isDevelopment ?? false,
           },
           item.active
             ? `${label} bloqueado temporariamente.`
@@ -4718,6 +4753,7 @@ function TaskTypeForm({
             ]),
           ],
           active: form.has("active"),
+          isDevelopment: form.has("isDevelopment"),
         });
       }}
     >
@@ -4823,6 +4859,21 @@ function TaskTypeForm({
           </label>
         ))}
       </fieldset>
+      <label className="catalog-field wide">
+        <span>
+          <input
+            name="isDevelopment"
+            type="checkbox"
+            defaultChecked={type?.isDevelopment ?? false}
+          />{" "}
+          Segue o fluxo de Desenvolvimento
+        </span>
+        <small>
+          Tarefas deste tipo entram direto na triagem de Desenvolvimento e
+          também continuam em Tarefas. Ao marcar um tipo existente, as tarefas
+          abertas dele vão para a triagem.
+        </small>
+      </label>
       <ActiveField value={type?.active} />
       {error && (
         <p className="wide" role="alert">

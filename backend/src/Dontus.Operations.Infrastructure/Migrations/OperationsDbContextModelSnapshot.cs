@@ -1617,6 +1617,19 @@ namespace Dontus.Operations.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("DevelopmentStage")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("DevelopmentTriageStage")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<Guid?>("DevelopmentVersionId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("DueAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1688,6 +1701,8 @@ namespace Dontus.Operations.Infrastructure.Migrations
                     b.HasIndex("CreatorUserId");
 
                     b.HasIndex("CustomerId");
+
+                    b.HasIndex("DevelopmentVersionId");
 
                     b.HasIndex("Number")
                         .IsUnique();
@@ -3498,6 +3513,9 @@ namespace Dontus.Operations.Infrastructure.Migrations
 
                     b.Property<Guid>("InitialStatusId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDevelopment")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Name")
                         .IsRequired()

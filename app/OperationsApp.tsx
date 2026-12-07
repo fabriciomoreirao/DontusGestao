@@ -4799,80 +4799,17 @@ export default function OperationsApp() {
                           busy={busy}
                           operate={operate}
                           onSendToDevelopment={async (task) => {
-                            const developmentTask = {
-                              kind: "developmentTask",
-                              sourceTaskId: task.id,
-                              sourceProtocol: task.protocol,
-                              sourceDepartment: task.departmentName,
-                              triageStage: "Recebida",
-                              processStage: "Aguardando triagem",
-                              sourceSnapshot: {
-                                description: task.description,
-                                status: task.statusName,
-                                type: task.typeName,
-                                priority: task.priorityName,
-                                responsible: task.assigneeName,
-                                attachments: task.attachments ?? [],
-                                comments: task.comments ?? [],
-                              },
-                              history: [
-                                {
-                                  text: `Tarefa ${task.protocol} enviada pela operação corporativa.`,
-                                  at: new Date().toISOString(),
-                                  by: data.user.displayName,
-                                },
-                              ],
-                            };
-                            const created = await operate(
+                            // A própria tarefa entra na triagem de Desenvolvimento:
+                            // não cria cópia e não conclui a tarefa.
+                            const sent = await operate(
                               {
-                                action: "createWorkItem",
-                                module: "ti",
-                                recordType: "Tarefa de desenvolvimento",
-                                title: task.title,
-                                customerName: task.customerName,
-                                owner:
-                                  task.creatorName || data.user.displayName,
-                                team: "Desenvolvimento",
-                                priority: "P3",
-                                amountCents: 0,
-                                description: JSON.stringify(developmentTask),
-                                originType: "task",
-                                originId: task.id,
+                                action: "sendTaskToDevelopment",
+                                taskId: task.id,
+                                version: task.version,
                               },
                               "Tarefa enviada para a triagem de Desenvolvimento.",
                             );
-                            if (!created) return false;
-                            const completedStatus =
-                              data.taskModule?.statuses.find(
-                                (status) =>
-                                  status.active &&
-                                  status.isFinal &&
-                                  (!status.departmentId ||
-                                    status.departmentId ===
-                                      task.currentDepartmentId),
-                              );
-                            if (completedStatus)
-                              await operate(
-                                {
-                                  action: "changeTaskStatus",
-                                  taskId: task.id,
-                                  statusId: completedStatus.id,
-                                  justification:
-                                    "Tarefa encaminhada para o time de Desenvolvimento.",
-                                  version: task.version,
-                                },
-                                "Tarefa concluída e acompanhada pelo time de Desenvolvimento.",
-                              );
-                            if (created.id)
-                              await operate(
-                                {
-                                  action: "addTaskComment",
-                                  taskId: task.id,
-                                  body: `Tarefa encaminhada para o time de Desenvolvimento. [TI:${created.id}]`,
-                                },
-                                "Vínculo com a subtarefa de TI criado.",
-                              );
-                            return created;
+                            return sent ? {} : false;
                           }}
                           uploadAttachments={uploadTaskAttachments}
                           deleteAttachment={deleteTaskAttachment}
