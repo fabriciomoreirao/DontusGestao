@@ -5,11 +5,64 @@ import {
   crmResponsible,
   crmResponsibleOptions,
   matchesCrmResponsible,
+  crmReassignmentOptions,
 } from "../lib/crm-responsibles.ts";
 import {
   waitingQueueSectorKey,
   waitingQueueSectorOptions,
 } from "../lib/waitingQueue.ts";
+
+test("retenção permite transferir para colegas ativos dos setores do responsável", () => {
+  const people = [
+    {
+      id: "ana",
+      displayName: "Ana",
+      active: true,
+      departmentId: "cs",
+      departmentName: "CS",
+      departmentIds: ["retencao"],
+    },
+    {
+      id: "bia",
+      displayName: "Bia",
+      active: true,
+      departmentId: "retencao",
+      departmentName: "Retenção",
+    },
+    { id: "caio", displayName: "Caio", active: true, departmentName: "  cs " },
+    {
+      id: "outra",
+      displayName: "Outra pessoa",
+      active: true,
+      departmentName: "Comercial",
+    },
+    {
+      id: "inativa",
+      displayName: "Inativa",
+      active: false,
+      departmentName: "CS",
+    },
+    {
+      id: "bloqueada",
+      displayName: "Bloqueada",
+      active: true,
+      departmentName: "CS",
+      blockedAt: "2026-12-07",
+    },
+  ];
+  assert.deepEqual(
+    crmReassignmentOptions(people, " ANA ").map((person) => person.id),
+    ["ana", "bia", "caio"],
+  );
+  assert.deepEqual(crmReassignmentOptions(people, "Responsável antigo"), []);
+  assert.deepEqual(
+    crmReassignmentOptions(
+      [...people, { ...people[0], id: "homonima" }],
+      "Ana",
+    ),
+    [],
+  );
+});
 
 test("retenção usa colaboradores ativos de CS inclusive vínculos secundários", () => {
   const person = {

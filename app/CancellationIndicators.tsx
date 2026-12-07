@@ -1,4 +1,5 @@
 "use client";
+import { cancellationStageLabel } from "@/lib/cancellation-stages";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import { inDateRange } from "@/lib/date-range";
 
@@ -49,7 +50,7 @@ const indicatorRecord = (entry: Entry) => ({
   record_type: "Solicitação de cancelamento",
   owner: cancellationReversalOwner(entry.detail, entry.item.owner),
   team: entry.item.team,
-  status: entry.item.status,
+  status: cancellationStageLabel(entry.item.status),
   amount_cents: entry.detail.monthlyValueCents,
   description: JSON.stringify(entry.detail),
   created_at: entry.detail.requestDate,
@@ -460,7 +461,9 @@ export default function CancellationIndicators({
                               ))}
                               <td>{entry.detail.reason}</td>
                               <td>{entry.detail.plan}</td>
-                              <td>{entry.item.status}</td>
+                              <td>
+                                {cancellationStageLabel(entry.item.status)}
+                              </td>
                               <td>{money(entry.detail.monthlyValueCents)}</td>
                             </tr>
                           ))}
