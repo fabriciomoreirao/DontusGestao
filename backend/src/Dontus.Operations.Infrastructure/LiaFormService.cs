@@ -77,6 +77,14 @@ public sealed partial class LiaFormService(OperationsDbContext db, IDataProtecti
         FollowupValidationPolicy.RequireEdit(workItem, actor);
         var form = await db.LiaForms.AsNoTracking().SingleOrDefaultAsync(x => x.Id == command.FormId && x.Active, ct)
             ?? throw new DomainException("Escolha um formulário ativo.");
+        // Um link por cliente e formulário: gerar de novo devolve o link já enviado,
+        // para não deixar um segundo link "pendente" quando o cliente já respondeu.
+        var existing = await db.LiaFormRequests.AsNoTracking()
+            .Where(x => x.WorkItemId == command.WorkItemId && x.FormId == form.Id)
+            .OrderByDescending(x => x.SubmittedAt.HasValue).ThenBy(x => x.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        if (existing is not null)
+            return new { existing.Id, token = protection.CreateProtector("lia-form-links-v1").Unprotect(existing.ProtectedToken), reused = true, submitted = existing.SubmittedAt.HasValue };
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
         var entry = new LiaFormRequest
         {
@@ -91,7 +99,7 @@ public sealed partial class LiaFormService(OperationsDbContext db, IDataProtecti
         };
         db.LiaFormRequests.Add(entry); Audit(actor.Email, "GenerateFormLink", entry.Id);
         await db.SaveChangesAsync(ct);
-        return new { entry.Id, token };
+        return new { entry.Id, token, reused = false, submitted = false };
     }
 
     public async Task<object> GetPublicAsync(string token, CancellationToken ct)

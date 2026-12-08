@@ -505,7 +505,30 @@ export function useLiaFormRequests() {
   return { requests, refresh, error };
 }
 
-export function LiaFormStatus({ requests }: { requests: LiaFormRequest[] }) {
+// Links repetidos do mesmo formulário (gerados antes da trava de um link por
+// cliente) não devem deixar o cliente "pendente": se algum foi respondido, vale
+// a resposta; senão, vale só o link mais recente.
+export function effectiveLiaFormRequests(requests: LiaFormRequest[]) {
+  const byForm = new Map<string, LiaFormRequest[]>();
+  for (const entry of requests)
+    byForm.set(entry.formId, [...(byForm.get(entry.formId) ?? []), entry]);
+  return [...byForm.values()].flatMap((group) => {
+    const answered = group.filter((entry) => entry.submittedAt);
+    if (answered.length) return answered;
+    return [
+      group.reduce((latest, entry) =>
+        entry.createdAt > latest.createdAt ? entry : latest,
+      ),
+    ];
+  });
+}
+
+export function LiaFormStatus({
+  requests: allRequests,
+}: {
+  requests: LiaFormRequest[];
+}) {
+  const requests = effectiveLiaFormRequests(allRequests);
   if (!requests.length)
     return (
       <span className="status-pill lia-form-status">
@@ -545,7 +568,10 @@ export function LiaClientForms({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [generated, setGenerated] = useState("");
+  const [reused, setReused] = useState<"" | "pending" | "submitted">("");
+  const visibleRequests = effectiveLiaFormRequests(requests);
   async function open() {
+    setReused("");
     setError("");
     setGenerated("");
     setMessage("");
@@ -569,11 +595,18 @@ export function LiaClientForms({
     setBusy(true);
     setError("");
     try {
-      const result = await api<{ token: string }>("/api/lia-forms/requests", {
+      const result = await api<{
+        token: string;
+        reused?: boolean;
+        submitted?: boolean;
+      }>("/api/lia-forms/requests", {
         workItemId,
         formId,
       });
       setGenerated(liaFormUrl(result.token));
+      setReused(
+        result.reused ? (result.submitted ? "submitted" : "pending") : "",
+      );
       await onRefresh();
     } catch (caught) {
       setError((caught as Error).message);
@@ -629,14 +662,16 @@ export function LiaClientForms({
           {error}
         </p>
       )}
-      {!requests.length && <p>Nenhum formulário enviado para este cliente.</p>}
+      {!visibleRequests.length && (
+        <p>Nenhum formulário enviado para este cliente.</p>
+      )}
       {
         <PaginatedItems
           label="formulários"
           source={["liaFormRequests", workItemId]}
           onRows={() => void onRefresh()}
         >
-          {requests.map((entry) => (
+          {visibleRequests.map((entry) => (
             <article className="lia-form-request" key={entry.id}>
               <div>
                 <a
@@ -700,8 +735,16 @@ export function LiaClientForms({
           {generated ? (
             <div className="lia-link-result">
               <CheckCircle2 />
-              <h3>Link gerado para {clientName}</h3>
-              <p>Envie este link ao cliente para preencher o formulário.</p>
+              <h3>
+                {reused ? "Link já existente" : "Link gerado"} para {clientName}
+              </h3>
+              <p>
+                {reused === "submitted"
+                  ? "Este cliente já respondeu este formulário. O link abaixo é o mesmo que foi enviado."
+                  : reused === "pending"
+                    ? "Este cliente já tinha um link deste formulário. Reaproveitamos o mesmo link para não duplicar."
+                    : "Envie este link ao cliente para preencher o formulário."}
+              </p>
               <input
                 aria-label="Link do formulário"
                 value={generated}

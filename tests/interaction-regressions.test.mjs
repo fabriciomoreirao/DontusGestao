@@ -697,7 +697,7 @@ test("mantém ficha, lembretes, desenvolvimento e indicadores integrados", async
   assertCode.match(reminders, /ReminderDetailModal/);
   assertCode.match(development, /DevelopmentTriageCompletePortal/);
   assertCode.match(development, /searchParams\.delete\("subtask"\)/);
-  assertCode.match(journeys, /<div className="journey-board">/);
+  assertCode.match(journeys, /className="standard-kanban lia-kanban"/);
   assertCode.match(compose, /TZ: America\/Sao_Paulo/);
   assertCode.match(css, /\.client-engagement-backdrop\.embedded-checklist/);
   assertCode.match(css, /\.employee-indicator-kpis/);

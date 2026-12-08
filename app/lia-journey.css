@@ -259,56 +259,6 @@
     font-size: 20px;
   }
 }
-.lia-journey-module .lia-workspace-tabs {
-  display: flex;
-  align-items: stretch;
-  gap: 10px;
-  width: 100%;
-  margin-bottom: 16px;
-}
-.lia-journey-module .lia-workspace-tabs > .journey-tabs {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  overflow: visible;
-}
-.lia-journey-module .lia-workspace-tabs > .journey-tabs > button {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  width: 100%;
-  min-height: 64px;
-  margin: 0;
-  padding: 9px 6px;
-  white-space: normal;
-  text-align: center;
-  font-size: 11px;
-  line-height: 1.3;
-}
-.lia-journey-module .lia-workspace-tabs > .view-switch {
-  flex: none;
-  align-self: center;
-  margin-left: auto;
-  display: flex;
-  gap: 3px;
-}
-.lia-journey-module .lia-workspace-tabs > .view-switch button {
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-}
-.lia-journey-module .lia-workspace-tabs > .lia-upload-completed {
-  flex: none;
-  align-self: center;
-  margin: 0;
-}
 .lia-journey-module .lia-compact-filters > label {
   flex: 2 1 300px;
 }
@@ -398,21 +348,6 @@
   justify-content: flex-end;
   gap: 10px;
 }
-@media (max-width: 900px) {
-  .lia-journey-module .lia-workspace-tabs > .journey-tabs {
-    grid-template-columns: repeat(8, minmax(110px, 1fr)) !important;
-    overflow-x: auto;
-  }
-  .lia-journey-module .lia-workspace-tabs {
-    flex-wrap: wrap;
-  }
-  .lia-journey-module .lia-workspace-tabs > .journey-tabs {
-    flex-basis: 100%;
-  }
-  .lia-journey-module .lia-workspace-tabs > .view-switch {
-    margin-left: auto;
-  }
-}
 .lia-prompt-bi-filters {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -468,57 +403,16 @@
 .lia-prompt-indicators .operation-bi-kpis {
   margin-top: 16px;
 }
-.lia-journey-module .lia-workspace-tabs > .journey-tabs {
-  display: grid !important;
-  min-width: 0 !important;
-}
-.lia-journey-module .lia-workspace-tabs > .journey-tabs > button {
-  min-width: 0 !important;
-  flex: initial !important;
-}
 .lia-summary-grid .lia-whatsapp-copy > .phone-link {
   display: inline-flex !important;
   flex-direction: row !important;
   align-items: center;
-}
-.lia-journey-module .lia-workspace-tabs > .journey-tabs {
-  align-items: stretch !important;
-}
-.lia-journey-module .lia-workspace-tabs > .journey-tabs > button {
-  align-self: stretch !important;
-  height: 100%;
-  min-height: 76px !important;
 }
 .lia-journey-module .journey-drawer-body > .lia-summary-grid {
   flex: 0 0 auto;
   min-height: 108px;
   max-height: none !important;
   overflow-y: hidden;
-}
-.lia-journey-module .lia-workspace-tabs > .journey-tabs > button {
-  flex-direction: row !important;
-  gap: 7px;
-  min-height: 50px !important;
-  padding: 9px 4px !important;
-}
-.lia-journey-module .journey-tabs .lia-tab-name {
-  min-width: 0;
-  font: inherit;
-  font-weight: 700;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-.lia-journey-module .journey-tabs .lia-tab-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  min-width: 21px;
-  height: 21px;
-  margin: 0;
-  padding: 0 5px;
-  line-height: 1;
-  font-size: 10px;
 }
 @media (max-width: 760px) {
   .lia-prompt-bi-filters {
@@ -827,6 +721,279 @@
   line-height: 1.5;
 }
 
+/* Kanban do Acompanhamento LIA: todas as etapas lado a lado. */
+.lia-journey-module .lia-kanban {
+  align-items: start;
+  padding-bottom: 6px;
+}
+.lia-journey-module .lia-kanban-column {
+  display: flex;
+  flex-direction: column;
+  min-height: 480px;
+  padding: 0;
+}
+.lia-journey-module .lia-kanban-column > .lia-upload-completed {
+  margin: 10px 10px 0;
+  justify-content: center;
+}
+.lia-journey-module .lia-kanban-cards {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+}
+/* Card no formato do card de Tarefas: compacto, só o essencial. */
+.app-shell .content .lia-journey-module .lia-kanban .lia-card {
+  display: grid;
+  gap: 6px;
+  max-width: none;
+  min-height: 188px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  font-size: 12.5px;
+}
+.lia-journey-module .lia-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.lia-journey-module .lia-card-title {
+  min-width: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+}
+.lia-journey-module .lia-card-form {
+  flex: none;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--muted) 8%, var(--surface));
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 850;
+  line-height: 14px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.lia-journey-module .lia-card-form.positive {
+  border-color: color-mix(in srgb, #16a34a 35%, var(--line));
+  background: color-mix(in srgb, #16a34a 9%, var(--surface));
+  color: #15803d;
+}
+.lia-journey-module .lia-card-form.warning {
+  border-color: color-mix(in srgb, #d97706 35%, var(--line));
+  background: color-mix(in srgb, #d97706 9%, var(--surface));
+  color: #b45309;
+}
+.lia-journey-module .lia-card-labels {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.lia-journey-module .lia-card-plan {
+  min-width: 0;
+  overflow: hidden;
+  padding: 4px 6px;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--line));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lia-journey-module .lia-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.lia-journey-module .lia-card-id {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 650;
+}
+.lia-journey-module .lia-card-idle {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 0;
+  border-radius: 6px;
+  color: #10b981;
+  font-size: 11px;
+  line-height: 13px;
+  white-space: nowrap;
+}
+.lia-journey-module .lia-card-idle svg {
+  flex: none;
+}
+.app-shell .content .lia-journey-module .lia-kanban .lia-card {
+  min-width: 0;
+  overflow: hidden;
+}
+.lia-journey-module .lia-card-idle.alert {
+  color: #d97706;
+}
+.app-shell .content .lia-journey-module .lia-card > footer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 7px 0 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 12px;
+}
+.lia-journey-module .lia-card-sector-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.lia-journey-module .lia-card-origin {
+  min-width: 0;
+  overflow: hidden;
+  padding: 4px 6px;
+  border-radius: 6px;
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lia-journey-module .lia-card-sector-value > b {
+  flex: none;
+  color: var(--ink);
+  font-size: 12px;
+}
+.lia-journey-module .lia-card-owner {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+.lia-journey-module .lia-card-owner > i {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #087fea, #14b4d4);
+  background-position: center;
+  background-size: cover;
+  color: white;
+}
+.lia-journey-module .lia-card-owner > span {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+/* Mesma exceção do card de Tarefas à regra global que força small em 12px. */
+.app-shell .main .lia-journey-module .lia-card-owner small {
+  color: var(--muted);
+  font-size: 10px !important;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  line-height: 11px;
+  text-transform: uppercase;
+}
+.lia-journey-module .lia-card-owner b {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lia-journey-module .lia-card-owner > svg {
+  color: var(--muted);
+}
+.lia-journey-module .lia-kanban .journey-card[draggable="true"] {
+  cursor: grab;
+}
+.lia-journey-module .lia-kanban .journey-card[draggable="true"]:active {
+  cursor: grabbing;
+}
+.lia-journey-module .lia-kanban .journey-card.dragging {
+  opacity: 0.42;
+  transform: scale(0.97);
+}
+.lia-journey-module .lia-kanban-empty {
+  margin: 6px 0 0;
+  padding: 18px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+.lia-journey-module .lia-kanban-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning, #f59e0b) 45%, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--warning, #f59e0b) 10%, var(--surface));
+  color: var(--ink);
+  font-size: 13px;
+}
+.lia-journey-module .lia-kanban-notice > button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.app-shell .content .lia-journey-module .journey-drawer .lia-name-edit,
+.app-shell .journey-drawer .lia-name-edit {
+  width: min(100%, 420px);
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 800;
+}
+
 .lia-client-name {
   display: flex;
   align-items: center;
@@ -856,4 +1023,461 @@
   align-items: center;
   justify-content: center;
   color: var(--primary);
+}
+
+.lia-journey-module .lia-card-heading > .lia-card-edit {
+  flex: none;
+  min-width: 26px;
+  min-height: 26px;
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  padding: 0;
+}
+.lia-journey-module .journey-drawer .lia-client-name .lia-name-edit {
+  flex: 1;
+}
+
+/* Teste: barra única com abas de responsável e filtros do acompanhamento LIA. */
+.app-shell .content .lia-journey-module .lia-toolbar {
+  margin: 0 0 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%), 0 6px 18px rgb(15 23 42 / 4%);
+}
+.app-shell .content .lia-journey-module .lia-tabs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.app-shell .content .lia-journey-module .lia-owner-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 2px;
+  flex-wrap: wrap;
+  min-width: 0;
+  overflow: visible;
+}
+.app-shell .content .lia-journey-module .lia-owner-tabs > button {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s ease;
+}
+.app-shell .content .lia-journey-module .lia-owner-tabs > button::after {
+  position: absolute;
+  right: 10px;
+  bottom: 0;
+  left: 10px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: transparent;
+  content: "";
+  transition: background-color 0.15s ease;
+}
+.app-shell .content .lia-journey-module .lia-owner-tabs > button:hover {
+  color: var(--ink);
+}
+.app-shell .content .lia-journey-module .lia-owner-tabs > button:focus {
+  outline: none;
+  box-shadow: none;
+}
+.app-shell
+  .content
+  .lia-journey-module
+  .lia-owner-tabs
+  > button:focus-visible {
+  border-radius: 8px;
+  outline: 2px solid var(--primary);
+  outline-offset: -4px;
+}
+.app-shell .content .lia-journey-module .lia-owner-tabs > button.active {
+  color: var(--primary);
+}
+.app-shell .content .lia-journey-module .lia-owner-tabs > button.active::after {
+  background: var(--primary);
+}
+.app-shell .content .lia-journey-module .lia-owner-tabs > button > b {
+  display: grid;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  place-items: center;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--muted) 12%, var(--surface));
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+.app-shell .content .lia-journey-module .lia-owner-tabs > button.active > b {
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  color: var(--primary);
+}
+.app-shell .content .lia-journey-module .lia-tabs-summary {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+}
+.app-shell .content .lia-journey-module .lia-result-count {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.app-shell .content .lia-journey-module .lia-result-count > b {
+  color: var(--ink);
+  font-weight: 800;
+}
+.app-shell .content .lia-journey-module .lia-view-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--muted) 6%, var(--surface));
+}
+.app-shell .content .lia-journey-module .lia-view-switch > button {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.app-shell .content .lia-journey-module .lia-view-switch > button.active {
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 12%);
+  color: var(--primary);
+}
+.app-shell
+  .content
+  .lia-journey-module
+  .lia-view-switch
+  > button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.app-shell .content .lia-journey-module .lia-filter-bar {
+  display: grid;
+  grid-template-columns:
+    minmax(240px, 1.6fr) repeat(4, minmax(140px, 1fr))
+    auto;
+  align-items: end;
+  gap: 12px;
+  margin: 0;
+  padding: 14px 16px 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.app-shell .content .lia-journey-module .lia-filter-bar > label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.app-shell .content .lia-journey-module .lia-filter-bar > label > span:first-child {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.app-shell .content .lia-journey-module .lia-filter-bar :is(select, input) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background-color: var(--surface);
+  box-shadow: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.app-shell .content .lia-journey-module .lia-filter-search-control {
+  position: relative;
+  display: block;
+}
+.app-shell .content .lia-journey-module .lia-filter-search-control > svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: var(--muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.app-shell .content .lia-journey-module .lia-filter-search-control > input {
+  padding-left: 36px;
+}
+.app-shell
+  .content
+  .lia-journey-module
+  .lia-filter-bar
+  :is(select, input):focus {
+  border-color: var(--primary);
+  outline: 3px solid color-mix(in srgb, var(--primary) 18%, transparent);
+  outline-offset: 0;
+}
+.app-shell .content .lia-journey-module .lia-filter-bar [aria-invalid="true"] {
+  border-color: var(--danger, #dc2626);
+}
+.app-shell .content .lia-journey-module .lia-filter-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.app-shell .content .lia-journey-module .lia-filter-clear:hover {
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  color: var(--primary);
+}
+.app-shell .content .lia-journey-module .lia-filter-clear:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+@media (max-width: 1200px) {
+  .app-shell .content .lia-journey-module .lia-filter-bar {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  }
+  .app-shell .content .lia-journey-module .lia-filter-bar > .lia-filter-search {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 820px) {
+  .app-shell .content .lia-journey-module .lia-tabs-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .app-shell .content .lia-journey-module .lia-tabs-summary {
+    justify-content: space-between;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+  }
+  .app-shell .content .lia-journey-module .lia-filter-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .app-shell .content .lia-journey-module .lia-filter-clear {
+    justify-content: center;
+    border: 1px solid var(--line);
+  }
+}
+@media (max-width: 520px) {
+  .app-shell .content .lia-journey-module .lia-filter-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app-shell .content .lia-journey-module .lia-owner-tabs > button {
+    min-height: 48px;
+  }
+}
+
+.app-shell .content .lia-journey-module .lia-validation-direct {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.app-shell .content .lia-journey-module .lia-validation-direct select {
+  box-sizing: border-box;
+  min-width: 170px;
+  height: 36px;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 32px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background-color: var(--surface);
+  box-shadow: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.app-shell .content .lia-journey-module .lia-validation-direct select:focus {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
+}
+.app-shell
+  .content
+  .lia-journey-module
+  .lia-validation-direct
+  .primary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  box-shadow: none;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.app-shell
+  .content
+  .lia-journey-module
+  .lia-validation-direct
+  .primary-button:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+}
+.app-shell .content .lia-journey-module .lia-validation-blocked {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.app-shell .content .lia-journey-module .lia-validation-blocked small {
+  color: var(--muted);
+}
+
+.lia-direct-modal {
+  width: min(640px, calc(100vw - 32px));
+}
+.lia-direct-summary {
+  display: grid;
+  grid-template-columns: auto 1.4fr 1fr 1fr 1fr;
+  align-items: center;
+  gap: 16px;
+  margin: 4px 0 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+.lia-direct-summary > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.lia-direct-summary small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.lia-direct-summary strong {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.lia-direct-avatar {
+  display: grid !important;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 800;
+}
+.lia-direct-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.lia-direct-options label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.lia-direct-options label.selected {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+}
+.lia-direct-options label strong {
+  flex: 1;
+}
+.lia-direct-options label b {
+  display: grid;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  place-items: center;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--muted) 14%, var(--surface));
+  font-size: 11px;
+}
+.lia-direct-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 12px;
+  list-style: none;
+}
+.lia-direct-flow li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lia-validation-direct-button {
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .lia-direct-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.app-shell .content .lia-journey-module .lia-validation-blocked .link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
