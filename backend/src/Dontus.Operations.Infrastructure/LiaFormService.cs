@@ -54,7 +54,12 @@ public sealed partial class LiaFormService(OperationsDbContext db, IDataProtecti
         var query = db.LiaFormRequests.AsNoTracking().AsQueryable();
         if (!actor.HasPermission(FollowupValidationPolicy.Screen, "view"))
             query = query.Where(entry => db.WorkItems.Any(item => item.Id == entry.WorkItemId && item.Status != "Validacao"));
-        if (workItemId.HasValue) query = query.Where(x => x.WorkItemId == workItemId.Value);
+        if (workItemId.HasValue)
+        {
+            // A ficha de um card mostra os formulários de todos os cards do mesmo cliente.
+            var ids = await LiaClientFormLinks.SameClientItemIdsAsync(db, workItemId.Value, ct);
+            query = query.Where(x => ids.Contains(x.WorkItemId));
+        }
         var entries = await query.OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
         var workItemIds = entries.Select(x => x.WorkItemId).Distinct().ToList();
         var clientNames = await db.WorkItems.AsNoTracking().Where(x => workItemIds.Contains(x.Id))
@@ -77,11 +82,12 @@ public sealed partial class LiaFormService(OperationsDbContext db, IDataProtecti
         FollowupValidationPolicy.RequireEdit(workItem, actor);
         var form = await db.LiaForms.AsNoTracking().SingleOrDefaultAsync(x => x.Id == command.FormId && x.Active, ct)
             ?? throw new DomainException("Escolha um formulário ativo.");
-        // Um link por cliente e formulário: gerar de novo devolve o link já enviado,
-        // para não deixar um segundo link "pendente" quando o cliente já respondeu.
+        // Um link por cliente (ID Dontus) e formulário, mesmo que o cliente tenha mais de
+        // um card: gerar de novo devolve o link já enviado, de preferência o respondido.
+        var sameClient = await LiaClientFormLinks.SameClientItemIdsAsync(db, command.WorkItemId, ct);
         var existing = await db.LiaFormRequests.AsNoTracking()
-            .Where(x => x.WorkItemId == command.WorkItemId && x.FormId == form.Id)
-            .OrderByDescending(x => x.SubmittedAt.HasValue).ThenBy(x => x.CreatedAt)
+            .Where(x => sameClient.Contains(x.WorkItemId) && x.FormId == form.Id)
+            .OrderByDescending(x => x.SubmittedAt.HasValue).ThenByDescending(x => x.CreatedAt)
             .FirstOrDefaultAsync(ct);
         // Só gera outro se o link pendente ficou desatualizado porque o modelo foi editado.
         if (existing is not null && (existing.SubmittedAt.HasValue || existing.QuestionsJson == form.QuestionsJson))
