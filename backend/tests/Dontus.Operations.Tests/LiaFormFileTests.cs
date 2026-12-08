@@ -120,6 +120,16 @@ public sealed class LiaFormFileTests
         Assert.Equal(Questions.Reverse().Select(q => q.Id), requests.OrderBy(x => x.CreatedAt).Last().Questions.Select(q => q.Id));
     }
 
+    [Fact]
+    public async Task Generating_again_reuses_the_existing_link_for_the_same_client_and_form()
+    {
+        await using var db = Context(); var service = new LiaFormService(db, new EphemeralDataProtectionProvider());
+        var (client, form, token) = await Setup(db, service);
+        var again = await service.GenerateAsync(new(client, form), Admin, default);
+        Assert.Equal(token, again.GetType().GetProperty("token")!.GetValue(again));
+        Assert.Single(await db.LiaFormRequests.AsNoTracking().ToListAsync());
+    }
+
     private sealed class Storage(bool unavailable) : ITaskFileStorage
     {
         public List<string> Deleted { get; } = [];

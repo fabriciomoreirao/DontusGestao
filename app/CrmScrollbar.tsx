@@ -56,7 +56,9 @@ export default function CrmScrollbar() {
     const resize = new ResizeObserver(schedule);
     const bindBoards = () => {
       const next = Array.from(
-        workspace.querySelectorAll<HTMLElement>(".commercial-board"),
+        workspace.querySelectorAll<HTMLElement>(
+          ".commercial-board, .lia-kanban",
+        ),
       );
       if (
         next.length !== boards.length ||
@@ -93,7 +95,7 @@ export default function CrmScrollbar() {
       ref={scrollbarRef}
       className="crm-native-scrollbar"
       role="region"
-      aria-label="Rolagem horizontal do CRM"
+      aria-label="Rolagem horizontal do kanban"
       tabIndex={0}
       hidden
       onScroll={(event) => {
