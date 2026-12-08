@@ -48,6 +48,7 @@ import {
   LiaFormStatus,
   effectiveLiaFormRequests,
   useLiaFormRequests,
+  type LiaFormRequest,
 } from "@/app/LiaForms";
 import LiaPromptAdjustmentsModule from "@/app/LiaPromptAdjustmentsModule";
 import {
@@ -221,6 +222,28 @@ export function LiaJourneyModule(props: CommonProps) {
     refresh: refreshForms,
     error: formsError,
   } = useLiaFormRequests();
+  // O formulário vale por cliente (ID Dontus): um cliente pode ter mais de um card,
+  // e o link respondido em qualquer um deles conta para todos.
+  const requestsFor = useMemo(() => {
+    const clientOf = new Map<string, string>();
+    for (const i of items) {
+      if (i.module !== "lia") continue;
+      const client = String(parseDetail(i.description).clientId ?? "").trim();
+      if (client) clientOf.set(i.id, client);
+    }
+    const byClient = new Map<string, LiaFormRequest[]>();
+    const byItem = new Map<string, LiaFormRequest[]>();
+    for (const entry of formRequests) {
+      const client = clientOf.get(entry.workItemId);
+      const map = client ? byClient : byItem;
+      const key = client || entry.workItemId;
+      map.set(key, [...(map.get(key) ?? []), entry]);
+    }
+    return (id: string): LiaFormRequest[] => {
+      const client = clientOf.get(id);
+      return (client ? byClient.get(client) : byItem.get(id)) ?? [];
+    };
+  }, [items, formRequests]);
   const reminderFilter = useReminderFilter("lia");
   const records = useMemo(
     () =>
@@ -492,10 +515,7 @@ export function LiaJourneyModule(props: CommonProps) {
   }
   async function confirmValidation(item: Item, owner: string, liaPlan: string) {
     const detail = parseDetail(item.description);
-    if (
-      !detail.validationConfirmedAt ||
-      !formRequests.some((entry) => entry.workItemId === item.id)
-    )
+    if (!detail.validationConfirmedAt || !requestsFor(item.id).length)
       return false;
     const next = {
       ...detail,
@@ -534,8 +554,7 @@ export function LiaJourneyModule(props: CommonProps) {
     if (!item || !canValidate || item.status !== "Validacao") return false;
     const detail = parseDetail(item.description);
     const plan = liaContractedPlan(detail);
-    if (!plan || !formRequests.some((entry) => entry.workItemId === item.id))
-      return false;
+    if (!plan || !requestsFor(item.id).length) return false;
     if (detail.validationConfirmedAt)
       return confirmValidation(item, owner, plan);
     const at = new Date().toISOString();
@@ -1007,9 +1026,7 @@ export function LiaJourneyModule(props: CommonProps) {
               whatsapp: detail.whatsapp || "",
               enteredAt: detail.startDate || item.created_at,
               owner: item.owner,
-              requests: formRequests.filter(
-                (entry) => entry.workItemId === item.id,
-              ),
+              requests: requestsFor(item.id),
             };
           })}
           owners={liaOwners}
@@ -1091,11 +1108,7 @@ export function LiaJourneyModule(props: CommonProps) {
                         })}
                       </td>
                       <td>
-                        <LiaFormStatus
-                          requests={formRequests.filter(
-                            (entry) => entry.workItemId === item.id,
-                          )}
-                        />
+                        <LiaFormStatus requests={requestsFor(item.id)} />
                       </td>
                       <td>
                         <PhoneLink phone={detail.whatsapp || "Não informado"} />
@@ -1267,11 +1280,7 @@ export function LiaJourneyModule(props: CommonProps) {
                             d.startDate ||
                             item.created_at;
                           const formState = liaCardFormState(
-                            effectiveLiaFormRequests(
-                              formRequests.filter(
-                                (entry) => entry.workItemId === item.id,
-                              ),
-                            ),
+                            effectiveLiaFormRequests(requestsFor(item.id)),
                           );
                           return (
                             <article
@@ -1506,9 +1515,7 @@ export function LiaJourneyModule(props: CommonProps) {
               <LiaClientForms
                 workItemId={selected.id}
                 clientName={selected.customer_name || selected.title}
-                requests={formRequests.filter(
-                  (entry) => entry.workItemId === selected.id,
-                )}
+                requests={requestsFor(selected.id)}
                 canEdit={selectedCanEdit}
                 onRefresh={refreshForms}
               />
@@ -1643,9 +1650,7 @@ export function LiaJourneyModule(props: CommonProps) {
                   catalogs={catalogs}
                   busy={busy}
                   canAssign={canAssignValidation}
-                  hasForm={formRequests.some(
-                    (entry) => entry.workItemId === selected.id,
-                  )}
+                  hasForm={requestsFor(selected.id).length > 0}
                   checked={Boolean(
                     parseDetail(selected.description).validationConfirmedAt,
                   )}
@@ -1807,17 +1812,14 @@ export function LiaJourneyModule(props: CommonProps) {
                     disabled={
                       busy ||
                       (!canCoordinate &&
-                        formRequests.some(
-                          (entry) =>
-                            entry.workItemId === selected.id &&
-                            entry.submittedAt,
+                        requestsFor(selected.id).some(
+                          (entry) => entry.submittedAt,
                         ))
                     }
                     title={
                       !canCoordinate &&
-                      formRequests.some(
-                        (entry) =>
-                          entry.workItemId === selected.id && entry.submittedAt,
+                      requestsFor(selected.id).some(
+                        (entry) => entry.submittedAt,
                       )
                         ? "Somente coordenadores podem excluir cards com formulário preenchido"
                         : undefined
