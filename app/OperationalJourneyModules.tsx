@@ -46,6 +46,7 @@ import type { AgendaModuleData } from "@/app/AgendaModule";
 import {
   LiaClientForms,
   LiaFormStatus,
+  effectiveLiaFormRequests,
   useLiaFormRequests,
 } from "@/app/LiaForms";
 import LiaPromptAdjustmentsModule from "@/app/LiaPromptAdjustmentsModule";
@@ -1266,8 +1267,10 @@ export function LiaJourneyModule(props: CommonProps) {
                             d.startDate ||
                             item.created_at;
                           const formState = liaCardFormState(
-                            formRequests.filter(
-                              (entry) => entry.workItemId === item.id,
+                            effectiveLiaFormRequests(
+                              formRequests.filter(
+                                (entry) => entry.workItemId === item.id,
+                              ),
                             ),
                           );
                           return (
