@@ -3,13 +3,21 @@ import { useState } from "react";
 import {
   ArrowRight,
   Check,
+  Copy,
   ExternalLink,
+  FileText,
+  Link as LinkIcon,
   Send,
   UserRound,
   X,
 } from "lucide-react";
 import PhoneLink from "@/app/PhoneLink";
-import { LiaFormStatus, type LiaFormRequest } from "@/app/LiaForms";
+import {
+  LiaFormStatus,
+  effectiveLiaFormRequests,
+  liaFormUrl,
+  type LiaFormRequest,
+} from "@/app/LiaForms";
 import { formatMoney } from "@/lib/money";
 
 export type LiaValidationRow = {
@@ -70,6 +78,7 @@ export default function LiaValidationList({
             <th>WhatsApp</th>
             <th>Formulário</th>
             <th>Responsável</th>
+            <th>Detalhes</th>
           </tr>
         </thead>
         <tbody>
@@ -128,6 +137,9 @@ export default function LiaValidationList({
                     ) : null}
                   </span>
                 </td>
+                <td>
+                  <ValidationTools row={row} onOpen={onOpen} />
+                </td>
               </tr>
             );
           })}
@@ -146,6 +158,78 @@ export default function LiaValidationList({
         />
       )}
     </div>
+  );
+}
+
+/** Atalhos de apoio: gerar/copiar o link do forms, ver respostas e abrir a ficha. */
+function ValidationTools({
+  row,
+  onOpen,
+}: {
+  row: LiaValidationRow;
+  onOpen: (id: string) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState("");
+  const link = effectiveLiaFormRequests(row.requests)[0];
+  const answered = row.requests.some((entry) => entry.submittedAt);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(liaFormUrl(link.token));
+      setCopied(true);
+      setError("");
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setError("Não foi possível copiar. Abra a ficha.");
+    }
+  }
+  return (
+    <span className="lia-validation-tools">
+      {link ? (
+        <button
+          type="button"
+          className="secondary-button compact"
+          onClick={() => void copy()}
+        >
+          <Copy size={13} /> {copied ? "Link copiado" : "Copiar link"}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="secondary-button compact"
+          onClick={() => onOpen(row.id)}
+        >
+          <LinkIcon size={13} /> Gerar link
+        </button>
+      )}
+      {answered ? (
+        <a
+          className="secondary-button compact"
+          href={`/lia-form-responses/${row.id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <FileText size={13} /> Respostas
+        </a>
+      ) : (
+        <button
+          type="button"
+          className="secondary-button compact"
+          disabled
+          title="O cliente ainda não respondeu o formulário."
+        >
+          <FileText size={13} /> Respostas
+        </button>
+      )}
+      <button
+        type="button"
+        className="secondary-button compact"
+        onClick={() => onOpen(row.id)}
+      >
+        <ExternalLink size={13} /> Ficha
+      </button>
+      {error && <small className="form-error">{error}</small>}
+    </span>
   );
 }
 

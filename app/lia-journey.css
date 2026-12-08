@@ -1481,3 +1481,20 @@
   font-weight: 700;
   cursor: pointer;
 }
+
+.app-shell .content .lia-journey-module .lia-validation-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.app-shell
+  .content
+  .lia-journey-module
+  .lia-validation-tools
+  .secondary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
