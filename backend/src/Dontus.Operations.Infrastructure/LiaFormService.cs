@@ -83,7 +83,8 @@ public sealed partial class LiaFormService(OperationsDbContext db, IDataProtecti
             .Where(x => x.WorkItemId == command.WorkItemId && x.FormId == form.Id)
             .OrderByDescending(x => x.SubmittedAt.HasValue).ThenBy(x => x.CreatedAt)
             .FirstOrDefaultAsync(ct);
-        if (existing is not null)
+        // Só gera outro se o link pendente ficou desatualizado porque o modelo foi editado.
+        if (existing is not null && (existing.SubmittedAt.HasValue || existing.QuestionsJson == form.QuestionsJson))
             return new { existing.Id, token = protection.CreateProtector("lia-form-links-v1").Unprotect(existing.ProtectedToken), reused = true, submitted = existing.SubmittedAt.HasValue };
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
         var entry = new LiaFormRequest
