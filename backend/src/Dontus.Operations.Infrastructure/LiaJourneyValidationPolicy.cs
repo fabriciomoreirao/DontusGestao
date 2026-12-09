@@ -30,7 +30,7 @@ internal static class LiaJourneyValidationPolicy
         if (confirming)
         {
             if (item.Status != "Validacao" || !(owns || queue || validator)) throw new DomainException("Confira os dados na etapa de validação.", 403);
-            if (!await db.LiaFormRequests.AnyAsync(request => request.WorkItemId == item.Id, ct))
+            if (!await LiaClientFormLinks.HasRequestAsync(db, item.Id, ct))
                 throw new DomainException("Gere o link do formulário e envie ao cliente antes de conferir os dados.", 409);
             if (Text(next, "liaPlan").Trim() == "") throw new DomainException("Confira o plano LIA contratado.");
             next["validationConfirmedAt"] = DateTimeOffset.UtcNow.ToString("O");
@@ -44,7 +44,7 @@ internal static class LiaJourneyValidationPolicy
         if (assigning)
         {
             if (!owns && !queue && !validator) throw new DomainException("Somente o responsável atual pelo card pode alterar o responsável.", 403);
-            if (item.Status == "Validacao" && (!Checked(old) || !await db.LiaFormRequests.AnyAsync(request => request.WorkItemId == item.Id, ct)))
+            if (item.Status == "Validacao" && (!Checked(old) || !await LiaClientFormLinks.HasRequestAsync(db, item.Id, ct)))
                 throw new DomainException("Confira os dados antes de direcionar para o responsável.", 409);
             if (!await db.Users.AnyAsync(user => user.Active && user.BlockedAt == null && user.DisplayName == command.Owner!.Trim(), ct))
                 throw new DomainException("Selecione um colaborador ativo para assumir o acompanhamento LIA.");
