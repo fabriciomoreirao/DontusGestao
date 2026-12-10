@@ -53,11 +53,19 @@ import { beginKanbanDrag, readKanbanDrop } from "@/lib/kanban-drag";
 import {
   crmResponsible,
   crmResponsibleOptions,
+  crmReassignmentOptions,
   isCsEmployee,
   matchesCrmResponsible,
 } from "@/lib/crm-responsibles";
 
 import { liaContractedPlan } from "@/lib/lia-journey";
+import {
+  CANCELLATION_STAGE_CATALOG,
+  CANCELLATION_STAGE_ORDER_CATALOG,
+  buildCancellationStages,
+  cancellationStageOrderEntry,
+  moveCancellationStage,
+} from "@/lib/cancellation-stages";
 import LiaPlanField from "@/app/LiaPlanField";
 import {
   directSaleClientId,
@@ -137,6 +145,7 @@ import {
   Clock3,
   Command,
   Database,
+  GripVertical,
   Eye,
   EyeOff,
   FileCheck2,
@@ -2376,8 +2385,11 @@ export default function OperationsApp() {
     mutationRevision.current += 1;
     setBusy(true);
     try {
-      const { requireConfirmation: _requireConfirmation, ...requestPayload } =
-        payload;
+      const {
+        requireConfirmation: _requireConfirmation,
+        skipConfirmation: _skipConfirmation,
+        ...requestPayload
+      } = payload;
       const response = await fetch("/api/operations", {
         method: "POST",
         headers: {
@@ -2964,7 +2976,9 @@ export default function OperationsApp() {
           // Atualizações rápidas (comentários, status, kanban e marcações) são aplicadas diretamente.
           // A confirmação central fica restrita a exclusões e edições abertas pelos botões dos cards.
           const requiresConfirmation =
-            action.startsWith("delete") || payload.requireConfirmation === true;
+            payload.skipConfirmation !== true &&
+            (action.startsWith("delete") ||
+              payload.requireConfirmation === true);
           if (!requiresConfirmation) {
             void executeOperation(payload, success).then(resolve);
             return;
@@ -10958,6 +10972,7 @@ const CANCELLATION_CATALOGS = [
   ["cancellationReason", "Motivos de cancelamento"],
   ["cancellationCommunicationType", "Tipos de comunicação"],
   ["cancellationChecklist", "Tipos de checklist"],
+  ["cancellationStage", "Etapas do kanban"],
 ] as const;
 const HR_CATALOGS = [
   ["hrCommunicationType", "Tipos de comunicação"],
@@ -11204,6 +11219,12 @@ function CommercialCatalogsView({
       </div>
       {scope === "lia" && catalog === "liaForms" ? (
         <LiaFormsSettings />
+      ) : scope === "cancellation" && catalog === "cancellationStage" ? (
+        <CancellationStagesSettings
+          catalogs={catalogs}
+          busy={busy}
+          onOperate={onOperate}
+        />
       ) : (
         <section className="agenda-catalog-card">
           <div className="agenda-catalog-head">
@@ -11301,6 +11322,175 @@ function CommercialCatalogsView({
         />
       )}
     </>
+  );
+}
+
+function CancellationStagesSettings({
+  catalogs,
+  busy,
+  onOperate,
+}: {
+  catalogs: CustomerCatalogOption[];
+  busy: boolean;
+  onOperate: (
+    payload: Record<string, unknown>,
+    success: string,
+  ) => Promise<OperationResult>;
+}) {
+  const stages = buildCancellationStages(catalogs);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [color, setColor] = useState(commercialColors[9]);
+  const [error, setError] = useState("");
+  const orderEntry = cancellationStageOrderEntry(catalogs);
+  const saveOrder = (ids: string[]) =>
+    onOperate(
+      {
+        action: "saveCustomerCatalog",
+        id: orderEntry?.id,
+        catalog: CANCELLATION_STAGE_ORDER_CATALOG,
+        name: "Ordem das etapas",
+        catalogDescription: JSON.stringify({ order: ids }),
+        active: true,
+      },
+      "Ordem das etapas atualizada.",
+    );
+  const drop = (target: string) => {
+    const from = dragId;
+    setDragId(null);
+    setOverId(null);
+    if (!from || from === target || busy) return;
+    void saveOrder(
+      moveCancellationStage(
+        stages.map((stage) => stage.id),
+        from,
+        target,
+      ),
+    );
+  };
+  const add = async () => {
+    const value = name.trim();
+    if (!value) return setError("Informe o nome da etapa.");
+    if (stages.some((stage) => stage.id.toLowerCase() === value.toLowerCase()))
+      return setError("Já existe uma etapa com este nome.");
+    setError("");
+    const ids = [...stages.map((stage) => stage.id), value];
+    const created = await onOperate(
+      {
+        action: "saveCustomerCatalog",
+        catalog: CANCELLATION_STAGE_CATALOG,
+        name: value,
+        catalogDescription: JSON.stringify({ color }),
+        active: true,
+      },
+      "Etapa criada.",
+    );
+    if (!created) return;
+    setName("");
+    await saveOrder(ids);
+  };
+  return (
+    <section className="agenda-catalog-card cancellation-stage-settings">
+      <div className="agenda-catalog-head">
+        <div>
+          <span className="eyebrow">CANCELAMENTOS</span>
+          <h2>Etapas do kanban</h2>
+          <p>
+            Crie novas etapas e arraste para definir a ordem em que aparecem. As
+            etapas padrão não podem ser excluídas.
+          </p>
+        </div>
+      </div>
+      <form
+        className="cancellation-stage-add"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void add();
+        }}
+      >
+        <input
+          value={name}
+          maxLength={60}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Nome da nova etapa"
+          aria-label="Nome da nova etapa"
+        />
+        <span className="cancellation-stage-colors">
+          {commercialColors.map((entry) => (
+            <button
+              type="button"
+              key={entry}
+              className={entry === color ? "active" : ""}
+              style={{ background: entry }}
+              aria-label={`Cor ${entry}`}
+              onClick={() => setColor(entry)}
+            />
+          ))}
+        </span>
+        <button className="primary-button" disabled={busy}>
+          <Plus size={16} /> Adicionar etapa
+        </button>
+      </form>
+      {error && <p className="cancellation-stage-error">{error}</p>}
+      <ol className="cancellation-stage-list">
+        {stages.map((stage) => (
+          <li
+            key={stage.id}
+            draggable={!busy}
+            className={[
+              dragId === stage.id ? "dragging" : "",
+              overId === stage.id && dragId !== stage.id ? "over" : "",
+              stage.active ? "" : "inactive",
+            ].join(" ")}
+            onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("text/plain", stage.id);
+              setDragId(stage.id);
+            }}
+            onDragOver={(event) => {
+              if (!dragId) return;
+              event.preventDefault();
+              setOverId(stage.id);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              drop(stage.id);
+            }}
+            onDragEnd={() => {
+              setDragId(null);
+              setOverId(null);
+            }}
+          >
+            <GripVertical size={17} className="grip" aria-hidden="true" />
+            <i style={{ background: stage.color }} />
+            <strong>{stage.label}</strong>
+            <small>{stage.builtin ? "Padrão" : "Personalizada"}</small>
+            {!stage.builtin && stage.catalogId && (
+              <button
+                type="button"
+                className="cancellation-stage-delete"
+                disabled={busy}
+                aria-label={`Excluir etapa ${stage.label}`}
+                title="Excluir etapa"
+                onClick={() =>
+                  void onOperate(
+                    {
+                      action: "deleteCustomerCatalog",
+                      id: stage.catalogId,
+                      skipConfirmation: true,
+                    },
+                    "Etapa excluída.",
+                  )
+                }
+              >
+                <Trash2 size={16} />
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -11553,6 +11743,8 @@ function CommercialCatalogModal({
             },
           ],
   );
+  const [dragStage, setDragStage] = useState<number | null>(null);
+  const [overStage, setOverStage] = useState<number | null>(null);
   const isProduct = catalog === "commercialProduct";
   const isFeature = [
     "csFeature",
@@ -11816,165 +12008,170 @@ function CommercialCatalogModal({
                   Defina a ordem, a cor e o comportamento de cada etapa.
                 </small>
               </div>
-              {stages.map((stage, index) => (
-                <div className="commercial-stage-wrap" key={index}>
-                  <div className="commercial-stage-row">
-                    <input
-                      value={stage.name}
-                      onChange={(event) =>
-                        setStages((items) =>
-                          items.map((current, currentIndex) =>
-                            currentIndex === index
-                              ? { ...current, name: event.target.value }
-                              : current,
-                          ),
-                        )
-                      }
-                      placeholder="Nome da etapa"
-                    />
-                    <input
-                      type="color"
-                      value={stage.color}
-                      onChange={(event) =>
-                        setStages((items) =>
-                          items.map((current, currentIndex) =>
-                            currentIndex === index
-                              ? { ...current, color: event.target.value }
-                              : current,
-                          ),
-                        )
-                      }
-                    />
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={stage.won}
-                        onChange={(event) =>
-                          setStages((items) =>
-                            items.map((current, currentIndex) =>
-                              currentIndex === index
-                                ? {
-                                    ...current,
-                                    won: event.target.checked,
-                                    lost: event.target.checked
-                                      ? false
-                                      : current.lost,
-                                  }
-                                : current,
-                            ),
-                          )
-                        }
-                      />{" "}
-                      Ganho
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={stage.lost}
-                        onChange={(event) =>
-                          setStages((items) =>
-                            items.map((current, currentIndex) =>
-                              currentIndex === index
-                                ? {
-                                    ...current,
-                                    lost: event.target.checked,
-                                    won: event.target.checked
-                                      ? false
-                                      : current.won,
-                                  }
-                                : current,
-                            ),
-                          )
-                        }
-                      />{" "}
-                      Perda
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={stage.automation}
-                        onChange={(event) =>
-                          setStages((items) =>
-                            items.map((current, currentIndex) =>
-                              currentIndex === index
-                                ? {
-                                    ...current,
-                                    automation: event.target.checked,
-                                  }
-                                : current,
-                            ),
-                          )
-                        }
-                      />{" "}
-                      Automação
-                    </label>
-                    {isCommercialFunnel && commercialArea === "crm" && (
-                      <label
-                        className="commercial-monthly-reset"
-                        title="Na próxima virada do mês, retira os cards antigos do Kanban. Histórico preservado na Lista e nos indicadores."
+              {stages.map((stage, index) => {
+                const patch = (changes: Partial<typeof stage>) =>
+                  setStages((items) =>
+                    items.map((current, currentIndex) =>
+                      currentIndex === index
+                        ? { ...current, ...changes }
+                        : current,
+                    ),
+                  );
+                return (
+                  <div
+                    className={[
+                      "commercial-stage-wrap",
+                      "commercial-stage-card",
+                      dragStage === index ? "dragging" : "",
+                      overStage === index && dragStage !== index ? "over" : "",
+                    ].join(" ")}
+                    key={index}
+                    draggable={dragStage === index}
+                    onDragStart={(event) => {
+                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData("text/plain", String(index));
+                    }}
+                    onDragOver={(event) => {
+                      if (dragStage === null) return;
+                      event.preventDefault();
+                      setOverStage(index);
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      const from = dragStage;
+                      setDragStage(null);
+                      setOverStage(null);
+                      if (from === null || from === index) return;
+                      setStages((items) => {
+                        const next = [...items];
+                        const [moved] = next.splice(from, 1);
+                        next.splice(index, 0, moved);
+                        return next;
+                      });
+                    }}
+                    onDragEnd={() => {
+                      setDragStage(null);
+                      setOverStage(null);
+                    }}
+                  >
+                    <div className="commercial-stage-row">
+                      <span
+                        className="commercial-stage-grip"
+                        title="Arraste para reordenar"
+                        onMouseDown={() => setDragStage(index)}
+                        onMouseUp={() => setDragStage(null)}
                       >
+                        <GripVertical size={17} />
+                      </span>
+                      <input
+                        type="color"
+                        className="commercial-stage-color"
+                        value={stage.color}
+                        aria-label="Cor da etapa"
+                        onChange={(event) =>
+                          patch({ color: event.target.value })
+                        }
+                      />
+                      <input
+                        className="commercial-stage-name"
+                        value={stage.name}
+                        onChange={(event) =>
+                          patch({ name: event.target.value })
+                        }
+                        placeholder="Nome da etapa"
+                      />
+                      <button
+                        type="button"
+                        className="commercial-stage-remove"
+                        aria-label="Remover etapa"
+                        onClick={() =>
+                          setStages((items) =>
+                            items.filter(
+                              (_, currentIndex) => currentIndex !== index,
+                            ),
+                          )
+                        }
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                    <div className="commercial-stage-options">
+                      <label className={stage.won ? "on" : ""}>
                         <input
                           type="checkbox"
-                          checked={Boolean(stage.resetMonthly)}
+                          checked={stage.won}
                           onChange={(event) =>
-                            setStages((items) =>
-                              items.map((current, i) =>
-                                i === index
-                                  ? {
-                                      ...current,
-                                      resetMonthly: event.target.checked,
-                                      resetMonthlySince: event.target.checked
-                                        ? current.resetMonthlySince ||
-                                          crmMonthNumber()
-                                        : undefined,
-                                    }
-                                  : current,
-                              ),
-                            )
+                            patch({
+                              won: event.target.checked,
+                              lost: event.target.checked ? false : stage.lost,
+                            })
                           }
                         />{" "}
-                        Zerar na virada do mês
+                        Ganho
+                      </label>
+                      <label className={stage.lost ? "on" : ""}>
+                        <input
+                          type="checkbox"
+                          checked={stage.lost}
+                          onChange={(event) =>
+                            patch({
+                              lost: event.target.checked,
+                              won: event.target.checked ? false : stage.won,
+                            })
+                          }
+                        />{" "}
+                        Perda
+                      </label>
+                      <label className={stage.automation ? "on" : ""}>
+                        <input
+                          type="checkbox"
+                          checked={stage.automation}
+                          onChange={(event) =>
+                            patch({ automation: event.target.checked })
+                          }
+                        />{" "}
+                        Automação
+                      </label>
+                      {isCommercialFunnel && commercialArea === "crm" && (
+                        <label
+                          className={stage.resetMonthly ? "on" : ""}
+                          title="Na próxima virada do mês, retira os cards antigos do Kanban. Histórico preservado na Lista e nos indicadores."
+                        >
+                          <input
+                            type="checkbox"
+                            checked={Boolean(stage.resetMonthly)}
+                            onChange={(event) =>
+                              patch({
+                                resetMonthly: event.target.checked,
+                                resetMonthlySince: event.target.checked
+                                  ? stage.resetMonthlySince || crmMonthNumber()
+                                  : undefined,
+                              })
+                            }
+                          />{" "}
+                          Zerar na virada do mês
+                        </label>
+                      )}
+                    </div>
+                    {stage.automation && (
+                      <label className="commercial-automation-rule">
+                        Criar alerta após{" "}
+                        <input
+                          type="number"
+                          min="1"
+                          value={stage.alertDays ?? 1}
+                          onChange={(event) =>
+                            patch({
+                              alertDays: Number(event.target.value) || 1,
+                            })
+                          }
+                        />{" "}
+                        dia(s) sem interação.
                       </label>
                     )}
-                    <button
-                      type="button"
-                      aria-label="Remover etapa"
-                      onClick={() =>
-                        setStages((items) =>
-                          items.filter(
-                            (_, currentIndex) => currentIndex !== index,
-                          ),
-                        )
-                      }
-                    >
-                      <Trash2 size={15} />
-                    </button>
                   </div>
-                  {stage.automation && (
-                    <label className="commercial-automation-rule">
-                      Criar alerta após{" "}
-                      <input
-                        type="number"
-                        min="1"
-                        value={stage.alertDays ?? 1}
-                        onChange={(event) =>
-                          setStages((items) =>
-                            items.map((current, currentIndex) =>
-                              currentIndex === index
-                                ? {
-                                    ...current,
-                                    alertDays: Number(event.target.value) || 1,
-                                  }
-                                : current,
-                            ),
-                          )
-                        }
-                      />{" "}
-                      dia(s) sem interação.
-                    </label>
-                  )}
-                </div>
-              ))}
+                );
+              })}
               <button
                 className="commercial-add-row"
                 type="button"
@@ -12457,6 +12654,7 @@ function CommercialLeadsModule({
   const [owner, setOwner] = useState("all");
   const [temperature, setTemperature] = useState("all");
   const [productFilter, setProductFilter] = useState("all");
+  const [retentionStatusFilter, setRetentionStatusFilter] = useState("all");
   const [reminderFilter, setReminderFilter] = useState("all");
   const now = useActivityClock();
   const remindersByLead = useMemo(() => {
@@ -12531,7 +12729,17 @@ function CommercialLeadsModule({
     const configured = allFunnels.filter(
       (entry) => entry.details.functionality === commercialFlowLabel(flow),
     );
-    return configured;
+    // Ordem preferida dos funis; os demais seguem depois na ordem original.
+    const preferred = ["vendas", "trafego pago", "modulos"];
+    const rank = (name: string) => {
+      const index = preferred.indexOf(
+        name.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase(),
+      );
+      return index < 0 ? preferred.length : index;
+    };
+    return [...configured].sort(
+      (a, b) => rank(a.entry.name) - rank(b.entry.name),
+    );
   }, [allFunnels, flow]);
   const activeFunnel =
     funnels.find((entry) => entry.entry.id === selectedFunnel) ?? funnels[0];
@@ -12572,6 +12780,15 @@ function CommercialLeadsModule({
             return false;
           if (!matchesCrmProduct(details?.products, productFilter))
             return false;
+          if (flow === "retention" && retentionStatusFilter !== "all") {
+            const current = details?.retentionStatus?.trim() ?? "";
+            if (
+              retentionStatusFilter === "__none__"
+                ? current
+                : current !== retentionStatusFilter
+            )
+              return false;
+          }
           const linked = remindersByLead.get(item.id) ?? [];
           if (
             reminderFilter === "today" &&
@@ -12591,6 +12808,7 @@ function CommercialLeadsModule({
       owner,
       temperature,
       productFilter,
+      retentionStatusFilter,
       query,
       period,
       remindersByLead,
@@ -12847,6 +13065,7 @@ function CommercialLeadsModule({
     setOwner("all");
     setTemperature("all");
     setProductFilter("all");
+    setRetentionStatusFilter("all");
     setReminderFilter("all");
     onPeriodChange(brasiliaMonthKey());
   };
@@ -13038,6 +13257,26 @@ function CommercialLeadsModule({
             ))}
         </select>
       </label>
+      {flow === "retention" && (
+        <label>
+          Status da retenção
+          <select
+            aria-label="Filtrar retenção por status"
+            value={retentionStatusFilter}
+            onChange={(event) => setRetentionStatusFilter(event.target.value)}
+          >
+            <option value="all">Todos os status</option>
+            {activeCatalogs
+              .filter((entry) => entry.catalog === "retentionStatus")
+              .map((entry) => (
+                <option value={entry.name} key={entry.id}>
+                  {entry.name}
+                </option>
+              ))}
+            <option value="__none__">Sem status definido</option>
+          </select>
+        </label>
+      )}
       <label>
         Lembretes
         <select
@@ -16770,6 +17009,8 @@ function CommercialLeadDrawer({
           <RetentionLeadEditModal
             item={item}
             lead={lead}
+            employees={employees}
+            currentUserName={currentUserName}
             busy={busy}
             onClose={() => setEditing(false)}
             onSave={async (payload) => {
@@ -19011,22 +19252,48 @@ function RetentionStatusPanel({
 function RetentionLeadEditModal({
   item,
   lead,
+  employees,
+  currentUserName,
   busy,
   onClose,
   onSave,
 }: {
   item: WorkItem;
   lead: CommercialLead;
+  employees: AssignmentEmployee[];
+  currentUserName?: string;
   busy: boolean;
   onClose: () => void;
   onSave: (payload: Record<string, unknown>) => Promise<OperationResult>;
 }) {
+  const currentOwner = crmResponsible(item);
+  const responsibleOptions = crmReassignmentOptions(employees, currentOwner);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (busy) return;
     const form = new FormData(event.currentTarget);
     const company = String(form.get("company") || "").trim();
+    const owner = String(form.get("owner") || currentOwner).trim();
+    if (
+      owner !== currentOwner &&
+      !responsibleOptions.some((person) => person.displayName === owner)
+    )
+      return;
     const next: CommercialLead = {
       ...lead,
+      seller: owner,
+      follows:
+        owner === currentOwner
+          ? lead.follows
+          : [
+              ...lead.follows,
+              {
+                type: "Responsável alterado",
+                text: `Responsável alterado de ${currentOwner} para ${owner}.`,
+                author: currentUserName || currentOwner,
+                createdAt: new Date().toISOString(),
+              },
+            ],
       clientId: String(form.get("clientId") || "").trim(),
       customer: company,
       entryDate: String(form.get("entryDate") || ""),
@@ -19036,6 +19303,7 @@ function RetentionLeadEditModal({
     void onSave({
       title: company,
       customerName: company,
+      owner,
       description: JSON.stringify(next),
     });
   };
@@ -19094,7 +19362,25 @@ function RetentionLeadEditModal({
         </label>
         <label>
           Responsável
-          <input readOnly value={lead.seller || item.owner} />
+          <SearchablePeopleSelect
+            name="owner"
+            searchLabel="Responsável pelo cliente de retenção"
+            defaultValue={currentOwner}
+            required
+            disabled={busy}
+          >
+            {!responsibleOptions.some(
+              (person) => person.displayName === currentOwner,
+            ) && <option value={currentOwner}>{currentOwner}</option>}
+            {responsibleOptions.map((person) => (
+              <option key={person.id} value={person.displayName}>
+                {person.displayName}
+              </option>
+            ))}
+          </SearchablePeopleSelect>
+          <small>
+            Selecione um colaborador ativo do mesmo setor do responsável atual.
+          </small>
         </label>
         <div className="form-actions wide">
           <button type="button" onClick={onClose}>

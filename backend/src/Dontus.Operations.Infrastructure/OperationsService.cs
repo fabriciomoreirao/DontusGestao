@@ -1815,7 +1815,7 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
                 !await db.Users.AnyAsync(user => user.Active && user.BlockedAt == null && user.DisplayName == item.Owner, cancellationToken))
                 throw new DomainException("Selecione um colaborador ativo como responsável pelo onboarding.", 409);
             if (item.Status == "Validacao" && command.NextStatus != item.Status && CommissionConfirmationService.Text(CommissionConfirmationService.Detail(item.Description), "kind") == "liaJourney"
-                && !await db.LiaFormRequests.AnyAsync(request => request.WorkItemId == item.Id, cancellationToken))
+                && !await LiaClientFormLinks.HasRequestAsync(db, item.Id, cancellationToken))
                 throw new DomainException("Gere e envie o formulário antes de encaminhar o cliente.", 409);
             item.Description = LiaJourneyTimeline.Normalize(item.Description, command.NextStatus, item, actor, command.Reason);
         }

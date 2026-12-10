@@ -120,6 +120,37 @@ public sealed class LiaFormFileTests
         Assert.Equal(Questions.Reverse().Select(q => q.Id), requests.OrderBy(x => x.CreatedAt).Last().Questions.Select(q => q.Id));
     }
 
+    [Fact]
+    public async Task Generating_again_reuses_the_existing_link_for_the_same_client_and_form()
+    {
+        await using var db = Context(); var service = new LiaFormService(db, new EphemeralDataProtectionProvider());
+        var (client, form, token) = await Setup(db, service);
+        var again = await service.GenerateAsync(new(client, form), Admin, default);
+        Assert.Equal(token, again.GetType().GetProperty("token")!.GetValue(again));
+        Assert.Single(await db.LiaFormRequests.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task A_second_card_of_the_same_client_reuses_the_answered_link_and_sees_it()
+    {
+        await using var db = Context(); var service = new LiaFormService(db, new EphemeralDataProtectionProvider());
+        var first = new WorkItem { Module = "lia", RecordType = "Projeto LIA", Status = "AguardandoKickoff", Title = "Clínica", CustomerName = "Clínica", CreatedBy = "admin", Description = """{"kind":"liaJourney","clientId":"210270"}""" };
+        var second = new WorkItem { Module = "lia", RecordType = "Projeto LIA", Status = "AguardandoKickoff", Title = "Clínica", CustomerName = "Clínica", CreatedBy = "admin", Description = """{"kind":"liaJourney","clientId":"210270"}""" };
+        var other = new WorkItem { Module = "lia", RecordType = "Projeto LIA", Status = "AguardandoKickoff", Title = "Outra", CustomerName = "Outra", CreatedBy = "admin", Description = """{"kind":"liaJourney","clientId":"999999"}""" };
+        db.WorkItems.AddRange(first, second, other); await db.SaveChangesAsync();
+        var formId = await service.SaveFormAsync(new(null, "Cadastro", "", true, [new("name", "Nome", "text", true, [])], null), Admin, default);
+        var token = JsonSerializer.SerializeToElement(await service.GenerateAsync(new(first.Id, formId), Admin, default)).GetProperty("token").GetString()!;
+        await service.SubmitAsync(token, new(new() { ["name"] = "Maria" }), default);
+
+        var again = JsonSerializer.SerializeToElement(await service.GenerateAsync(new(second.Id, formId), Admin, default));
+        Assert.Equal(token, again.GetProperty("token").GetString());
+        Assert.True(again.GetProperty("submitted").GetBoolean());
+        var seen = Assert.Single(await service.ListRequestsAsync(second.Id, Admin, default));
+        Assert.NotNull(seen.SubmittedAt);
+        Assert.Empty(await service.ListRequestsAsync(other.Id, Admin, default));
+        Assert.Single(await db.LiaFormRequests.AsNoTracking().ToListAsync());
+    }
+
     private sealed class Storage(bool unavailable) : ITaskFileStorage
     {
         public List<string> Deleted { get; } = [];

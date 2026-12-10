@@ -58004,3 +58004,222 @@ form:is(.modal, .modal-shell):not(.modal-side-panel):not(.suggestion-side-panel)
     display: none;
   }
 }
+
+.cancellation-stage-settings {
+  padding: 24px 28px 28px;
+}
+.cancellation-stage-settings .agenda-catalog-head {
+  padding: 0 0 18px;
+}
+.cancellation-stage-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+.cancellation-stage-add input {
+  flex: 1 1 240px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.cancellation-stage-colors {
+  display: flex;
+  gap: 8px;
+}
+.cancellation-stage-colors button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.cancellation-stage-colors button.active {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.cancellation-stage-error {
+  margin: -8px 0 14px;
+  color: #ef4444;
+  font-size: 0.75rem;
+}
+.cancellation-stage-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cancellation-stage-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: grab;
+}
+.cancellation-stage-list li .grip {
+  flex: none;
+  color: var(--muted);
+}
+.cancellation-stage-list li i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.cancellation-stage-list li strong {
+  flex: 1;
+}
+.cancellation-stage-list li small {
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+.cancellation-stage-list li.dragging {
+  opacity: 0.45;
+}
+.cancellation-stage-list li.over {
+  border-color: #3b82f6;
+  box-shadow: 0 -2px 0 #3b82f6;
+}
+.cancellation-stage-list li.inactive strong {
+  opacity: 0.55;
+}
+.cancellation-stage-delete {
+  display: grid;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: #ef4444;
+  cursor: pointer;
+}
+.cancellation-stage-delete:hover {
+  background: color-mix(in srgb, #ef4444 10%, var(--surface));
+}
+
+.commercial-stage-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.commercial-stage-card.dragging {
+  opacity: 0.45;
+}
+.commercial-stage-card.over {
+  border-color: #3b82f6;
+  box-shadow: 0 -2px 0 #3b82f6;
+}
+.commercial-stage-card .commercial-stage-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.commercial-stage-grip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--muted);
+  cursor: grab;
+}
+.commercial-stage-card input.commercial-stage-color {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  min-height: 0;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.commercial-stage-card input.commercial-stage-name {
+  flex: 1;
+  min-width: 0;
+}
+.commercial-stage-card .commercial-stage-remove {
+  display: grid;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: #ef4444;
+  cursor: pointer;
+}
+.commercial-stage-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-left: 27px;
+}
+.commercial-stage-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.commercial-stage-options label.on {
+  border-color: color-mix(in srgb, #3b82f6 45%, transparent);
+  background: color-mix(in srgb, #3b82f6 10%, var(--surface));
+  color: var(--ink);
+}
+.commercial-stage-card .commercial-automation-rule {
+  padding-left: 27px;
+}
+
+.commercial-stage-card input[type="color"].commercial-stage-color {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.commercial-stage-card input[type="color"].commercial-stage-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.commercial-stage-card input[type="color"].commercial-stage-color::-webkit-color-swatch {
+  border: 0;
+  border-radius: 6px;
+}
+.commercial-stage-card input[type="color"].commercial-stage-color::-moz-color-swatch {
+  border: 0;
+  border-radius: 6px;
+}

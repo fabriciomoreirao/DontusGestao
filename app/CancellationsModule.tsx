@@ -1,4 +1,10 @@
 "use client";
+import {
+  buildCancellationStages,
+  cancellationStageLabel,
+  nextCancellationStage,
+  visibleCancellationStages,
+} from "@/lib/cancellation-stages";
 import PaginatedItems from "@/app/PaginatedItems";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import { dateKey, inDateRange } from "@/lib/date-range";
@@ -164,19 +170,6 @@ export type CancellationDetail = {
 
 type CancellationRoute = "activation" | "retention" | "lia";
 
-const STAGES = [
-  { id: "Fila de espera", label: "Fila de espera", color: "#3b82f6" },
-  { id: "Em processo", label: "Em processo", color: "#f59e0b" },
-  { id: "Follow up", label: "Follow up", color: "#8b5cf6" },
-  { id: "Convertido", label: "Convertido", color: "#22c55e" },
-  { id: "Não convertido", label: "Não convertido", color: "#ef4444" },
-] as const;
-
-const NEXT_STAGE: Record<string, string> = {
-  "Fila de espera": "Em processo",
-  "Em processo": "Follow up",
-  "Follow up": "Convertido",
-};
 const ROUTE_LABELS: Record<CancellationRoute, string> = {
   activation: "Acompanhamento Ativação",
   retention: "Ativação Retenção",
@@ -321,7 +314,7 @@ export default function CancellationsModule({
     onUploaded: (files: File[]) => void,
   ) => Promise<boolean>;
 }) {
-  const [stage, setStage] = useState<string>(STAGES[0].id);
+  const [stage, setStage] = useState<string>("Fila de espera");
   const [query, setQuery] = useState("");
   const [owner, setOwner] = useState("all");
   const [sector, setSector] = useState("all");
@@ -385,6 +378,25 @@ export default function CancellationsModule({
     url.searchParams.delete("cancellation");
     window.history.replaceState({}, "", url);
   }, [records]);
+  const allStages = useMemo(
+    () => buildCancellationStages(catalogs),
+    [catalogs],
+  );
+  const STAGES = useMemo(() => {
+    const statuses = records.map((record) => record.item.status);
+    const known = new Set(allStages.map((stage) => stage.id));
+    // Cards whose stage was deleted stay reachable in their own tab.
+    const orphans = [...new Set(statuses)]
+      .filter((status) => !known.has(status))
+      .map((status) => ({
+        id: status,
+        label: status,
+        color: "#94a3b8",
+        builtin: false,
+        active: true,
+      }));
+    return visibleCancellationStages([...allStages, ...orphans], statuses);
+  }, [allStages, records]);
   const stageCounts = Object.fromEntries(
     STAGES.map((entry) => [
       entry.id,
@@ -597,7 +609,7 @@ export default function CancellationsModule({
         confirmed: true,
         boardMove: true,
       },
-      `Cancelamento movido para ${next}.`,
+      `Cancelamento movido para ${cancellationStageLabel(next)}.`,
     );
     if (moved) {
       const detail = parse(
@@ -1235,7 +1247,10 @@ export default function CancellationsModule({
                 <>
                   <PaginatedItems mode="kanban" label="cards">
                     {visible.map(({ item, detail }) => {
-                      const nextStage = NEXT_STAGE[item.status];
+                      const nextStage = nextCancellationStage(
+                        allStages,
+                        item.status,
+                      );
                       return (
                         <CancellationCard
                           key={item.id}
@@ -1456,7 +1471,7 @@ export default function CancellationsModule({
         <CancellationRouteModal
           item={routing}
           detail={parse(routing.description, routing.owner)!}
-          nextStage={NEXT_STAGE[routing.status]}
+          nextStage={nextCancellationStage(allStages, routing.status)}
           busy={busy}
           onClose={() => setRouting(null)}
           onStage={async (next) => {
@@ -1581,7 +1596,7 @@ function CancellationCard({
                 {onboarding
                   ? "Escolha o onboarding"
                   : nextStage
-                    ? `Próxima etapa: ${nextStage}`
+                    ? `Próxima etapa: ${cancellationStageLabel(nextStage)}`
                     : "Escolha o destino"}
               </small>
               <button
@@ -1677,7 +1692,8 @@ function CancellationRouteModal({
             <span>
               <b>Próxima etapa operacional</b>
               <small>
-                {item.status} → {nextStage}
+                {cancellationStageLabel(item.status)} →{" "}
+                {cancellationStageLabel(nextStage)}
               </small>
             </span>
             <ArrowRight size={17} />
@@ -2401,7 +2417,9 @@ function CancellationDrawer({
                   onChange={(event) => void onMove(event.target.value)}
                 >
                   {stages.map((value) => (
-                    <option key={value}>{value}</option>
+                    <option key={value} value={value}>
+                      {cancellationStageLabel(value)}
+                    </option>
                   ))}
                 </select>
               </label>
