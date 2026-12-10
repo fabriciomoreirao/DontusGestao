@@ -1233,6 +1233,13 @@ export function LiaJourneyModule(props: CommonProps) {
                     key={column.key}
                     className={`standard-kanban-column lia-kanban-column${dropStage === column.key ? " drag-target" : ""}`}
                     aria-label={column.label}
+                    style={
+                      column.color
+                        ? ({
+                            "--lia-stage-color": column.color,
+                          } as React.CSSProperties)
+                        : undefined
+                    }
                     onDragOver={(event) => {
                       if (!dragging || !canDrag(dragging)) return;
                       event.preventDefault();
