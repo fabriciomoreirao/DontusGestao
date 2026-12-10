@@ -122,9 +122,7 @@
   color: inherit;
   text-align: left;
   cursor: pointer;
-  transition:
-    background-color 0.4s ease,
-    opacity 0.4s ease;
+  transition: background-color 0.4s ease;
 }
 
 .notification-panel-item:last-child {
@@ -139,20 +137,6 @@
 .notification-panel-item:focus-visible {
   background: var(--np-hover-bg);
   outline: none;
-}
-
-/* Já lidas: continuam na lista, só com menos destaque. */
-.notification-panel-item:not(.is-unread) .notification-avatar {
-  opacity: 0.6;
-}
-
-.notification-panel-item:not(.is-unread) .notification-panel-body > strong {
-  color: var(--muted);
-  font-weight: 700;
-}
-
-.notification-panel-item:not(.is-unread) .notification-status {
-  opacity: 0.75;
 }
 
 .notification-avatar {
