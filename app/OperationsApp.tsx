@@ -217,6 +217,7 @@ import {
   type AppNotification,
 } from "@/lib/notifications";
 import NotificationCenter from "@/app/NotificationCenter";
+import NotificationsPage from "@/app/NotificationsPage";
 import {
   isReminderForToday,
   pendingLinkedReminders,
@@ -1249,6 +1250,7 @@ export default function OperationsApp() {
   const [backgroundImage, setBackgroundImage] = useState("");
   const [backgroundModalOpen, setBackgroundModalOpen] = useState(false);
   const [notificationCenterOpen, setNotificationCenterOpen] = useState(false);
+  const [notificationsPageOpen, setNotificationsPageOpen] = useState(false);
   const [dismissedNotificationIds, setDismissedNotificationIds] = useState<
     Set<string>
   >(() => new Set());
@@ -2136,6 +2138,7 @@ export default function OperationsApp() {
     setSelectedItem(null);
     setSelectedCustomer(null);
     setIndicatorsOpen(false);
+    setNotificationsPageOpen(false);
     setHistoryClientId("");
     const url = workspaceRouteUrl(window.location.href, {
       module,
@@ -3460,17 +3463,15 @@ export default function OperationsApp() {
   const notificationReadRequests = (
     selected: AppNotification[],
   ): Array<Record<string, unknown>> => {
-    const ids = new Set(selected.map((entry) => entry.id));
     return [
-      ...(data.taskModule?.notifications
-        .filter((entry) => ids.has(`task-${entry.id}`))
-        .map((entry) => ({
-          action: "markTaskNotificationRead",
-          notificationId: entry.id,
-        })) ?? []),
-      ...(data.noticesModule?.notices
-        .filter((entry) => ids.has(`notice-${entry.id}`))
-        .map((entry) => ({ action: "markNoticeRead", id: entry.id })) ?? []),
+      ...selected.filter((entry) => entry.category === "task").map((entry) => ({
+        action: "markTaskNotificationRead",
+        notificationId: entry.id.slice("task-".length),
+      })),
+      ...selected.filter((entry) => entry.category === "notice").map((entry) => ({
+        action: "markNoticeRead",
+        id: entry.sourceId,
+      })),
       ...(data.internalChatModule?.rooms
         .filter(
           (entry) =>
@@ -3560,6 +3561,32 @@ export default function OperationsApp() {
         message: "Não foi possível marcar a notificação como lida.",
       });
     }
+  };
+  // Abrir uma notificação também a marca como lida (as de chat são lidas ao abrir a conversa).
+  const openNotificationEntry = (entry: AppNotification) => {
+    if (
+      entry.category !== "chat" &&
+      (entry.read === false || notificationEntries.some((current) => current.id === entry.id))
+    )
+      void markNotificationsRead([entry]);
+    setNotificationCenterOpen(false);
+    setNotificationsPageOpen(false);
+    if (entry.roomId) {
+      setChatRoomTarget(entry.roomId);
+      navigate("internalChat");
+      return;
+    }
+    if (entry.targetUrl) {
+      window.location.href = entry.targetUrl;
+      return;
+    }
+    navigate(entry.module as ModuleKey);
+  };
+  const openNotificationsPage = () => {
+    setNotificationCenterOpen(false);
+    setIndicatorsOpen(false);
+    setHistoryClientId("");
+    setNotificationsPageOpen(true);
   };
   const markAllNotificationsRead = async () => {
     const visibleNotificationIds = notificationEntries.map((entry) => entry.id);
@@ -3807,7 +3834,7 @@ export default function OperationsApp() {
           <div
             className={[
               "app-shell",
-              active === "internalChat" ? "internal-chat-active" : "",
+              active === "internalChat" && !notificationsPageOpen ? "internal-chat-active" : "",
               theme === "dark" ? "theme-dark" : "theme-light",
               backgroundImage && active !== "internalChat"
                 ? "has-workspace-background"
@@ -3933,7 +3960,7 @@ export default function OperationsApp() {
             )}
 
             <main
-              className={`main ${active === "internalChat" ? "internal-chat-active" : ""}`}
+              className={`main ${active === "internalChat" && !notificationsPageOpen ? "internal-chat-active" : ""}`}
               style={
                 active === "internalChat" ? undefined : workspaceBackgroundStyle
               }
@@ -4122,28 +4149,8 @@ export default function OperationsApp() {
                         onRead={(selected) =>
                           void markNotificationsRead(selected)
                         }
-                        onOpen={(entry) => {
-                          // Abrir uma notificação também a marca como lida (as de chat
-                          // são lidas ao abrir a conversa).
-                          if (
-                            entry.category !== "chat" &&
-                            notificationEntries.some(
-                              (current) => current.id === entry.id,
-                            )
-                          )
-                            void markNotificationsRead([entry]);
-                          setNotificationCenterOpen(false);
-                          if (entry.roomId) {
-                            setChatRoomTarget(entry.roomId);
-                            navigate("internalChat");
-                            return;
-                          }
-                          if (entry.targetUrl) {
-                            window.location.href = entry.targetUrl;
-                            return;
-                          }
-                          navigate(entry.module as ModuleKey);
-                        }}
+                        onOpen={openNotificationEntry}
+                        onViewAll={openNotificationsPage}
                       />
                     )}
                   </div>
@@ -4152,7 +4159,7 @@ export default function OperationsApp() {
               <div
                 id="workspace-content"
                 tabIndex={-1}
-                className={`content ${active === "internalChat" ? "internal-chat-active" : ""} ${(indicatorsOpen && canViewOperationIndicators) || historyClientId ? "indicators-page-active" : ""}`}
+                className={`content ${active === "internalChat" && !notificationsPageOpen ? "internal-chat-active" : ""} ${(indicatorsOpen && canViewOperationIndicators) || historyClientId ? "indicators-page-active" : ""}`}
               >
                 <Suspense
                   fallback={
@@ -4161,7 +4168,18 @@ export default function OperationsApp() {
                     </section>
                   }
                 >
-                  {historyClientId ? (
+                  {notificationsPageOpen ? (
+                    <NotificationsPage
+                      dismissedIds={dismissedNotificationIds}
+                      revision={policyNotifications}
+                      onUnauthorized={expireSession}
+                      busy={busy}
+                      onClose={() => setNotificationsPageOpen(false)}
+                      onOpen={openNotificationEntry}
+                      onRead={markNotificationsRead}
+                      onMarkAll={markAllNotificationsRead}
+                    />
+                  ) : historyClientId ? (
                     <ClientHistoryPage
                       query={historyClientId}
                       data={data}

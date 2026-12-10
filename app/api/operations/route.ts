@@ -1,3 +1,4 @@
+import { operationsApiHeaders } from "../../../lib/operations-api-headers.ts";
 import { apiResponse } from "../../../lib/api-response.ts";
 import { apiRequestSignal } from "../../../lib/api-request.ts";
 
@@ -5,35 +6,10 @@ export const dynamic = "force-dynamic";
 
 const apiBase = () =>
   (process.env.API_INTERNAL_URL ?? "http://localhost:8080").replace(/\/$/, "");
-const headerValue = (value: string) => encodeURIComponent(value);
 
 async function proxy(request: Request) {
   try {
-    const incoming = new Headers(request.headers);
-    incoming.set("accept", "application/json");
-    incoming.set(
-      "x-user-email",
-      headerValue(
-        incoming.get("oai-authenticated-user-email") ??
-          process.env.LOCAL_USER_EMAIL ??
-          "gestor@dontus.local",
-      ),
-    );
-    incoming.set(
-      "x-user-name",
-      headerValue(process.env.LOCAL_USER_NAME ?? "Gestor Dontus"),
-    );
-    incoming.set(
-      "x-user-role",
-      headerValue(process.env.LOCAL_USER_ROLE ?? "Administrador técnico"),
-    );
-    const localSession = request.headers
-      .get("cookie")
-      ?.match(/(?:^|;\s*)dontus_session=([^;]+)/)?.[1];
-    if (localSession)
-      incoming.set("x-local-session", decodeURIComponent(localSession));
-    incoming.delete("host");
-    incoming.delete("content-length");
+    const incoming = operationsApiHeaders(request);
 
     const response = await fetch(`${apiBase()}/api/operations`, {
       method: request.method,

@@ -24,6 +24,7 @@ export type AppNotification = {
   count?: number;
   messageId?: string;
   display?: NotificationDisplay;
+  actorPhotoUrl?: string;
   // Só preenchido com includeRead: a notificação já foi lida (marcada no servidor).
   read?: boolean;
 };
@@ -157,6 +158,7 @@ export type NotificationData = {
         id: string;
         senderUserId: string;
         senderName: string;
+        senderPhotoDataUrl?: string;
         body: string;
         type: string;
         createdAt: string;
@@ -175,6 +177,7 @@ export type NotificationData = {
       read: boolean;
       createdAt: string;
       actorName?: string;
+      actorPhotoDataUrl?: string;
     }>;
     tasks: Array<{
       id: string;
@@ -193,6 +196,7 @@ export type NotificationData = {
       title: string;
       kind: string;
       authorUserId: string;
+      authorPhotoDataUrl?: string;
       active: boolean;
       visibleToCurrentUser: boolean;
       isRead: boolean;
@@ -219,6 +223,7 @@ export type NotificationData = {
       comments: Array<{
         id: string;
         authorName: string;
+        authorPhotoDataUrl?: string;
         createdAt: string;
         body: string;
       }>;
@@ -558,6 +563,7 @@ export function buildNotifications(
       at: notification.createdAt,
       targetUrl: `/?mod=tasks&task=${encodeURIComponent(notification.taskId)}`,
       display: taskNotificationDisplay(notification, task),
+      actorPhotoUrl: notification.actorPhotoDataUrl || undefined,
       ...(includeRead ? { read: notification.read } : {}),
     });
   }
@@ -597,6 +603,7 @@ export function buildNotifications(
       roomId: room.id,
       messageId: alertMessage?.id,
       count: room.unreadCount,
+      actorPhotoUrl: alertMessage?.senderPhotoDataUrl || undefined,
     });
   }
   for (const notice of data.noticesModule?.notices ?? [])
@@ -614,6 +621,7 @@ export function buildNotifications(
         meta: notice.kind,
         module: "notices",
         at: notice.publishedAt,
+        actorPhotoUrl: notice.authorPhotoDataUrl || undefined,
         ...(includeRead ? { read: notice.isRead } : {}),
       });
   for (const item of data.items.filter((item) => item.module === "reminders")) {
@@ -675,6 +683,7 @@ export function buildNotifications(
           meta: `Sugestões · ${comment.authorName}: ${comment.body.slice(0, 160)}`,
           module: "suggestions",
           at: comment.createdAt,
+          actorPhotoUrl: comment.authorPhotoDataUrl || undefined,
           targetUrl: `/?mod=suggestions&card=${encodeURIComponent(suggestion.id)}`,
         });
       }

@@ -342,7 +342,10 @@ public sealed record CompanyNoticeDto(
     DateTimeOffset? ExpiresAt, bool Active, bool VisibleToCurrentUser,
     bool IsRead, DateTimeOffset? ViewedAt, DateTimeOffset? ReadAt,
     int ViewedCount, int ReadCount, IReadOnlyCollection<CompanyNoticeRecipientDto> Recipients,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt)
+{
+    public string AuthorPhotoDataUrl { get; init; } = "";
+}
 
 public sealed record NoticesModuleDto(IReadOnlyCollection<CompanyNoticeDto> Notices);
 
