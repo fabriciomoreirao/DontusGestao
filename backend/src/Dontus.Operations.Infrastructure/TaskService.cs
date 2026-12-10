@@ -165,6 +165,12 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
 
     public Task<TaskModuleDto> GetModuleAsync(ActorContext actor, CancellationToken cancellationToken = default) => GetListModuleAsync(actor, null, cancellationToken);
 
+    public Task<TaskModuleDto> GetBoardIndexAsync(ActorContext actor, CancellationToken cancellationToken = default) =>
+        GetListModuleAsync(actor, null, cancellationToken, boardIndex: true);
+
+    public Task<TaskModuleDto> GetTaskSliceAsync(Guid taskId, ActorContext actor, CancellationToken cancellationToken = default) =>
+        GetListModuleAsync(actor, [taskId], cancellationToken, boardIndex: true);
+
     internal async Task<(IQueryable<CorporateTask> Query, AppUser User, List<Guid> Departments)> AuthorizedListTasksAsync(ActorContext actor, CancellationToken cancellationToken)
     {
         var canViewTasks = actor.HasPermission("tasks", "view");
@@ -189,8 +195,7 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
 
         var approverDepartments = await db.TaskDepartments.Where(department => department.ApproverUserId == user.Id).Select(department => department.Id).ToArrayAsync(cancellationToken);
         var developmentParentIds = await DevelopmentParentIdsAsync(user, actor, cancellationToken);
-        // A equipe de Desenvolvimento enxerga todas as tarefas que estão no fluxo de Desenvolvimento
-        // (de tipo marcado como Desenvolvimento ou encaminhadas manualmente).
+        // A equipe de Desenvolvimento enxerga todas as tarefas que estão no dev board.
         var seesDevelopment = actor.HasPermission("ti", "view");
 
         var query = db.CorporateTasks.AsNoTracking();
@@ -214,7 +219,7 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         return (query, user, memberDepartments);
     }
 
-    internal async Task<TaskModuleDto> GetListModuleAsync(ActorContext actor, IReadOnlyCollection<Guid>? selectedIds, CancellationToken cancellationToken)
+    internal async Task<TaskModuleDto> GetListModuleAsync(ActorContext actor, IReadOnlyCollection<Guid>? selectedIds, CancellationToken cancellationToken, bool boardIndex = false)
     {
         var scope = await AuthorizedListTasksAsync(actor, cancellationToken);
         var query = selectedIds is null ? scope.Query : scope.Query.Where(task => selectedIds.Contains(task.Id));
@@ -229,11 +234,11 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         var statuses = await db.TaskStatuses.AsNoTracking().OrderBy(x => x.DisplayOrder).ToListAsync(cancellationToken);
         var types = await db.TaskTypes.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancellationToken);
         var slas = await db.TaskSlaPolicies.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancellationToken);
-        var comments = await db.TaskComments.AsNoTracking()
+        List<TaskComment> comments = boardIndex ? [] : await db.TaskComments.AsNoTracking()
             .Where(x => taskIds.Contains(x.TaskId) && x.PendingAttachmentCount == 0).OrderBy(x => x.CreatedAt).ToListAsync(cancellationToken);
         var history = await db.TaskHistory.AsNoTracking()
-            .Where(x => taskIds.Contains(x.TaskId)).OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken);
-        var attachments = await db.TaskAttachments.AsNoTracking()
+            .Where(x => taskIds.Contains(x.TaskId) && (!boardIndex || x.EventType == "priority_requested")).OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken);
+        List<TaskAttachment> attachments = boardIndex ? [] : await db.TaskAttachments.AsNoTracking()
             .Where(x => taskIds.Contains(x.TaskId)).OrderBy(x => x.CreatedAt).ToListAsync(cancellationToken);
         var participants = await db.TaskParticipants.AsNoTracking()
             .Where(x => taskIds.Contains(x.TaskId)).ToListAsync(cancellationToken);
@@ -253,6 +258,11 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
                             || task.AssigneeUserId == null && memberDepartments.Contains(task.CurrentDepartmentId)))))))
             .OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(cancellationToken);
         var taskNumbers = tasks.ToDictionary(x => x.Id, x => x.Number);
+        var taskComments = comments.ToLookup(comment => comment.TaskId);
+        var taskHistory = history.ToLookup(entry => entry.TaskId);
+        var taskAttachments = attachments.ToLookup(attachment => attachment.TaskId);
+        var commentAttachments = attachments.ToLookup(attachment => attachment.CommentId);
+        var taskParticipants = participants.ToLookup(participant => participant.TaskId);
 
         string UserName(Guid id) => users.TryGetValue(id, out var value) ? value.DisplayName : "Usuário removido";
         var taskDtos = tasks.Select(task =>
@@ -274,26 +284,25 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
                 task.SlaDueAt, SlaState(task), task.CompletedAt, task.Cancelled, task.CancellationRequest, task.Version,
                 task.CreatedAt, task.UpdatedAt,
                 task.CreatorUserId == user.Id || task.AssigneeUserId == user.Id,
-                participants.Where(x => x.TaskId == task.Id).Select(x => x.UserId).ToList(),
-                comments.Where(x => x.TaskId == task.Id && x.PendingAttachmentCount == 0 && !TaskApproverPolicy.IsLegacyMarker(x.Body)).Select(x =>
+                taskParticipants[task.Id].Select(x => x.UserId).ToList(),
+                taskComments[task.Id].Where(x => !TaskApproverPolicy.IsLegacyMarker(x.Body)).Select(x =>
                     new TaskCommentDto(x.Id, x.AuthorUserId, UserName(x.AuthorUserId), x.Body, x.Internal, x.CreatedAt,
-                        attachments.Where(a => a.CommentId == x.Id).Select(a =>
+                        commentAttachments[x.Id].Select(a =>
                             new TaskAttachmentDto(a.Id, a.CommentId, a.FileName, $"/api/task-files/{a.Id}", a.CreatedAt) { SizeBytes = a.SizeBytes }).ToList())).ToList(),
-                history.Where(x => x.TaskId == task.Id).Select(x =>
+                taskHistory[task.Id].Select(x =>
                     new TaskHistoryDto(x.Id, x.EventType, x.Summary, UserName(x.ActorUserId),
                         x.PreviousValueJson, x.NewValueJson, x.Source, x.Justification, x.CreatedAt)).ToList(),
-                attachments.Where(x => x.TaskId == task.Id && x.CommentId == null).Select(x =>
+                taskAttachments[task.Id].Where(x => x.CommentId == null).Select(x =>
                     new TaskAttachmentDto(x.Id, x.CommentId, x.FileName, $"/api/task-files/{x.Id}", x.CreatedAt) { SizeBytes = x.SizeBytes }).ToList(),
                 TaskApproverPolicy.Resolve(departments.First(x => x.Id == task.CurrentDepartmentId), users.Values.Where(x => x.Active && x.BlockedAt == null).Select(x => x.Id), userDepartments))
             {
-                IsDevelopment = types.First(x => x.Id == task.TypeId).IsDevelopment || task.DevelopmentStage.Length > 0,
+                IsDevelopment = task.DevelopmentStage.Length > 0,
                 DevelopmentStage = task.DevelopmentStage,
-                DevelopmentTriageStage = task.DevelopmentTriageStage,
                 DevelopmentVersionId = task.DevelopmentVersionId,
             };
         }).ToList();
 
-        return new TaskModuleDto(
+        var module = new TaskModuleDto(
             taskDtos,
             departments.Select(x => new TaskDepartmentDto(x.Id, x.Name, x.Description, x.Active,
                 x.RequiresAssigneeOnTransfer,
@@ -301,7 +310,7 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
             types.Select(x => new TaskTypeDto(x.Id, x.Name, x.Description, x.DefaultPriorityId,
                 x.DefaultSlaPolicyId, x.InitialStatusId,
                 typeDepartments.Where(m => m.TaskTypeId == x.Id).Select(m => m.DepartmentId).ToList(),
-                typeStatuses.Where(m => m.TaskTypeId == x.Id).Select(m => m.StatusId).ToList(), x.Active) { IsDevelopment = x.IsDevelopment }).ToList(),
+                typeStatuses.Where(m => m.TaskTypeId == x.Id).Select(m => m.StatusId).ToList(), x.Active)).ToList(),
             priorities.Select(x => new TaskPriorityDto(x.Id, x.Name, x.SeverityOrder, x.Color, x.DefaultDueMinutes, x.Active)).ToList(),
             statuses.Select(x => new TaskStatusDto(x.Id, x.Name, x.DepartmentId, x.DisplayOrder,
                 x.KanbanColumn, x.IsInitial, x.IsFinal, x.AcceptsNewTasks, x.ManualMovement,
@@ -319,14 +328,18 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
                 taskNumbers.GetValueOrDefault(x.TaskId), x.EventType, x.Message, x.Read, x.CreatedAt,
                 users.GetValueOrDefault(x.ActorUserId)?.DisplayName ?? "")).ToList())
         {
-            CanTriageDevelopment = actor.HasPermission("tasks", "manage")
+            IsBoardIndex = boardIndex,
+            CanManageDevelopment = actor.HasPermission("tasks", "manage")
                 || departments.Any(department => department.Active
                     && string.Equals(department.Name, DevelopmentDepartmentName, StringComparison.OrdinalIgnoreCase)
                     && userDepartments.Any(m => m.DepartmentId == department.Id && m.UserId == user.Id && m.IsCoordinator)),
         };
+        // Equipe do desenvolvimento: troca a versão, tira do board e fecha versões.
+        module.CanEditDevelopment = module.CanManageDevelopment || actor.HasPermission("ti", "edit");
+        return module;
     }
 
-    private async Task<bool> CanTriageDevelopmentAsync(AppUser user, ActorContext actor, CancellationToken cancellationToken) =>
+    private async Task<bool> CanManageDevelopmentAsync(AppUser user, ActorContext actor, CancellationToken cancellationToken) =>
         actor.HasPermission("tasks", "manage")
         || await db.UserDepartments.AnyAsync(m => m.UserId == user.Id && m.IsCoordinator
             && db.TaskDepartments.Any(department => department.Id == m.DepartmentId && department.Active
@@ -406,7 +419,6 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
             ServiceStartDueAt = sla is null ? null : AddBusinessMinutes(now, sla.ServiceStartMinutes, sla),
             SlaDueAt = sla is null ? null : AddBusinessMinutes(now, sla.CompletionMinutes, sla),
         };
-        if (type.IsDevelopment) EnterDevelopmentTriage(task);
         db.CorporateTasks.Add(task);
         var initialParticipantIds = (command.ParticipantUserIds ?? []).Distinct().ToArray();
         foreach (var participantId in initialParticipantIds)
@@ -508,6 +520,12 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
             throw new DomainException("Este status exige justificativa.");
         if (status.IsFinal && string.IsNullOrWhiteSpace(task.Description))
             throw new DomainException("A tarefa não pode ser concluída sem descrição.");
+        if (status.IsFinal && !cancelling && task.DevelopmentStage.Length > 0)
+        {
+            var lastStage = await DevelopmentLastStageAsync(cancellationToken);
+            if (!string.Equals(task.DevelopmentStage, lastStage, StringComparison.OrdinalIgnoreCase))
+                throw new DomainException($"Mova o card para a coluna {lastStage} antes de concluir a tarefa.");
+        }
 
         var wasCompleted = task.CompletedAt.HasValue && !task.Cancelled;
         var previous = task.StatusId;
@@ -516,6 +534,14 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         task.Version++;
         task.CompletedAt = status.IsFinal ? DateTimeOffset.UtcNow : null;
         task.Cancelled = cancelling;
+        if (cancelling && task.DevelopmentStage.Length > 0)
+        {
+            // Tarefa cancelada sai do dev board.
+            AddHistory(task.Id, user.Id, "development_removed", "Tarefa cancelada e removida do dev board",
+                new { task.DevelopmentStage, task.DevelopmentVersionId }, null);
+            task.DevelopmentStage = "";
+            task.DevelopmentVersionId = null;
+        }
         await UpdatePauseStateAsync(task, status.Id, cancellationToken);
         AddHistory(task.Id, user.Id, task.Cancelled ? "cancelled" : status.IsFinal ? "completed" : "status_changed",
             $"Status alterado para {status.Name}", new { StatusId = previous }, new { StatusId = status.Id },
@@ -627,6 +653,7 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         var previousStatus = task.StatusId;
         task.CurrentDepartmentId = destination.Id;
         task.AssigneeUserId = command.AssigneeUserId;
+        await KeepPreviousAssigneeAsParticipantAsync(task, previousAssignee, command.AssigneeUserId, user.Id, cancellationToken);
         var destinationInitialStatus = await db.TaskStatuses
             .Where(status => status.Active && status.AcceptsNewTasks && status.IsInitial
                 && (status.DepartmentId == destination.Id || status.DepartmentId == null))
@@ -698,6 +725,7 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         await ValidateAssigneeAsync(assigneeId, cancellationToken);
         var previous = task.AssigneeUserId;
         task.AssigneeUserId = assigneeId;
+        await KeepPreviousAssigneeAsParticipantAsync(task, previous, assigneeId, user.Id, cancellationToken);
         task.UpdatedAt = DateTimeOffset.UtcNow;
         task.Version++;
         AddHistory(task.Id, user.Id, "assignee_changed", "Responsável pela tarefa alterado",
@@ -736,146 +764,204 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public const string DevelopmentTriageStage = "Aguardando triagem";
-    public const string DevelopmentInitialTriage = "Recebida";
-
-    private static void EnterDevelopmentTriage(CorporateTask task)
-    {
-        task.DevelopmentStage = DevelopmentTriageStage;
-        task.DevelopmentTriageStage = DevelopmentInitialTriage;
-    }
-
-    private static void LeaveDevelopment(CorporateTask task)
-    {
-        task.DevelopmentStage = "";
-        task.DevelopmentTriageStage = "";
-        task.DevelopmentVersionId = null;
-    }
+    public const string DevelopmentDepartmentName = "Desenvolvimento";
+    public const string DevelopmentFirstStage = "Ajuste";
 
     public async Task MoveDevelopmentAsync(MoveTaskDevelopmentCommand command, ActorContext actor, CancellationToken cancellationToken = default)
     {
         if (!actor.HasPermission("ti", "edit") && !actor.HasPermission("tasks", "manage"))
             throw new DomainException("Você não tem permissão para movimentar desenvolvimentos.", 403);
         var stage = (command.Stage ?? "").Trim();
-        var triage = (command.TriageStage ?? "").Trim();
-        if (stage.Length == 0 || stage.Length > 80 || triage.Length > 80)
+        if (stage.Length == 0 || stage.Length > 80)
             throw new DomainException("Etapa de desenvolvimento inválida.");
-        if (stage == DevelopmentTriageStage && triage.Length == 0)
-            throw new DomainException("Informe a etapa da triagem.");
         var user = await GetActorUserAsync(actor, cancellationToken);
         var task = await LoadVisibleTaskAsync(command.TaskId, user, actor, cancellationToken);
         if (task.DevelopmentStage.Length == 0)
-            throw new DomainException("Esta tarefa não está no fluxo de Desenvolvimento.");
+            throw new DomainException("Esta tarefa não está no dev board.");
         if (task.Version != command.Version)
             throw new DomainException("A tarefa foi alterada por outro usuário. Atualize antes de mover.", 409);
-        if (task.DevelopmentStage == stage && task.DevelopmentTriageStage == triage) return;
-        var previous = new { task.DevelopmentStage, task.DevelopmentTriageStage };
+        if (task.DevelopmentStage == stage) return;
+        var previous = new { task.DevelopmentStage };
         task.DevelopmentStage = stage;
-        task.DevelopmentTriageStage = triage;
         task.UpdatedAt = DateTimeOffset.UtcNow;
         task.Version++;
-        AddHistory(task.Id, user.Id, "development_moved",
-            $"Desenvolvimento movido para {(stage == DevelopmentTriageStage ? $"triagem: {triage}" : stage)}",
-            previous, new { task.DevelopmentStage, task.DevelopmentTriageStage });
+        AddHistory(task.Id, user.Id, "development_moved", $"Desenvolvimento movido para {stage}",
+            previous, new { task.DevelopmentStage });
+        // Chegando na última coluna, quem abriu a tarefa é avisado de que ela entrou em produção.
+        if (task.CreatorUserId != user.Id
+            && string.Equals(stage, await DevelopmentLastStageAsync(cancellationToken), StringComparison.OrdinalIgnoreCase))
+            AddNotification(task.Id, task.CreatorUserId, user.Id, "development_ready",
+                $"A tarefa #{task.Number} chegou em {stage} no desenvolvimento.");
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public const string DevelopmentDepartmentName = "Desenvolvimento";
+    private static readonly string[] DefaultDevelopmentStages = ["Ajuste", "Desenvolvimento", "Correção", "Em validação", "Em produção"];
+
+    /// <summary>Última coluna do dev board: usa a configuração de colunas de TI, ou o padrão.</summary>
+    private async Task<string> DevelopmentLastStageAsync(CancellationToken cancellationToken)
+    {
+        var raw = await db.WorkItems.AsNoTracking()
+            .Where(item => item.Module == "ti" && item.RecordType == "Configuração de Kanban")
+            .Select(item => item.Description).FirstOrDefaultAsync(cancellationToken);
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(raw)
+                && System.Text.Json.JsonDocument.Parse(raw).RootElement.TryGetProperty("process", out var process)
+                && process.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                var stages = process.EnumerateArray().Select(x => x.GetString()?.Trim() ?? "").Where(x => x.Length > 0).ToArray();
+                if (stages.Length > 0) return stages[^1];
+            }
+        }
+        catch (System.Text.Json.JsonException) { }
+        return DefaultDevelopmentStages[^1];
+    }
+
+    /// <summary>Quem é do desenvolvimento (edita TI), gerencia tarefas ou coordena o setor Desenvolvimento.</summary>
+    private async Task RequireDevelopmentTeamAsync(AppUser user, ActorContext actor, CancellationToken cancellationToken)
+    {
+        if (actor.HasPermission("ti", "edit") || actor.HasPermission("tasks", "manage")
+            || await CanManageDevelopmentAsync(user, actor, cancellationToken)) return;
+        throw new DomainException("Você não tem permissão para alterar o dev board.", 403);
+    }
+
+    private async Task<string> RequireReleaseNameAsync(Guid versionId, CancellationToken cancellationToken) =>
+        await db.WorkItems.Where(item => item.Id == versionId && item.Module == "ti"
+                && item.Description.Contains("developmentRelease"))
+            .Select(item => item.Title).SingleOrDefaultAsync(cancellationToken)
+        ?? throw new DomainException("Selecione uma versão de desenvolvimento válida.");
+
+    public async Task ChangeDevelopmentVersionAsync(ChangeTaskDevelopmentVersionCommand command, ActorContext actor, CancellationToken cancellationToken = default)
+    {
+        var user = await GetActorUserAsync(actor, cancellationToken);
+        await RequireDevelopmentTeamAsync(user, actor, cancellationToken);
+        var task = await LoadVisibleTaskAsync(command.TaskId, user, actor, cancellationToken);
+        if (task.DevelopmentStage.Length == 0) throw new DomainException("Esta tarefa não está no dev board.");
+        if (task.Version != command.Version)
+            throw new DomainException("A tarefa foi alterada por outro usuário. Atualize antes de alterar.", 409);
+        var versionName = await RequireReleaseNameAsync(command.VersionId, cancellationToken);
+        if (task.DevelopmentVersionId == command.VersionId) return;
+        var previous = new { task.DevelopmentVersionId };
+        task.DevelopmentVersionId = command.VersionId;
+        task.UpdatedAt = DateTimeOffset.UtcNow;
+        task.Version++;
+        AddHistory(task.Id, user.Id, "development_version_changed", $"Tarefa movida para a versão {versionName}",
+            previous, new { task.DevelopmentVersionId });
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task RemoveFromDevelopmentAsync(RemoveTaskFromDevelopmentCommand command, ActorContext actor, CancellationToken cancellationToken = default)
+    {
+        var user = await GetActorUserAsync(actor, cancellationToken);
+        await RequireDevelopmentTeamAsync(user, actor, cancellationToken);
+        var task = await LoadVisibleTaskAsync(command.TaskId, user, actor, cancellationToken);
+        if (task.DevelopmentStage.Length == 0) throw new DomainException("Esta tarefa não está no dev board.");
+        if (task.Version != command.Version)
+            throw new DomainException("A tarefa foi alterada por outro usuário. Atualize antes de alterar.", 409);
+        var previous = new { task.DevelopmentStage, task.DevelopmentVersionId };
+        task.DevelopmentStage = "";
+        task.DevelopmentVersionId = null;
+        task.UpdatedAt = DateTimeOffset.UtcNow;
+        task.Version++;
+        AddHistory(task.Id, user.Id, "development_removed", "Tarefa removida do dev board", previous, null);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>Fechamento de versão: leva as tarefas que ainda não foram concluídas para a próxima versão.</summary>
+    public async Task MoveDevelopmentTasksAsync(MoveDevelopmentTasksCommand command, ActorContext actor, CancellationToken cancellationToken = default)
+    {
+        var user = await GetActorUserAsync(actor, cancellationToken);
+        await RequireDevelopmentTeamAsync(user, actor, cancellationToken);
+        if (command.FromVersionId == command.ToVersionId)
+            throw new DomainException("Selecione uma versão de destino diferente da origem.");
+        await RequireReleaseNameAsync(command.FromVersionId, cancellationToken);
+        var targetName = await RequireReleaseNameAsync(command.ToVersionId, cancellationToken);
+        var tasks = await db.CorporateTasks.Where(task => task.DevelopmentVersionId == command.FromVersionId
+            && task.DevelopmentStage != "" && task.CompletedAt == null && !task.Cancelled).ToListAsync(cancellationToken);
+        if (tasks.Count == 0) throw new DomainException("Não há tarefas pendentes nesta versão.");
+        foreach (var task in tasks)
+        {
+            task.DevelopmentVersionId = command.ToVersionId;
+            task.UpdatedAt = DateTimeOffset.UtcNow;
+            task.Version++;
+            AddHistory(task.Id, user.Id, "development_version_changed", $"Tarefa movida para a versão {targetName} no fechamento da versão anterior",
+                new { DevelopmentVersionId = command.FromVersionId }, new { DevelopmentVersionId = command.ToVersionId });
+        }
+        await db.SaveChangesAsync(cancellationToken);
+    }
 
     /// <summary>
-    /// Encaminha a própria tarefa para a triagem de Desenvolvimento, sem criar cópia e sem concluí-la.
-    /// A tarefa passa para o setor Desenvolvimento, sem responsável, na etapa inicial desse setor.
+    /// O coordenador de TI, depois de validar a tarefa, envia a própria tarefa para o dev board da versão
+    /// escolhida, na primeira coluna. O responsável do desenvolvimento é opcional. A tarefa não é copiada
+    /// nem concluída e continua em Tarefas.
     /// </summary>
     public async Task SendToDevelopmentAsync(SendTaskToDevelopmentCommand command, ActorContext actor, CancellationToken cancellationToken = default)
     {
-        actor.RequirePermission("tasks", "edit");
         var user = await GetActorUserAsync(actor, cancellationToken);
+        if (!await CanManageDevelopmentAsync(user, actor, cancellationToken))
+            throw new DomainException("Somente o coordenador do setor Desenvolvimento envia tarefas para o dev board.", 403);
+        var stage = string.IsNullOrWhiteSpace(command.Stage) ? DevelopmentFirstStage : command.Stage.Trim();
+        if (stage.Length > 80)
+            throw new DomainException("Etapa de desenvolvimento inválida.");
         var task = await LoadVisibleTaskAsync(command.TaskId, user, actor, cancellationToken);
         if (task.Version != command.Version)
             throw new DomainException("A tarefa foi alterada por outro usuário. Atualize antes de enviar.", 409);
         if (task.CompletedAt.HasValue || task.Cancelled)
             throw new DomainException("Tarefas concluídas ou canceladas não podem ser enviadas para Desenvolvimento.");
         if (task.DevelopmentStage.Length > 0)
-            throw new DomainException("Esta tarefa já está no fluxo de Desenvolvimento.");
-        var destination = await db.TaskDepartments
-            .FirstOrDefaultAsync(x => x.Active && x.Name.ToLower() == DevelopmentDepartmentName.ToLower(), cancellationToken)
-            ?? throw new DomainException($"Cadastre e ative o setor \"{DevelopmentDepartmentName}\" para enviar tarefas para Desenvolvimento.");
-        var previous = new { DepartmentId = task.CurrentDepartmentId, task.AssigneeUserId, task.StatusId };
-        const string reason = "Tarefa encaminhada para a triagem de Desenvolvimento";
-        if (destination.Id != task.CurrentDepartmentId)
+            throw new DomainException("Esta tarefa já está no dev board.");
+        var versionName = await db.WorkItems.Where(item => item.Id == command.VersionId && item.Module == "ti"
+                && item.Description.Contains("developmentRelease"))
+            .Select(item => item.Title).SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("Selecione uma versão de desenvolvimento válida.");
+        string? assigneeName = null;
+        if (command.AssigneeUserId.HasValue)
         {
-            task.CurrentDepartmentId = destination.Id;
-            task.AssigneeUserId = null;
+            await ValidateAssigneeAsync(command.AssigneeUserId.Value, cancellationToken);
+            assigneeName = await db.Users.Where(x => x.Id == command.AssigneeUserId.Value).Select(x => x.DisplayName).SingleAsync(cancellationToken);
+        }
+        // A tarefa passa para o setor Desenvolvimento (o de origem continua registrado) e volta ao
+        // status inicial dele, como em qualquer transferência. Ao sair do dev board ela fica no setor atual.
+        var developmentDepartment = await db.TaskDepartments.FirstOrDefaultAsync(
+            department => department.Active && department.Name.ToLower() == DevelopmentDepartmentName.ToLower(), cancellationToken)
+            ?? throw new DomainException("O setor Desenvolvimento não foi encontrado ou está inativo.");
+        var previousDepartmentName = await db.TaskDepartments.Where(department => department.Id == task.CurrentDepartmentId)
+            .Select(department => department.Name).SingleAsync(cancellationToken);
+        var movedDepartment = task.CurrentDepartmentId != developmentDepartment.Id;
+        var previous = new { task.AssigneeUserId, task.CurrentDepartmentId, task.StatusId, task.DevelopmentStage, task.DevelopmentVersionId };
+        if (movedDepartment)
+        {
+            task.CurrentDepartmentId = developmentDepartment.Id;
             var initialStatus = await db.TaskStatuses
                 .Where(status => status.Active && status.AcceptsNewTasks && status.IsInitial
-                    && (status.DepartmentId == destination.Id || status.DepartmentId == null))
-                .OrderByDescending(status => status.DepartmentId == destination.Id)
+                    && (status.DepartmentId == developmentDepartment.Id || status.DepartmentId == null))
+                .OrderByDescending(status => status.DepartmentId == developmentDepartment.Id)
                 .ThenBy(status => status.DisplayOrder)
                 .FirstOrDefaultAsync(cancellationToken);
             if (initialStatus is not null)
             {
                 task.StatusId = initialStatus.Id;
+                task.CompletedAt = null;
+                task.Cancelled = false;
                 await UpdatePauseStateAsync(task, initialStatus.Id, cancellationToken);
             }
-            db.TaskTransfers.Add(new()
-            {
-                TaskId = task.Id,
-                FromDepartmentId = previous.DepartmentId,
-                ToDepartmentId = destination.Id,
-                PreviousAssigneeUserId = previous.AssigneeUserId,
-                NewAssigneeUserId = null,
-                ActorUserId = user.Id,
-                Reason = reason,
-            });
         }
-        EnterDevelopmentTriage(task);
-        task.UpdatedAt = DateTimeOffset.UtcNow;
-        task.Version++;
-        AddHistory(task.Id, user.Id, "development_sent", reason, previous,
-            new { DepartmentId = task.CurrentDepartmentId, task.AssigneeUserId, task.StatusId, task.DevelopmentStage, task.DevelopmentTriageStage });
-        await db.SaveChangesAsync(cancellationToken);
-    }
-
-    /// <summary>
-    /// Conclui a triagem: o coordenador do setor Desenvolvimento define o tipo (Bug ou Novo desenvolvimento),
-    /// o responsável e a versão, e envia a tarefa para a primeira coluna do quadro.
-    /// </summary>
-    public async Task TriageDevelopmentAsync(TriageTaskDevelopmentCommand command, ActorContext actor, CancellationToken cancellationToken = default)
-    {
-        var user = await GetActorUserAsync(actor, cancellationToken);
-        if (!await CanTriageDevelopmentAsync(user, actor, cancellationToken))
-            throw new DomainException("Somente o coordenador do setor Desenvolvimento faz a triagem.", 403);
-        var kind = (command.Kind ?? "").Trim();
-        if (kind is not ("Bug" or "Novo desenvolvimento"))
-            throw new DomainException("Informe se é Bug ou Novo desenvolvimento.");
-        var stage = (command.Stage ?? "").Trim();
-        if (stage.Length == 0 || stage.Length > 80 || stage == DevelopmentTriageStage)
-            throw new DomainException("Etapa de desenvolvimento inválida.");
-        var task = await LoadVisibleTaskAsync(command.TaskId, user, actor, cancellationToken);
-        if (task.Version != command.Version)
-            throw new DomainException("A tarefa foi alterada por outro usuário. Atualize antes de continuar.", 409);
-        if (task.DevelopmentStage != DevelopmentTriageStage)
-            throw new DomainException("Esta tarefa não está na triagem de Desenvolvimento.");
-        await ValidateAssigneeAsync(command.AssigneeUserId, cancellationToken);
-        var assigneeName = await db.Users.Where(x => x.Id == command.AssigneeUserId).Select(x => x.DisplayName).SingleAsync(cancellationToken);
-        var versionName = "";
-        if (command.VersionId.HasValue)
-            versionName = await db.WorkItems.Where(item => item.Id == command.VersionId.Value && item.Module == "ti"
-                    && item.Description.Contains("developmentRelease"))
-                .Select(item => item.Title).SingleOrDefaultAsync(cancellationToken)
-                ?? throw new DomainException("Versão de desenvolvimento não encontrada.");
-        var previous = new { task.AssigneeUserId, task.DevelopmentStage, task.DevelopmentTriageStage, task.DevelopmentVersionId };
-        task.AssigneeUserId = command.AssigneeUserId;
-        task.DevelopmentTriageStage = "Em análise";
         task.DevelopmentStage = stage;
         task.DevelopmentVersionId = command.VersionId;
+        if (command.AssigneeUserId.HasValue)
+        {
+            await KeepPreviousAssigneeAsParticipantAsync(task, task.AssigneeUserId, command.AssigneeUserId, user.Id, cancellationToken);
+            task.AssigneeUserId = command.AssigneeUserId;
+        }
         task.UpdatedAt = DateTimeOffset.UtcNow;
         task.Version++;
-        AddHistory(task.Id, user.Id, "development_triaged",
-            $"Triagem concluída: {kind}, responsável {assigneeName}, versão {(versionName.Length > 0 ? versionName : "não definida")}, enviada para {stage}",
-            previous, new { task.AssigneeUserId, task.DevelopmentStage, task.DevelopmentTriageStage, task.DevelopmentVersionId, Kind = kind });
-        if (command.AssigneeUserId != user.Id)
-            AddNotification(task.Id, command.AssigneeUserId, user.Id, "assigned", $"O desenvolvimento da tarefa #{task.Number} foi atribuído a você.");
+        AddHistory(task.Id, user.Id, "development_sent",
+            $"Tarefa enviada para o dev board da versão {versionName}"
+                + (movedDepartment ? $", setor alterado de {previousDepartmentName} para {developmentDepartment.Name}" : "")
+                + (assigneeName is null ? "" : $", responsável {assigneeName}"),
+            previous, new { task.AssigneeUserId, task.CurrentDepartmentId, task.StatusId, task.DevelopmentStage, task.DevelopmentVersionId });
+        if (command.AssigneeUserId.HasValue && command.AssigneeUserId != user.Id)
+            AddNotification(task.Id, command.AssigneeUserId.Value, user.Id, "assigned", $"O desenvolvimento da tarefa #{task.Number} foi atribuído a você.");
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -925,15 +1011,6 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         };
         task.Title = command.Title.Trim();
         task.Description = command.Description.Trim();
-        if (task.TypeId != type.Id)
-        {
-            // Mudar para um tipo de Desenvolvimento leva a tarefa à triagem; sair dele a tira do fluxo.
-            // Uma tarefa encaminhada manualmente (tipo comum) continua no fluxo ao trocar entre tipos comuns.
-            var wasDevelopment = task.DevelopmentStage.Length > 0;
-            var previousTypeIsDevelopment = await db.TaskTypes.AnyAsync(x => x.Id == task.TypeId && x.IsDevelopment, cancellationToken);
-            if (type.IsDevelopment && !wasDevelopment) EnterDevelopmentTriage(task);
-            else if (!type.IsDevelopment && wasDevelopment && previousTypeIsDevelopment) LeaveDevelopment(task);
-        }
         task.TypeId = type.Id;
         task.CustomerId = command.CustomerId;
         task.CustomerCode = command.CustomerCode?.Trim() ?? "";
@@ -1352,20 +1429,6 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         entity.Name = command.Name.Trim(); entity.Description = command.Description?.Trim() ?? "";
         entity.DefaultPriorityId = command.DefaultPriorityId; entity.DefaultSlaPolicyId = command.DefaultSlaPolicyId;
         entity.InitialStatusId = command.InitialStatusId; entity.Active = command.Active; entity.UpdatedAt = DateTimeOffset.UtcNow;
-        if (command.Id.HasValue && command.IsDevelopment && !entity.IsDevelopment)
-        {
-            // Tipo passou a ser de Desenvolvimento: as tarefas abertas dele entram na triagem.
-            var openTasks = await db.CorporateTasks
-                .Where(task => task.TypeId == entity.Id && !task.CompletedAt.HasValue && !task.Cancelled && task.DevelopmentStage == "")
-                .ToListAsync(cancellationToken);
-            foreach (var task in openTasks)
-            {
-                EnterDevelopmentTriage(task);
-                task.UpdatedAt = DateTimeOffset.UtcNow;
-                task.Version++;
-            }
-        }
-        entity.IsDevelopment = command.IsDevelopment;
         if (!command.Id.HasValue) db.TaskTypes.Add(entity);
         db.TaskTypeDepartments.RemoveRange(await db.TaskTypeDepartments.Where(x => x.TaskTypeId == entity.Id).ToListAsync(cancellationToken));
         db.TaskTypeStatuses.RemoveRange(await db.TaskTypeStatuses.Where(x => x.TaskTypeId == entity.Id).ToListAsync(cancellationToken));
@@ -1882,10 +1945,25 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         }
     }
 
+    /// <summary>
+    /// Quem deixa de ser o responsável continua na tarefa como colaborador (participante),
+    /// para não perder o acesso a ela.
+    /// </summary>
+    private async Task KeepPreviousAssigneeAsParticipantAsync(
+        CorporateTask task, Guid? previousAssigneeId, Guid? newAssigneeId, Guid actorId, CancellationToken cancellationToken)
+    {
+        if (!previousAssigneeId.HasValue || previousAssigneeId == newAssigneeId) return;
+        var previousId = previousAssigneeId.Value;
+        if (db.TaskParticipants.Local.Any(x => x.TaskId == task.Id && x.UserId == previousId)
+            || await db.TaskParticipants.AnyAsync(x => x.TaskId == task.Id && x.UserId == previousId, cancellationToken)) return;
+        db.TaskParticipants.Add(new TaskParticipant { TaskId = task.Id, UserId = previousId });
+        AddHistory(task.Id, actorId, "participant_added", "Responsável anterior mantido como colaborador da tarefa", null, new { UserId = previousId });
+    }
+
     private void AddNotification(Guid taskId, Guid recipientId, Guid actorId, string type, string message)
     {
         if (recipientId == actorId && type is not ("client_contact_requested" or "task_completed" or "priority_requested")
-            || type is not ("assigned" or "transferred" or "comment_added" or "client_contact_requested" or "approval_requested" or "task_completed" or "priority_requested")) return;
+            || type is not ("assigned" or "transferred" or "comment_added" or "client_contact_requested" or "approval_requested" or "task_completed" or "priority_requested" or "development_ready")) return;
         db.TaskNotifications.Add(new()
         {
             TaskId = taskId,

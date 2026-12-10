@@ -658,6 +658,53 @@ type AppData = {
   assignmentDirectory?: WaitingQueueDirectory | null;
 };
 
+type TaskBoardChange = {
+  taskId: string;
+  task: TaskModuleData["tasks"][number] | null;
+  notifications: TaskModuleData["notifications"];
+};
+
+function applyTaskBoardChange(data: AppData, change?: TaskBoardChange): AppData {
+  if (!change || !data.taskModule) return data;
+  const { taskId, task, notifications } = change;
+  const current = data.taskModule.tasks.find((entry) => entry.id === taskId);
+  if (task && current && current.version > task.version) return data;
+  const tasks = data.taskModule.tasks.filter((entry) => entry.id !== taskId);
+  if (task) {
+    tasks.unshift(
+      current && !data.taskModule.isBoardIndex
+        ? { ...task, comments: current.comments, attachments: current.attachments, history: current.history }
+        : task,
+    );
+  }
+  const nextNotifications = [
+    ...data.taskModule.notifications.filter((entry) => entry.taskId !== taskId),
+    ...notifications,
+  ]
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    .slice(0, 100);
+  const customerId = task?.customerId;
+  const customers = task && customerId
+    ? data.customers.map((customer) => {
+        if (customer.id !== customerId) return customer;
+        const protocols = customer.open_task_protocols ?? [];
+        const isOpen = !task.completedAt && !task.cancelled;
+        if (protocols.includes(task.protocol) === isOpen) return customer;
+        return {
+          ...customer,
+          open_task_protocols: isOpen
+            ? [...protocols, task.protocol]
+            : protocols.filter((protocol) => protocol !== task.protocol),
+        };
+      })
+    : data.customers;
+  return {
+    ...data,
+    customers,
+    taskModule: { ...data.taskModule, tasks, notifications: nextNotifications },
+  };
+}
+
 type Toast = { kind: "success" | "error"; message: string } | null;
 type OperationResult =
   { id?: string; createdProtocol?: string; notifyPublicWin?: boolean } | false;
@@ -1166,8 +1213,9 @@ export default function OperationsApp() {
   );
   const [toast, setToast] = useState<Toast>(null);
   useEffect(() => {
-    if (toast?.kind !== "success") return;
-    const timer = window.setTimeout(() => setToast(null), 3500);
+    if (!toast) return;
+    const duration = toast.kind === "error" ? 8000 : 3500;
+    const timer = window.setTimeout(() => setToast(null), duration);
     return () => window.clearTimeout(timer);
   }, [toast]);
   const [confirmation, setConfirmation] = useState<ConfirmationRequest | null>(
@@ -1682,8 +1730,13 @@ export default function OperationsApp() {
     const revision = mutationRevision.current;
     const initialChatRevision = chatRevision.current;
     if (!background) setLoading(true);
+    const boardIndex = new URLSearchParams(window.location.search).get("mod") === "tasks";
     try {
       const current = dataRef.current;
+      const taskViewHeaders = {
+        "x-dontus-task-view": boardIndex ? "board" : "full",
+      };
+      const sameTaskView = Boolean(current?.taskModule?.isBoardIndex) === boardIndex;
       const response = await fetch(
         "/api/operations",
         background && current
@@ -1691,7 +1744,8 @@ export default function OperationsApp() {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
-                "x-dontus-operations-cursor": operationsCursor.current,
+                "x-dontus-operations-cursor": sameTaskView ? operationsCursor.current : "",
+                ...taskViewHeaders,
               },
               cache: "no-store",
               body: JSON.stringify({
@@ -1699,7 +1753,7 @@ export default function OperationsApp() {
                 knownWorkItemVersions: knownWorkItemVersions(current.items),
               }),
             }
-          : { cache: "no-store" },
+          : { cache: "no-store", headers: taskViewHeaders },
       );
       if (response.status === 204 && current) {
         if (revision !== mutationRevision.current) return false;
@@ -1803,6 +1857,8 @@ export default function OperationsApp() {
       loadInFlight.current = false;
       setSyncing(false);
       if (!background) setLoading(false);
+      const currentBoardIndex = new URLSearchParams(window.location.search).get("mod") === "tasks";
+      if (currentBoardIndex !== boardIndex) void load(true);
     }
   };
 
@@ -2324,7 +2380,10 @@ export default function OperationsApp() {
         payload;
       const response = await fetch("/api/operations", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-dontus-task-view": new URLSearchParams(window.location.search).get("mod") === "tasks" ? "board" : "full",
+        },
         body: JSON.stringify({
           ...requestPayload,
           knownWorkItemVersions: knownWorkItemVersions(
@@ -2361,10 +2420,11 @@ export default function OperationsApp() {
         setToast({ kind: "success", message: success });
         return result as { id?: string; createdProtocol?: string };
       }
+      const taskBoardChange = result.taskBoardChange as TaskBoardChange | undefined;
       const nextData = data
-        ? mergeOperationsUpdate(
-            data,
-            result as Partial<AppData> & OperationsChanges<WorkItem>,
+        ? applyTaskBoardChange(
+            mergeOperationsUpdate(data, result as Partial<AppData> & OperationsChanges<WorkItem>),
+            taskBoardChange,
           )
         : (result as unknown as AppData);
       const nextSaleItem = nextData.items?.find(
@@ -2405,9 +2465,9 @@ export default function OperationsApp() {
       }
       setData((current) => {
         const merged = current
-          ? mergeOperationsUpdate(
-              current,
-              result as Partial<AppData> & OperationsChanges<WorkItem>,
+          ? applyTaskBoardChange(
+              mergeOperationsUpdate(current, result as Partial<AppData> & OperationsChanges<WorkItem>),
+              taskBoardChange,
             )
           : nextData;
         return merged.internalChatModule
@@ -4194,6 +4254,7 @@ export default function OperationsApp() {
                               "serviceFollowup",
                               "suggestions",
                               "waitingQueue",
+                              "ti",
                             ].includes(active) &&
                             !(
                               active === "commercial" &&
@@ -4798,16 +4859,18 @@ export default function OperationsApp() {
                           }
                           busy={busy}
                           operate={operate}
-                          onSendToDevelopment={async (task) => {
-                            // A própria tarefa entra na triagem de Desenvolvimento:
+                          onSendToDevelopment={async (task, options) => {
+                            // A própria tarefa entra no dev board da versão escolhida:
                             // não cria cópia e não conclui a tarefa.
                             const sent = await operate(
                               {
                                 action: "sendTaskToDevelopment",
                                 taskId: task.id,
+                                developmentVersionId: options.versionId,
+                                assigneeUserId: options.assigneeUserId ?? null,
                                 version: task.version,
                               },
-                              "Tarefa enviada para a triagem de Desenvolvimento.",
+                              "Tarefa enviada para o dev board de Desenvolvimento.",
                             );
                             return sent ? {} : false;
                           }}
@@ -4821,12 +4884,17 @@ export default function OperationsApp() {
                       {active === "ti" && (
                         <DevelopmentModule
                           taskModule={data.taskModule}
-                          items={kanbanItems}
+                          items={data.items}
                           employees={assignmentEmployees}
                           user={data.user}
                           canCreate={userCan(data.user, "ti", "create")}
                           canEdit={userCan(data.user, "ti", "edit")}
                           busy={busy}
+                          period={kanbanMonth}
+                          onPeriodChange={setKanbanMonth}
+                          onClearPeriod={() =>
+                            setKanbanMonth(brasiliaMonthKey())
+                          }
                           operate={operate}
                         />
                       )}

@@ -1741,7 +1741,10 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
         if (!CanEditCustomerEngagement(item, actor)) actor.RequirePermission(item.Module, "edit");
         RequirePersonalRecordScope(item, actor, deleting: true);
         await RequireCommissionScopeAsync(item, actor, true, cancellationToken);
-        var forms = await db.LiaFormRequests.Where(entry => entry.WorkItemId == id).ToListAsync(cancellationToken);
+        if (item.Module == "ti" && item.Description.Contains("developmentRelease")
+            && await db.CorporateTasks.AnyAsync(task => task.DevelopmentVersionId == id, cancellationToken))
+            throw new DomainException("Esta versão tem tarefas no dev board. Mova ou remova as tarefas antes de excluí-la.");
+        var forms =await db.LiaFormRequests.Where(entry => entry.WorkItemId == id).ToListAsync(cancellationToken);
         if (forms.Any(entry => entry.SubmittedAt.HasValue) && !actor.HasPermission("lia", "approve") && !actor.HasPermission("lia", "manage"))
             throw new DomainException("Somente coordenadores com permissão de aprovação ou administração da LIA podem excluir cards com formulário preenchido.", 403);
         db.LiaFormRequests.RemoveRange(forms);

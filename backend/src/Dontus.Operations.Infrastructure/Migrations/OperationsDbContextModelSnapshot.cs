@@ -1622,11 +1622,6 @@ namespace Dontus.Operations.Infrastructure.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
-                    b.Property<string>("DevelopmentTriageStage")
-                        .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)");
-
                     b.Property<Guid?>("DevelopmentVersionId")
                         .HasColumnType("uuid");
 
@@ -3513,9 +3508,6 @@ namespace Dontus.Operations.Infrastructure.Migrations
 
                     b.Property<Guid>("InitialStatusId")
                         .HasColumnType("uuid");
-
-                    b.Property<bool>("IsDevelopment")
-                        .HasColumnType("boolean");
 
                     b.Property<string>("Name")
                         .IsRequired()

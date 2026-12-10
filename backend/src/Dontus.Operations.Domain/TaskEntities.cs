@@ -74,8 +74,6 @@ public sealed class TaskType : Entity
     public Guid? DefaultSlaPolicyId { get; set; }
     public Guid InitialStatusId { get; set; }
     public bool Active { get; set; } = true;
-    /// <summary>Tarefas deste tipo seguem o fluxo de Desenvolvimento (triagem e dev board por versão).</summary>
-    public bool IsDevelopment { get; set; }
 }
 
 public sealed class TaskTypeDepartment
@@ -124,9 +122,8 @@ public sealed class CorporateTask : Entity
     public int AccumulatedPauseMinutes { get; set; }
     public bool Cancelled { get; set; }
     public bool CancellationRequest { get; set; }
-    // Fluxo de Desenvolvimento: preenchidos somente quando o tipo da tarefa é de Desenvolvimento.
+    // Dev board: preenchidos quando o coordenador de TI envia a tarefa para Desenvolvimento.
     public string DevelopmentStage { get; set; } = "";
-    public string DevelopmentTriageStage { get; set; } = "";
     public Guid? DevelopmentVersionId { get; set; }
 }
 

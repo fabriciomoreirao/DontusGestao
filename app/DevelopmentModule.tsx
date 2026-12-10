@@ -1,5 +1,11 @@
 "use client";
 import PaginatedItems from "@/app/PaginatedItems";
+import DateRangeFilter from "@/app/DateRangeFilter";
+import {
+  developmentVisibleInPeriod,
+  groupDevelopmentBoard,
+} from "@/lib/development-board";
+import "./development-version-board.css";
 
 import CommentHistory from "@/app/CommentHistory";
 import CommentInput, { CommentContent } from "@/app/CommentInput";
@@ -13,25 +19,38 @@ import SearchablePeopleSelect from "@/app/SearchablePeopleSelect";
 import { useReminderFilter } from "@/app/ReminderFilters";
 
 import {
+  ArrowLeft,
   CheckCircle2,
   ChevronRight,
   ClipboardList,
+  Clock3,
   Code2,
   Columns3,
   FileText,
   GitBranch,
+  GripVertical,
+  Layers,
   List,
   MessageSquareText,
   Pencil,
   Plus,
   Rocket,
+  Search,
   Send,
+  Settings,
   Tag,
   Trash2,
+  UserRound,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { createPortal } from "react-dom";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+} from "react";
 
 type WorkItem = {
   id: string;
@@ -59,6 +78,7 @@ type DevelopmentData = {
   triageStage: string;
   processStage: string;
   versionName?: string;
+  versionId?: string;
   developmentType?: "Bug" | "Novo desenvolvimento";
   executor?: string;
   documentationUrl?: string;
@@ -92,6 +112,7 @@ type DevelopmentData = {
 };
 type DevelopmentRelease = {
   kind: "developmentRelease";
+  color?: string;
   plannedAt: string;
   notes: string;
   status?:
@@ -114,6 +135,9 @@ type Props = {
   canEdit: boolean;
   canCreate: boolean;
   busy: boolean;
+  period: string;
+  onPeriodChange: (value: string) => void;
+  onClearPeriod: () => void;
   operate: (
     payload: Record<string, unknown>,
     success: string,
@@ -141,11 +165,14 @@ function readDevelopment(raw: string): DevelopmentData | null {
     return null;
   }
 }
-// Tarefas de tipos marcados como Desenvolvimento entram nos quadros como cards, sem cópia:
-// o card aponta para a própria tarefa e mover o card muda a etapa na tarefa.
+// Tarefas enviadas pelo coordenador de TI entram no dev board como cards, sem cópia:
+// o card aponta para a própria tarefa e mover o card muda a coluna na tarefa.
 const TASK_ITEM_TYPE = "Tarefa";
 const isTaskItem = (item: WorkItem) => item.record_type === TASK_ITEM_TYPE;
-function developmentTaskItems(module?: TaskModuleData | null): WorkItem[] {
+function developmentTaskItems(
+  module: TaskModuleData | null | undefined,
+  releases: WorkItem[],
+): WorkItem[] {
   return (module?.tasks ?? [])
     .filter((task) => task.isDevelopment && task.developmentStage)
     .map((task) => ({
@@ -163,8 +190,12 @@ function developmentTaskItems(module?: TaskModuleData | null): WorkItem[] {
         kind: "developmentTask",
         sourceProtocol: task.protocol,
         sourceDepartment: task.departmentName,
-        triageStage: task.developmentTriageStage || "Recebida",
+        triageStage: "Recebida",
         processStage: task.developmentStage,
+        versionId: task.developmentVersionId ?? undefined,
+        versionName:
+          releases.find((release) => release.id === task.developmentVersionId)
+            ?.title ?? undefined,
         history: [],
       }),
       version: task.version,
@@ -199,6 +230,9 @@ function readRelease(raw: string): DevelopmentRelease | null {
     return parsed.kind === "developmentRelease"
       ? {
           kind: "developmentRelease",
+          color: validDevelopmentColumnColor(parsed.color)
+            ? parsed.color
+            : undefined,
           plannedAt: parsed.plannedAt ?? "",
           notes: parsed.notes ?? "",
           status: parsed.status ?? "Planejada",
@@ -234,11 +268,63 @@ const processColumns: Array<{
   { name: "Em produção", tone: "green" },
 ];
 
+type DevelopmentColumnOption = { name: string; color: string };
+const defaultDevelopmentColumnColor = "#168bea";
+const validDevelopmentColumnColor = (value: unknown): value is string =>
+  typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+
+const developmentColors = [
+  ["Azul", "#3b82f6"],
+  ["Roxo", "#8b5cf6"],
+  ["Rosa", "#ec4899"],
+  ["Vermelho", "#ef4444"],
+  ["Laranja", "#f97316"],
+  ["Âmbar", "#f59e0b"],
+  ["Amarelo", "#eab308"],
+  ["Verde", "#22c55e"],
+  ["Turquesa", "#14b8a6"],
+  ["Ciano", "#06b6d4"],
+] as const;
+
+function DevelopmentColorPalette({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="development-color-palette" role="group" aria-label={label}>
+      {developmentColors.map(([name, color]) => (
+        <button
+          type="button"
+          key={color}
+          style={{ backgroundColor: color }}
+          aria-label={name}
+          title={name}
+          aria-pressed={value === color}
+          disabled={disabled}
+          onClick={() => onChange(color)}
+        />
+      ))}
+    </div>
+  );
+}
+
 const displayDate = (value: string) =>
   new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(value));
+const developmentAssignee = (
+  item: WorkItem,
+  detail = readDevelopment(item.description),
+) => detail?.executor?.trim() || item.owner.trim();
+
 const versionKanbanStage = (detail: DevelopmentData) => detail.processStage;
 const countsAsValidated = (detail: DevelopmentData) =>
   detail.tested === true ||
@@ -252,51 +338,51 @@ export default function DevelopmentModule({
   canEdit,
   canCreate,
   busy,
+  period,
+  onPeriodChange,
+  onClearPeriod,
   operate,
 }: Props) {
-  const [selectedTab, setTab] = useState<"triage" | "process" | "version">(
-    "triage",
-  );
-  // Triagem e Versões são do coordenador do setor Desenvolvimento; os demais veem só o processo.
-  const canTriage = taskModule?.canTriageDevelopment ?? false;
-  const tab = canTriage ? selectedTab : "process";
+  // Coordenador do setor Desenvolvimento: cria versões e configura as colunas do dev board.
+  const canManage = taskModule?.canManageDevelopment ?? false;
+  const [versionFilter, setVersionFilter] = useState("all");
   const [view, setView] = useState<"list" | "kanban">("kanban");
   const [selected, setSelected] = useState<WorkItem | null>(null);
-  const [triageTaskId, setTriageTaskId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [configuring, setConfiguring] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<"columns" | "versions" | null>(
+    null,
+  );
+  const settingsTrigger = useRef<HTMLButtonElement>(null);
   const settings = items.find(
     (item) =>
       item.module === "ti" && item.record_type === "Configuração de Kanban",
   );
-  let configured: { triage?: string[]; process?: string[] } = {};
+  const canConfigureColumns =
+    canManage && canEdit && Boolean(settings || canCreate);
+  let configured: {
+    triage?: string[];
+    process?: string[];
+    processColors?: Record<string, string>;
+  } = {};
   try {
     configured = JSON.parse(settings?.description || "{}");
   } catch {
     /* defaults */
   }
+  const releases = useMemo(
+    () =>
+      items.filter(
+        (item) => item.module === "ti" && readRelease(item.description),
+      ),
+    [items],
+  );
   const taskItems = useMemo(
-    () => developmentTaskItems(taskModule),
-    [taskModule],
+    () => developmentTaskItems(taskModule, releases),
+    [taskModule, releases],
   );
   const boardItems = useMemo(
     () => [...items, ...taskItems],
     [items, taskItems],
   );
-  const triageStages = [
-    ...new Set([
-      "Recebida",
-      "Sugestões aprovadas",
-      ...(configured.triage || ["Em análise"]),
-      ...boardItems.flatMap((item) => {
-        const detail = readDevelopment(item.description);
-        return detail?.processStage === "Aguardando triagem"
-          ? [detail.triageStage]
-          : [];
-      }),
-      "Concluído",
-    ]),
-  ];
   const stages = [
     ...new Set([
       ...(configured.process || processColumns.map((column) => column.name)),
@@ -308,9 +394,22 @@ export default function DevelopmentModule({
       }),
     ]),
   ];
+  const occupiedColumns = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of [...items, ...taskItems]) {
+      if (item.module !== "ti") continue;
+      const stage = readDevelopment(item.description)?.processStage;
+      if (!stage || stage === "Aguardando triagem" || stage === "Finalizada")
+        continue;
+      counts.set(stage, (counts.get(stage) ?? 0) + 1);
+    }
+    return counts;
+  }, [items, taskItems]);
   const [editingRelease, setEditingRelease] = useState<WorkItem | "new" | null>(
     null,
   );
+  const [movingPending, setMovingPending] = useState(false);
+  const canEditBoard = taskModule?.canEditDevelopment ?? false;
   const reminderFilter = useReminderFilter("ti");
   const [query, setQuery] = useState("");
   const [processOwner, setProcessOwner] = useState("all");
@@ -322,35 +421,42 @@ export default function DevelopmentModule({
       ),
     [boardItems],
   );
-  const releases = useMemo(
-    () =>
-      items.filter(
-        (item) => item.module === "ti" && readRelease(item.description),
-      ),
-    [items],
+  const selectedRelease = releases.find(
+    (release) => release.id === versionFilter,
   );
   const filteredRecords = useMemo(
     () =>
       records.filter((item) => {
         const detail = readDevelopment(item.description)!;
         const needle = query.trim().toLocaleLowerCase("pt-BR");
+        // Cada versão tem seu dev board: tarefas pela versão escolhida no envio,
+        // itens antigos de TI pelo nome da versão.
+        const inVersion =
+          versionFilter === "all" ||
+          (versionFilter === "none"
+            ? !detail.versionId && !detail.versionName
+            : detail.versionId === versionFilter ||
+              (!detail.versionId &&
+                Boolean(selectedRelease) &&
+                detail.versionName === selectedRelease?.title));
         return (
+          inVersion &&
+          developmentVisibleInPeriod(detail.processStage, item, period) &&
           reminderFilter.matches({ entityId: item.id, title: item.title }) &&
           (!needle ||
-            `${item.title} ${item.customer_name} ${item.owner} ${detail.sourceProtocol} ${detail.versionName || ""}`
+            `${item.title} ${item.customer_name} ${developmentAssignee(item, detail)} ${detail.sourceProtocol} ${detail.versionName || ""}`
               .toLocaleLowerCase("pt-BR")
               .includes(needle))
         );
       }),
-    [records, query, reminderFilter.matches],
-  );
-  const visibleReleases = releases.filter(
-    (release) =>
-      (!query.trim() && reminderFilter.mode === "all") ||
-      filteredRecords.some(
-        (item) =>
-          readDevelopment(item.description)?.versionName === release.title,
-      ),
+    [
+      records,
+      query,
+      reminderFilter.matches,
+      versionFilter,
+      selectedRelease,
+      period,
+    ],
   );
   const processOwners = useMemo(
     () =>
@@ -363,10 +469,7 @@ export default function DevelopmentModule({
                 stage && !["Aguardando triagem", "Finalizada"].includes(stage)
               );
             })
-            .map(
-              (item) =>
-                readDevelopment(item.description)?.executor || item.owner,
-            )
+            .map((item) => developmentAssignee(item))
             .filter(Boolean),
         ),
       ].sort(),
@@ -377,9 +480,7 @@ export default function DevelopmentModule({
       processOwner === "all"
         ? filteredRecords
         : filteredRecords.filter(
-            (item) =>
-              (readDevelopment(item.description)?.executor || item.owner) ===
-              processOwner,
+            (item) => developmentAssignee(item) === processOwner,
           ),
     [processOwner, filteredRecords],
   );
@@ -433,41 +534,19 @@ export default function DevelopmentModule({
       );
     return result;
   };
-  const moveCard = async (
-    item: WorkItem,
-    target: string,
-    lane: "triage" | "process",
-  ) => {
+  const moveCard = async (item: WorkItem, target: string) => {
     const detail = readDevelopment(item.description);
-    if (!detail || !canEdit) return;
-    const next =
-      lane === "triage"
-        ? target === "Concluído"
-          ? { ...detail, processStage: "Finalizada" as const }
-          : {
-              ...detail,
-              processStage: "Aguardando triagem",
-              triageStage: target as DevelopmentData["triageStage"],
-            }
-        : {
-            ...detail,
-            processStage: target as DevelopmentData["processStage"],
-          };
-    if (
-      lane === "triage"
-        ? target === "Concluído"
-          ? detail.processStage === "Finalizada"
-          : detail.triageStage === target
-        : detail.processStage === target
-    )
-      return;
+    if (!detail || !canEdit || detail.processStage === target) return;
+    const next = {
+      ...detail,
+      processStage: target as DevelopmentData["processStage"],
+    };
     if (isTaskItem(item)) {
       await operate(
         {
           action: "moveTaskDevelopment",
           taskId: item.id,
-          developmentStage: next.processStage,
-          developmentTriageStage: next.triageStage ?? "",
+          developmentStage: target,
           version: item.version,
         },
         `Tarefa movida para ${target}.`,
@@ -482,20 +561,11 @@ export default function DevelopmentModule({
   };
   const open = (item: WorkItem) => {
     if (isTaskItem(item)) {
-      // Na triagem, o coordenador faz a triagem aqui mesmo; nos demais casos abre a tarefa.
-      if (
-        canTriage &&
-        readDevelopment(item.description)?.processStage === "Aguardando triagem"
-      ) {
-        setTriageTaskId(item.id);
-        return;
-      }
       window.location.href = `/?mod=tasks&task=${item.id}`;
       return;
     }
     setSelected(item);
   };
-  const triageTask = taskModule?.tasks.find((task) => task.id === triageTaskId);
   const remove = async (item: WorkItem) => {
     if (isTaskItem(item)) return false;
     const result = await operate(
@@ -506,42 +576,19 @@ export default function DevelopmentModule({
     return result;
   };
   const canDelete = canEdit;
-  const create = async (title: string, description: string) => {
-    const detail = stamp(
-      initialDevelopment(),
-      "Tarefa incluída manualmente na triagem.",
-      user.displayName,
-    );
-    const result = await operate(
-      {
-        action: "createWorkItem",
-        module: "ti",
-        recordType: "Tarefa de desenvolvimento",
-        title,
-        owner: "Triagem de Desenvolvimento",
-        team: "TI",
-        priority: "P3",
-        amountCents: 0,
-        description: JSON.stringify({
-          ...detail,
-          manualDescription: description,
-        }),
-      },
-      "Tarefa adicionada à triagem de desenvolvimento.",
-    );
-    if (result) setCreating(false);
-  };
   const saveRelease = async (
     title: string,
     plannedAt: string,
     notes: string,
     status: DevelopmentRelease["status"],
+    color: string,
   ) => {
     const detail: DevelopmentRelease = {
       kind: "developmentRelease",
       plannedAt,
       notes,
       status,
+      color,
       bugReports: [],
     };
     const current = editingRelease !== "new" ? editingRelease : null;
@@ -557,6 +604,7 @@ export default function DevelopmentModule({
             amountCents: current.amount_cents,
             version: current.version,
             description: JSON.stringify({
+              ...readRelease(current.description),
               ...detail,
               bugReports: readRelease(current.description)?.bugReports ?? [],
             }),
@@ -580,314 +628,264 @@ export default function DevelopmentModule({
     if (result) setEditingRelease(null);
   };
 
+  const saveColumns = async (columns: DevelopmentColumnOption[]) => {
+    if (!canConfigureColumns || busy) return false;
+    const description = JSON.stringify({
+      kind: "developmentKanbanSettings",
+      triage: configured.triage ?? [],
+      process: columns.map(({ name }) => name),
+      processColors: Object.fromEntries(
+        columns
+          .filter(({ color }) => validDevelopmentColumnColor(color))
+          .map(({ name, color }) => [name, color]),
+      ),
+    });
+    return Boolean(
+      await operate(
+        settings
+          ? {
+              action: "updateWorkItem",
+              id: settings.id,
+              version: settings.version,
+              title: settings.title,
+              owner: settings.owner,
+              customerName: settings.customer_name,
+              amountCents: 0,
+              description,
+            }
+          : {
+              action: "createWorkItem",
+              module: "ti",
+              recordType: "Configuração de Kanban",
+              title: "Etapas dos kanbans",
+              owner: user.displayName,
+              team: "TI",
+              priority: "P3",
+              amountCents: 0,
+              description,
+            },
+        "Etapas atualizadas.",
+      ),
+    );
+  };
+
   return (
     <section className="development-module">
-      <header className="development-heading module-page-header">
-        <div className="module-page-title">
-          <span className="module-page-title-icon">
-            <Code2 size={21} />
-          </span>
-          <span className="module-page-copy">
-            <span className="eyebrow">OPERAÇÃO · TI</span>
-            <h1>Desenvolvimento</h1>
-            <p>Triagem, execução, correções e versões em uma visão única.</p>
-          </span>
-        </div>
-        <div className="module-page-actions">
-          {canTriage && canEdit && (settings || canCreate) && (
-            <button
-              className="secondary-button"
-              onClick={() => setConfiguring(true)}
-            >
-              Configurar etapas dos kanbans
-            </button>
-          )}
-          {canTriage && canCreate && (
-            <>
-              <button
-                className="primary-button"
-                onClick={() => setCreating(true)}
-              >
-                <Plus size={17} /> Nova demanda
-              </button>
-            </>
-          )}
-        </div>
-      </header>
-      <nav className="development-tabs">
-        {canTriage && (
-          <button
-            className={tab === "triage" ? "active" : ""}
-            onClick={() => setTab("triage")}
-          >
-            <ClipboardList size={16} /> 1. Triagem{" "}
-            <b>
-              {
-                records.filter(
-                  (item) =>
-                    (readDevelopment(item.description)?.processStage ?? "") ===
-                    "Aguardando triagem",
-                ).length
-              }
-            </b>
-          </button>
-        )}
-        <button
-          className={tab === "process" ? "active" : ""}
-          onClick={() => setTab("process")}
-        >
-          <Code2 size={16} /> {canTriage ? "2. Processo" : "Dev board"}{" "}
-          <b>
-            {
-              records.filter((item) => {
-                const stage = readDevelopment(item.description)?.processStage;
-                return (
-                  stage && !["Aguardando triagem", "Finalizada"].includes(stage)
-                );
-              }).length
-            }
-          </b>
-        </button>
-        {canTriage && (
-          <button
-            className={tab === "version" ? "active" : ""}
-            onClick={() => setTab("version")}
-          >
-            <Rocket size={16} /> 3. Versão <b>{releases.length}</b>
-          </button>
-        )}
-        <span className="development-view-toggle">
-          <button
-            className={view === "list" ? "active" : ""}
-            onClick={() => setView("list")}
-          >
-            <List size={15} /> Lista
-          </button>
-          <button
-            className={view === "kanban" ? "active" : ""}
-            onClick={() => setView("kanban")}
-          >
-            <Columns3 size={15} /> Kanban
-          </button>
-        </span>
-      </nav>
-      <section className="development-process-filter panel reminder-filter-toolbar">
-        <label className="development-search">
-          <span>Buscar demanda</span>
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Título, cliente, protocolo ou versão"
-          />
-        </label>
-        {reminderFilter.control}
-        {tab === "process" && (
-          <label>
-            Responsável pela demanda
-            <SearchablePeopleSelect
-              searchLabel="Responsável pela demanda"
-              value={processOwner}
-              onChange={(event) => setProcessOwner(event.target.value)}
-            >
-              <option value="all">Todos os responsáveis</option>
-              {processOwners.map((owner) => (
-                <option key={owner}>{owner}</option>
-              ))}
-            </SearchablePeopleSelect>
-          </label>
-        )}
-        <span>
-          {(tab === "process" ? processRecords : filteredRecords).length}{" "}
-          demanda(s)
-        </span>
-        <button
-          type="button"
-          className="secondary-button operation-filter-clear"
-          aria-label="Limpar todos os filtros"
-          onClick={() => {
-            setQuery("");
-            setProcessOwner("all");
-            reminderFilter.setMode("all");
+      {settingsTab && canManage ? (
+        <DevelopmentSettings
+          tab={settingsTab}
+          onTab={setSettingsTab}
+          onBack={() => {
+            setSettingsTab(null);
+            requestAnimationFrame(() => settingsTrigger.current?.focus());
           }}
-        >
-          Limpar
-        </button>
-      </section>
-      {tab === "triage" && (
-        <TriageView
-          stages={triageStages}
-          items={filteredRecords}
-          view={view}
-          canEdit={canEdit}
-          canDelete={canDelete}
-          onOpen={open}
-          onDelete={remove}
-          onMove={(item, stage) => void moveCard(item, stage, "triage")}
-        />
-      )}
-      {tab === "process" && (
-        <ProcessView
-          columns={stages.map((name) => ({ name, tone: "blue" }))}
-          items={processRecords}
-          view={view}
-          canEdit={canEdit}
-          canDelete={canDelete}
-          onOpen={open}
-          onDelete={remove}
-          onMove={(item, stage) => void moveCard(item, stage, "process")}
-        />
-      )}
-      {tab === "version" && (
-        <VersionView
-          items={filteredRecords}
-          releases={visibleReleases}
+          columns={[...new Set([...stages, ...occupiedColumns.keys()])]}
+          occupiedColumns={occupiedColumns}
+          colors={configured.processColors}
+          onSaveColumns={saveColumns}
+          canConfigureColumns={canConfigureColumns}
+          releases={releases}
           canCreate={canCreate}
-          canEdit={canEdit}
-          canDelete={canDelete}
-          onCreate={() => setEditingRelease("new")}
-          onEdit={setEditingRelease}
-          onDelete={remove}
-          onOpen={open}
-        />
-      )}
-      {triageTask && (
-        <TaskTriageDrawer
-          task={triageTask}
-          firstStage={stages[0] ?? "Ajuste"}
-          releases={releases}
-          employees={employees}
           busy={busy}
-          operate={operate}
-          onClose={() => setTriageTaskId(null)}
+          onNewVersion={() => setEditingRelease("new")}
+          onEditVersion={setEditingRelease}
         />
-      )}
-      {selected && selectedDetail && (
-        <DevelopmentDrawerV2
-          parentModule={taskModule}
-          stages={stages}
-          item={selected}
-          detail={withLiveSource(selectedDetail, taskModule)}
-          releases={releases}
-          employees={employees}
-          canEdit={canEdit}
-          canDelete={canDelete}
-          busy={busy}
-          user={user}
-          onClose={() => setSelected(null)}
-          onDelete={() => void remove(selected)}
-          onSave={save}
-        />
-      )}
-      {selected &&
-        selectedDetail?.processStage === "Aguardando triagem" &&
-        canEdit && (
-          <DevelopmentTriageCompletePortal
-            busy={busy}
-            onComplete={() =>
-              void save(
-                selected,
-                stamp(
-                  { ...selectedDetail, processStage: "Finalizada" },
-                  "Tarefa concluída diretamente na triagem.",
-                  user.displayName,
-                ),
-                "Tarefa concluída sem encaminhamento ao time de TI.",
-              )
-            }
-          />
-        )}
-      {configuring && (
-        <div className="modal-backdrop">
-          <section className="modal">
-            <header className="modal-head">
-              <h2>Etapas dos kanbans</h2>
-              <button
-                className="icon-button"
-                onClick={() => setConfiguring(false)}
+      ) : (
+        <>
+          <div
+            className="commercial-leads-module commercial-original-layout"
+            style={{ minHeight: 0 }}
+          >
+            <section className="operation-board-panel" aria-label="Dev board">
+              <header className="development-heading module-page-header">
+                <div className="module-page-title">
+                  <span className="module-page-title-icon">
+                    <Code2 size={21} />
+                  </span>
+                  <span className="module-page-copy">
+                    <span className="eyebrow">OPERAÇÃO · TI</span>
+                    <h1>Desenvolvimento</h1>
+                    <p>
+                      Dev board por versão: as tarefas enviadas pelo coordenador
+                      de TI.
+                    </p>
+                  </span>
+                </div>
+                <div className="module-page-actions">
+                  {canManage && (
+                    <button
+                      ref={settingsTrigger}
+                      className="icon-button commercial-settings-button"
+                      type="button"
+                      onClick={() =>
+                        setSettingsTab(
+                          canConfigureColumns ? "columns" : "versions",
+                        )
+                      }
+                      aria-label="Configurar Desenvolvimento"
+                      title="Configurar Desenvolvimento"
+                    >
+                      <Settings size={18} />
+                    </button>
+                  )}
+                  {canManage && selectedRelease && (
+                    <button
+                      className="secondary-button"
+                      onClick={() => setEditingRelease(selectedRelease)}
+                    >
+                      <Pencil size={15} /> Editar versão
+                    </button>
+                  )}
+                  {canEditBoard && selectedRelease && (
+                    <button
+                      className="secondary-button"
+                      onClick={() => setMovingPending(true)}
+                    >
+                      <ChevronRight size={15} /> Mover pendentes
+                    </button>
+                  )}
+                  {canManage && canCreate && (
+                    <button
+                      className="primary-button"
+                      onClick={() => setEditingRelease("new")}
+                    >
+                      <Plus size={17} /> Nova versão
+                    </button>
+                  )}
+                </div>
+              </header>
+              <section
+                className="commercial-lead-filters panel"
+                aria-label="Filtros do dev board"
               >
-                <X />
-              </button>
-            </header>
-            <form
-              className="form-grid"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                const form = new FormData(event.currentTarget);
-                const split = (key: string) => [
-                  ...new Set(
-                    String(form.get(key) || "")
-                      .split("\n")
-                      .map((value) => value.trim())
-                      .filter(Boolean),
-                  ),
-                ];
-                const description = JSON.stringify({
-                  kind: "developmentKanbanSettings",
-                  triage: split("triage"),
-                  process: split("process"),
-                });
-                const payload = settings
-                  ? {
-                      action: "updateWorkItem",
-                      id: settings.id,
-                      version: settings.version,
-                      title: settings.title,
-                      owner: settings.owner,
-                      customerName: settings.customer_name,
-                      amountCents: 0,
-                      description,
-                    }
-                  : {
-                      action: "createWorkItem",
-                      module: "ti",
-                      recordType: "Configuração de Kanban",
-                      title: "Etapas dos kanbans",
-                      owner: user.displayName,
-                      team: "TI",
-                      priority: "P3",
-                      amountCents: 0,
-                      description,
-                    };
-                if (await operate(payload, "Etapas atualizadas."))
-                  setConfiguring(false);
-              }}
-            >
-              <label className="wide">
-                Triagem (uma etapa por linha)
-                <textarea
-                  name="triage"
-                  rows={5}
-                  defaultValue={triageStages
-                    .filter((stage) => stage !== "Concluído")
-                    .join("\n")}
+                <label className="crm-search-field">
+                  Pesquisar
+                  <span className="crm-search-control">
+                    <Search size={17} />
+                    <input
+                      aria-label="Pesquisar no dev board"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder="Título, cliente ou protocolo"
+                    />
+                  </span>
+                </label>
+                <label>
+                  Versão
+                  <select
+                    aria-label="Versão do dev board"
+                    value={versionFilter}
+                    onChange={(event) => setVersionFilter(event.target.value)}
+                  >
+                    <option value="all">Todas as versões</option>
+                    {releases.map((release) => (
+                      <option key={release.id} value={release.id}>
+                        {release.title}
+                        {readRelease(release.description)?.status
+                          ? ` · ${readRelease(release.description)?.status}`
+                          : ""}
+                      </option>
+                    ))}
+                    <option value="none">Sem versão</option>
+                  </select>
+                </label>
+                <label>
+                  Responsável
+                  <SearchablePeopleSelect
+                    searchLabel="Responsável pela demanda"
+                    value={processOwner}
+                    onChange={(event) => setProcessOwner(event.target.value)}
+                  >
+                    <option value="all">Todos</option>
+                    {processOwners.map((owner) => (
+                      <option key={owner}>{owner}</option>
+                    ))}
+                  </SearchablePeopleSelect>
+                </label>
+                {reminderFilter.control}
+              </section>
+              <div className="crm-filter-period">
+                <DateRangeFilter
+                  value={period}
+                  onChange={onPeriodChange}
+                  label="Datas das demandas em produção"
+                  showClear={false}
                 />
-                <small>
-                  Recebida e Sugestões aprovadas são etapas padrão. Etapas com
-                  demandas são preservadas.
-                </small>
-              </label>
-              <label className="wide">
-                Processo (uma etapa por linha)
-                <textarea
-                  name="process"
-                  required
-                  rows={6}
-                  defaultValue={stages.join("\n")}
-                />
-              </label>
-              <button className="primary-button" disabled={busy}>
-                Salvar etapas
-              </button>
-            </form>
-          </section>
-        </div>
-      )}
-      {creating && (
-        <DevelopmentCreateModal
-          busy={busy}
-          onClose={() => setCreating(false)}
-          onCreate={create}
-        />
+                <button
+                  type="button"
+                  className="secondary-button"
+                  aria-label="Limpar todos os filtros"
+                  onClick={() => {
+                    setQuery("");
+                    setProcessOwner("all");
+                    setVersionFilter("all");
+                    reminderFilter.setMode("all");
+                    onClearPeriod();
+                  }}
+                >
+                  Limpar
+                </button>
+                <div className="operation-board-footer filter-row-summary">
+                  <strong>{processRecords.length} demanda(s)</strong>
+                  <div
+                    className="commercial-view-switch segmented"
+                    role="tablist"
+                    aria-label="Visualização do dev board"
+                  >
+                    <button
+                      className={view === "list" ? "active" : ""}
+                      onClick={() => setView("list")}
+                    >
+                      <List size={15} /> Lista
+                    </button>
+                    <button
+                      className={view === "kanban" ? "active" : ""}
+                      onClick={() => setView("kanban")}
+                    >
+                      <Columns3 size={15} /> Kanban
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+          <ProcessView
+            columns={stages}
+            colors={configured.processColors}
+            releases={
+              versionFilter === "all"
+                ? releases
+                : selectedRelease
+                  ? [selectedRelease]
+                  : []
+            }
+            busy={busy}
+            items={processRecords}
+            view={view}
+            canEdit={canEdit}
+            canDelete={canDelete}
+            onOpen={open}
+            onDelete={remove}
+            onMove={(item, stage) => void moveCard(item, stage)}
+          />
+          {selected && selectedDetail && (
+            <DevelopmentDrawerV2
+              parentModule={taskModule}
+              stages={stages}
+              item={selected}
+              detail={withLiveSource(selectedDetail, taskModule)}
+              releases={releases}
+              employees={employees}
+              canEdit={canEdit}
+              canDelete={canDelete}
+              busy={busy}
+              user={user}
+              onClose={() => setSelected(null)}
+              onDelete={() => void remove(selected)}
+              onSave={save}
+            />
+          )}
+        </>
       )}
       {editingRelease && (
         <DevelopmentReleaseModal
@@ -897,37 +895,472 @@ export default function DevelopmentModule({
           onCreate={saveRelease}
         />
       )}
+      {movingPending && selectedRelease && (
+        <MovePendingModal
+          from={selectedRelease}
+          releases={releases}
+          busy={busy}
+          onClose={() => setMovingPending(false)}
+          onMove={async (targetId) => {
+            const result = await operate(
+              {
+                action: "moveDevelopmentTasks",
+                developmentVersionId: selectedRelease.id,
+                targetVersionId: targetId,
+              },
+              "Tarefas pendentes movidas para a nova versão.",
+            );
+            if (result) {
+              setMovingPending(false);
+              setVersionFilter(targetId);
+            }
+          }}
+        />
+      )}
     </section>
   );
 }
 
-function DevelopmentTriageCompletePortal({
+type DevelopmentSettingsTab = "columns" | "versions";
+
+function DevelopmentSettings({
+  tab,
+  onTab,
+  onBack,
+  columns,
+  occupiedColumns,
+  colors,
+  onSaveColumns,
+  canConfigureColumns,
+  releases,
+  canCreate,
   busy,
-  onComplete,
+  onNewVersion,
+  onEditVersion,
 }: {
+  tab: DevelopmentSettingsTab;
+  onTab: (tab: DevelopmentSettingsTab) => void;
+  onBack: () => void;
+  columns: string[];
+  occupiedColumns: ReadonlyMap<string, number>;
+  colors?: Record<string, string>;
+  onSaveColumns: (columns: DevelopmentColumnOption[]) => Promise<boolean>;
+  canConfigureColumns: boolean;
+  releases: WorkItem[];
+  canCreate: boolean;
   busy: boolean;
-  onComplete: () => void;
+  onNewVersion: () => void;
+  onEditVersion: (release: WorkItem) => void;
 }) {
-  const [target, setTarget] = useState<HTMLElement | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    setTarget(
-      document.querySelector<HTMLElement>(
-        ".development-drawer .development-actions .drawer-actions",
-      ),
-    );
+    heading.current?.focus();
   }, []);
-  return target
-    ? createPortal(
+
+  return (
+    <section aria-labelledby="development-settings-title">
+      <header className="page-header module-page-header">
+        <div className="module-page-title">
+          <span className="module-page-title-icon">
+            <Settings size={21} aria-hidden="true" />
+          </span>
+          <div className="module-page-copy">
+            <h1 ref={heading} tabIndex={-1} id="development-settings-title">
+              Configurações de Desenvolvimento
+            </h1>
+          </div>
+        </div>
+        <div className="module-page-actions">
+          <button type="button" className="secondary-button" onClick={onBack}>
+            <ArrowLeft size={16} aria-hidden="true" /> Voltar
+          </button>
+        </div>
+      </header>
+      <nav
+        className="customer-catalog-tabs"
+        aria-label="Configurações de Desenvolvimento"
+      >
         <button
-          className="secondary-button development-complete-direct"
-          disabled={busy}
-          onClick={onComplete}
+          type="button"
+          className={tab === "columns" ? "active" : ""}
+          aria-pressed={tab === "columns"}
+          onClick={() => onTab("columns")}
         >
-          <CheckCircle2 size={15} /> Concluir
-        </button>,
-        target,
+          Colunas
+        </button>
+        <button
+          type="button"
+          className={tab === "versions" ? "active" : ""}
+          aria-pressed={tab === "versions"}
+          onClick={() => onTab("versions")}
+        >
+          Versões
+        </button>
+      </nav>
+      {tab === "columns" ? (
+        <section className="agenda-catalog-card">
+          <div className="agenda-catalog-head">
+            <div>
+              <h2>Colunas do Kanban</h2>
+              <p>Crie etapas e arraste para definir a ordem no quadro.</p>
+            </div>
+          </div>
+          {canConfigureColumns ? (
+            <DevelopmentColumnEditor
+              columns={columns}
+              occupiedColumns={occupiedColumns}
+              colors={colors}
+              busy={busy}
+              onSave={onSaveColumns}
+            />
+          ) : (
+            <Empty text="Seu perfil pode consultar as versões. A edição das colunas exige permissão no quadro." />
+          )}
+        </section>
+      ) : (
+        <section className="agenda-catalog-card">
+          <div className="agenda-catalog-head">
+            <div>
+              <h2>Versões</h2>
+              <p>
+                Gerencie os nomes, as datas previstas e os status das versões.
+              </p>
+            </div>
+            {canCreate && (
+              <button
+                type="button"
+                className="primary-button"
+                disabled={busy}
+                onClick={onNewVersion}
+              >
+                <Plus size={16} aria-hidden="true" /> Nova versão
+              </button>
+            )}
+          </div>
+          {releases.length === 0 ? (
+            <Empty text="Nenhuma versão cadastrada." />
+          ) : (
+            <div className="agenda-catalog-list development-release-settings">
+              <PaginatedItems label="versões">
+                {releases.map((release) => {
+                  const detail = readRelease(release.description);
+                  const plannedDate = detail?.plannedAt
+                    .slice(0, 10)
+                    .match(/^(\d{4})-(\d{2})-(\d{2})$/);
+                  return (
+                    <article key={release.id}>
+                      <span className="agenda-list-icon">
+                        <span
+                          className="development-version-dot"
+                          style={{ backgroundColor: detail?.color }}
+                          aria-hidden="true"
+                        />
+                      </span>
+                      <span className="agenda-list-data">
+                        <strong>{release.title}</strong>
+                        <small>
+                          {plannedDate
+                            ? "Previsão " +
+                              [
+                                plannedDate[3],
+                                plannedDate[2],
+                                plannedDate[1],
+                              ].join("/")
+                            : "Sem previsão definida"}
+                        </small>
+                      </span>
+                      <b className="status-pill">
+                        {detail?.status ?? "Planejada"}
+                      </b>
+                      <button
+                        type="button"
+                        className="catalog-icon-button"
+                        disabled={busy}
+                        onClick={() => onEditVersion(release)}
+                        aria-label={"Editar versão " + release.title}
+                        title="Editar versão"
+                      >
+                        <Pencil size={15} aria-hidden="true" />
+                      </button>
+                    </article>
+                  );
+                })}
+              </PaginatedItems>
+            </div>
+          )}
+        </section>
+      )}
+    </section>
+  );
+}
+
+function DevelopmentColumnEditor({
+  columns,
+  occupiedColumns,
+  colors,
+  busy,
+  onSave,
+}: {
+  columns: string[];
+  occupiedColumns: ReadonlyMap<string, number>;
+  busy: boolean;
+  colors?: Record<string, string>;
+  onSave: (columns: DevelopmentColumnOption[]) => Promise<boolean>;
+}) {
+  const [rows, setRows] = useState(() =>
+    columns.map((name, id) => {
+      const color = colors?.[name];
+      return {
+        id,
+        name,
+        originalName: name,
+        color: validDevelopmentColumnColor(color)
+          ? color
+          : defaultDevelopmentColumnColor,
+      };
+    }),
+  );
+  const nextId = useRef(columns.length);
+  const [error, setError] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newColor, setNewColor] = useState<string>(developmentColors[0][1]);
+  const draggedColumn = useRef<number | null>(null);
+
+  function move(index: number, target: number) {
+    if (target < 0 || target >= rows.length) return;
+    setRows((current) => {
+      const next = [...current];
+      const [column] = next.splice(index, 1);
+      next.splice(target, 0, column);
+      return next;
+    });
+  }
+
+  function addColumn() {
+    const name = newName.trim();
+    if (!name || busy) return;
+    if (
+      rows.some(
+        (row) =>
+          row.name.trim().toLocaleLowerCase("pt-BR") ===
+          name.toLocaleLowerCase("pt-BR"),
       )
-    : null;
+    ) {
+      setError("Use um nome diferente para cada coluna.");
+      return;
+    }
+    const id = nextId.current++;
+    setRows((current) => [
+      ...current,
+      { id, name, originalName: "", color: newColor },
+    ]);
+    setNewName("");
+    setError("");
+  }
+
+  return (
+    <form
+      className="development-columns-editor"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (busy) return;
+        const names = rows.map(({ name }) => name.trim());
+        if (!names.length || names.some((name) => !name || name.length > 80)) {
+          setError(
+            "Preencha todos os nomes. Cada coluna pode ter até 80 caracteres.",
+          );
+          return;
+        }
+        const uniqueNames = new Set(
+          names.map((name) => name.toLocaleLowerCase("pt-BR")),
+        );
+        if (uniqueNames.size !== names.length) {
+          setError("Use um nome diferente para cada coluna.");
+          return;
+        }
+        setError("");
+        if (
+          await onSave(
+            rows.map(({ color }, index) => ({ name: names[index], color })),
+          )
+        ) {
+          setRows((current) =>
+            current.map((row, index) => ({
+              ...row,
+              name: names[index],
+              originalName: names[index],
+            })),
+          );
+        }
+      }}
+    >
+      <section aria-label="Etapas do Kanban">
+        <div className="development-stage-add">
+          <input
+            aria-label="Nome da nova etapa"
+            placeholder="Nome da nova etapa"
+            value={newName}
+            maxLength={80}
+            disabled={busy}
+            onChange={(event) => setNewName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                addColumn();
+              }
+            }}
+          />
+          <DevelopmentColorPalette
+            label="Cor da nova etapa"
+            value={newColor}
+            onChange={setNewColor}
+            disabled={busy}
+          />
+          <button
+            type="button"
+            className="primary-button"
+            disabled={busy || !newName.trim()}
+            onClick={addColumn}
+          >
+            <Plus size={16} aria-hidden="true" /> Adicionar etapa
+          </button>
+        </div>
+        <ol
+          className="development-column-fields"
+          aria-label="Ordem das colunas"
+        >
+          {rows.map((row, index) => {
+            const count = occupiedColumns.get(row.originalName) ?? 0;
+            const label = row.name || "coluna " + (index + 1);
+            return (
+              <li
+                key={row.id}
+                className="development-column-field"
+                onDragOver={(event) => {
+                  if (!busy && draggedColumn.current !== null)
+                    event.preventDefault();
+                }}
+                onDrop={(event) => {
+                  if (busy || draggedColumn.current === null) return;
+                  event.preventDefault();
+                  const from = rows.findIndex(
+                    (entry) => entry.id === draggedColumn.current,
+                  );
+                  draggedColumn.current = null;
+                  if (from >= 0 && from !== index) move(from, index);
+                }}
+              >
+                <button
+                  type="button"
+                  className="development-stage-grip"
+                  draggable={!busy}
+                  disabled={busy}
+                  aria-label={"Reordenar " + label}
+                  aria-keyshortcuts="ArrowUp ArrowDown"
+                  title="Arraste ou use as setas do teclado para reordenar"
+                  onKeyDown={(event) => {
+                    if (event.key !== "ArrowUp" && event.key !== "ArrowDown")
+                      return;
+                    event.preventDefault();
+                    move(index, index + (event.key === "ArrowUp" ? -1 : 1));
+                  }}
+                  onDragStart={(event) => {
+                    draggedColumn.current = row.id;
+                    event.dataTransfer.setData("text/plain", String(row.id));
+                    event.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragEnd={() => {
+                    draggedColumn.current = null;
+                  }}
+                >
+                  <GripVertical size={17} aria-hidden="true" />
+                </button>
+                <div className="development-column-name">
+                  <input
+                    id={"development-column-" + row.id}
+                    value={row.name}
+                    onChange={(event) => {
+                      const name = event.target.value;
+                      setRows((current) =>
+                        current.map((entry) =>
+                          entry.id === row.id ? { ...entry, name } : entry,
+                        ),
+                      );
+                      setError("");
+                    }}
+                    disabled={busy}
+                    readOnly={count > 0}
+                    maxLength={80}
+                    required
+                    placeholder="Nome da coluna"
+                    aria-label={"Nome da coluna " + (index + 1)}
+                    aria-describedby={
+                      count ? "development-column-count-" + row.id : undefined
+                    }
+                  />
+                  {count > 0 && (
+                    <small id={"development-column-count-" + row.id}>
+                      {count === 1
+                        ? "1 demanda nesta coluna"
+                        : count + " demandas nesta coluna"}
+                    </small>
+                  )}
+                </div>
+                <input
+                  type="color"
+                  className="development-column-color"
+                  value={row.color}
+                  disabled={busy}
+                  title={"Cor de " + label}
+                  aria-label={"Cor de " + label}
+                  onChange={(event) => {
+                    const color = event.target.value;
+                    setRows((current) =>
+                      current.map((entry) =>
+                        entry.id === row.id ? { ...entry, color } : entry,
+                      ),
+                    );
+                  }}
+                />
+                <div className="development-column-controls">
+                  <button
+                    type="button"
+                    className="catalog-icon-button delete"
+                    disabled={busy || count > 0 || rows.length === 1}
+                    onClick={() => {
+                      setRows((current) =>
+                        current.filter((entry) => entry.id !== row.id),
+                      );
+                      setError("");
+                    }}
+                    title="Remover coluna"
+                    aria-label={"Remover " + label}
+                  >
+                    <Trash2 size={15} aria-hidden="true" />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+      {occupiedColumns.size > 0 && (
+        <p className="development-column-note">
+          Mova as demandas de uma coluna antes de renomeá-la ou removê-la.
+        </p>
+      )}
+      {error && (
+        <p className="development-column-note" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="development-column-footer">
+        <button type="submit" className="primary-button" disabled={busy}>
+          Salvar colunas
+        </button>
+      </div>
+    </form>
+  );
 }
 
 function DevelopmentCard({
@@ -937,6 +1370,7 @@ function DevelopmentCard({
   onOpen,
   onDelete,
   onDragStart,
+  onDragEnd,
 }: {
   item: WorkItem;
   canEdit: boolean;
@@ -944,42 +1378,58 @@ function DevelopmentCard({
   onOpen: () => void;
   onDelete: () => void;
   onDragStart?: (event: DragEvent<HTMLElement>) => void;
+  onDragEnd?: (event: DragEvent<HTMLElement>) => void;
 }) {
   const detail = readDevelopment(item.description)!;
   const deletable = canDelete && !isTaskItem(item);
-  const daysInStage = Math.max(
+  const assignee = developmentAssignee(item, detail) || "Sem responsável";
+  const daysSinceUpdate = Math.max(
     0,
-    Math.floor((Date.now() - new Date(item.updated_at).getTime()) / 86_400_000),
+    Math.floor((Date.now() - Date.parse(item.updated_at)) / 86_400_000),
   );
+  const updateAge = !Number.isFinite(daysSinceUpdate)
+    ? "—"
+    : daysSinceUpdate === 0
+      ? "Hoje"
+      : "Há " + daysSinceUpdate + (daysSinceUpdate === 1 ? " dia" : " dias");
   return (
     <article
       data-reminder-entity-id={item.id}
-      className="development-card-shell"
-      draggable={canEdit}
+      className="development-card-shell development-card-compact"
+      draggable={Boolean(canEdit && onDragStart)}
       onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
     >
-      {canEdit && (
-        <span className="kanban-drag-hint" aria-hidden="true">
-          ⋮⋮
-        </span>
-      )}
       <div
         className="development-card"
         role="button"
         tabIndex={0}
         onClick={onOpen}
         onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") onOpen();
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onOpen();
+          }
         }}
       >
         <span className="development-card-code">
           {detail.sourceProtocol || item.id.slice(0, 8)}
         </span>
-        <strong>{item.title}</strong>
-        <small>{item.customer_name || "Demanda interna"}</small>
-        <footer>
-          <span>{detail.processStage}</span>
-          <em>{daysInStage} dia(s) na etapa</em>
+        <strong className="development-card-title">{item.title}</strong>
+        <small className="development-card-client">
+          {item.customer_name || "Demanda interna"}
+        </small>
+        <footer className="development-card-meta">
+          <span className="development-card-assignee" title={assignee}>
+            <UserRound size={14} aria-hidden="true" />
+            <span className="sr-only">Responsável: </span>
+            <span className="development-card-assignee-name">{assignee}</span>
+          </span>
+          <span className="development-card-updated" title="Última atualização">
+            <Clock3 size={13} aria-hidden="true" />
+            <span className="sr-only">Última atualização: </span>
+            {updateAge}
+          </span>
         </footer>
       </div>
       {(canEdit || deletable) && (
@@ -1011,146 +1461,45 @@ function DevelopmentCard({
   );
 }
 
-function TriageView({
-  stages,
-  items,
-  view,
-  canEdit,
-  canDelete,
-  onOpen,
-  onDelete,
-  onMove,
-}: {
-  stages: string[];
-  items: WorkItem[];
-  view: "list" | "kanban";
-  canEdit: boolean;
-  canDelete: boolean;
-  onOpen: (item: WorkItem) => void;
-  onDelete: (item: WorkItem) => void;
-  onMove: (item: WorkItem, stage: string) => void;
-}) {
-  const stageOf = (item: WorkItem) => {
-    const detail = readDevelopment(item.description)!;
-    return detail.processStage === "Finalizada"
-      ? "Concluído"
-      : detail.sourceDepartment === "Sugestões" &&
-          detail.triageStage === "Recebida"
-        ? "Sugestões aprovadas"
-        : detail.triageStage;
-  };
-  const visible = items.filter((item) =>
-    ["Aguardando triagem", "Finalizada"].includes(
-      readDevelopment(item.description)!.processStage,
-    ),
-  );
-  if (view === "kanban")
-    return (
-      <section className="development-board triage-board">
-        {stages.map((stage) => (
-          <DevelopmentColumn
-            key={stage}
-            title={stage}
-            items={visible.filter((item) => stageOf(item) === stage)}
-            canEdit={canEdit}
-            canDelete={canDelete}
-            onOpen={onOpen}
-            onDelete={onDelete}
-            onDropItem={(id, target) => {
-              const item = items.find((item) => item.id === id);
-              if (item) onMove(item, target);
-            }}
-          />
-        ))}
-      </section>
-    );
-  return (
-    <section className="development-list">
-      <div className="development-list-head">
-        <span>Demanda</span>
-        <span>Origem</span>
-        <span>Etapa da triagem</span>
-        <span>Responsável</span>
-        <span>Ações</span>
-      </div>
-      {visible.length ? (
-        <>
-          <PaginatedItems label="registros">
-            {visible.map((item) => (
-              <DevelopmentListRow
-                key={item.id}
-                item={item}
-                secondary={item.customer_name || "Interno"}
-                stage={stageOf(item)}
-                owner={item.owner}
-                canEdit={canEdit}
-                canDelete={canDelete}
-                onOpen={() => onOpen(item)}
-                onDelete={() => onDelete(item)}
-              />
-            ))}
-          </PaginatedItems>
-        </>
-      ) : (
-        <Empty />
-      )}
-    </section>
-  );
-}
-
 function ProcessView({
   columns,
+  colors,
+  releases,
   items,
   view,
+  busy,
   canEdit,
   canDelete,
   onOpen,
   onDelete,
   onMove,
 }: {
-  columns: Array<{ name: string; tone: string }>;
+  columns: string[];
+  colors?: Record<string, string>;
+  releases: WorkItem[];
   items: WorkItem[];
   view: "list" | "kanban";
+  busy: boolean;
   canEdit: boolean;
   canDelete: boolean;
   onOpen: (item: WorkItem) => void;
   onDelete: (item: WorkItem) => void;
   onMove: (item: WorkItem, stage: string) => void;
 }) {
-  if (view === "kanban") {
-    const activeBoard = items.filter((item) => {
-      const stage = readDevelopment(item.description)?.processStage;
-      return stage && !["Aguardando triagem", "Finalizada"].includes(stage);
-    });
-    return (
-      <section className="development-board process-board">
-        {columns.map((column) => (
-          <DevelopmentColumn
-            key={column.name}
-            title={column.name}
-            tone={column.tone}
-            items={activeBoard.filter(
-              (item) =>
-                readDevelopment(item.description)?.processStage === column.name,
-            )}
-            canEdit={canEdit}
-            canDelete={canDelete}
-            onOpen={onOpen}
-            onDelete={onDelete}
-            onDropItem={(id, stage) => {
-              const item = items.find((entry) => entry.id === id);
-              if (item) onMove(item, stage);
-            }}
-          />
-        ))}
-      </section>
-    );
-  }
-  const active = items.filter((item) => {
-    const stage = readDevelopment(item.description)?.processStage;
-    return stage && !["Aguardando triagem", "Finalizada"].includes(stage);
+  const dragged = useRef<{ id: string; row: string; stage: string } | null>(
+    null,
+  );
+  const active = items.flatMap((item) => {
+    const detail = readDevelopment(item.description);
+    if (
+      !detail?.processStage ||
+      ["Aguardando triagem", "Finalizada"].includes(detail.processStage)
+    )
+      return [];
+    return [{ ...detail, item }];
   });
-  if (view === "list")
+
+  if (view === "list") {
     return (
       <section className="development-list">
         <div className="development-list-head">
@@ -1163,45 +1512,188 @@ function ProcessView({
         {active.length === 0 ? (
           <Empty />
         ) : (
-          <>
-            <PaginatedItems label="registros">
-              {active.map((item) => (
-                <DevelopmentListRow
-                  key={item.id}
-                  item={item}
-                  secondary={item.customer_name || "Interno"}
-                  stage={
-                    readDevelopment(item.description)?.processStage || "Ajuste"
-                  }
-                  owner={displayDate(item.updated_at)}
-                  canEdit={canEdit}
-                  canDelete={canDelete}
-                  onOpen={() => onOpen(item)}
-                  onDelete={() => onDelete(item)}
-                />
-              ))}
-            </PaginatedItems>
-          </>
+          <PaginatedItems label="registros">
+            {active.map(({ item, processStage }) => (
+              <DevelopmentListRow
+                key={item.id}
+                item={item}
+                secondary={item.customer_name || "Interno"}
+                stage={processStage}
+                owner={displayDate(item.updated_at)}
+                canEdit={canEdit}
+                canDelete={canDelete}
+                onOpen={() => onOpen(item)}
+                onDelete={() => onDelete(item)}
+              />
+            ))}
+          </PaginatedItems>
         )}
       </section>
     );
+  }
+
+  const { rows, stageTotals } = groupDevelopmentBoard(
+    active,
+    releases,
+    columns,
+  );
+  const releaseColors = new Map(
+    releases.map((release) => [
+      "release:" + release.id,
+      readRelease(release.description)?.color,
+    ]),
+  );
+  const canMove = canEdit && !busy;
+  const isDropTarget = (row: string, stage: string) =>
+    canMove && dragged.current?.row === row && dragged.current.stage !== stage;
+  const clearDropTargets = (card: HTMLElement) => {
+    card
+      .closest(".development-version-scroll")
+      ?.querySelectorAll(".drag-over")
+      .forEach((cell) => cell.classList.remove("drag-over"));
+    dragged.current = null;
+  };
+
   return (
-    <section className="development-board process-board">
-      {columns.map((column) => (
-        <DevelopmentColumn
-          key={column.name}
-          title={column.name}
-          tone={column.tone}
-          items={active.filter(
-            (item) =>
-              readDevelopment(item.description)?.processStage === column.name,
-          )}
-          canEdit={canEdit}
-          canDelete={canDelete}
-          onOpen={onOpen}
-          onDelete={onDelete}
-        />
-      ))}
+    <section
+      className="development-board development-version-scroll"
+      aria-label="Kanban de Desenvolvimento por versão"
+      tabIndex={0}
+      style={{ "--development-stage-count": columns.length } as CSSProperties}
+    >
+      <div
+        className="development-version-board"
+        role="table"
+        aria-label="Demandas por versão e etapa"
+      >
+        <div
+          role="row"
+          className="development-version-row development-version-head"
+        >
+          <div role="columnheader" className="development-version-label">
+            <Layers size={17} aria-hidden="true" />
+            Versão
+          </div>
+          {columns.map((stage, index) => (
+            <div
+              role="columnheader"
+              className="development-version-stage"
+              key={stage}
+            >
+              <span
+                className="development-version-dot"
+                aria-hidden="true"
+                style={
+                  validDevelopmentColumnColor(colors?.[stage])
+                    ? { backgroundColor: colors[stage] }
+                    : undefined
+                }
+              />
+              <span>{stage}</span>
+              <b aria-label={stageTotals[index] + " demandas"}>
+                {stageTotals[index]}
+              </b>
+            </div>
+          ))}
+        </div>
+        {rows.map((row) => (
+          <div role="row" className="development-version-row" key={row.key}>
+            <div
+              role="rowheader"
+              className="development-version-label"
+              style={
+                {
+                  "--development-version-color":
+                    row.key === "unversioned"
+                      ? "#64748b"
+                      : (releaseColors.get(row.key) ?? developmentColors[0][1]),
+                } as CSSProperties
+              }
+            >
+              <span className="development-version-dot" aria-hidden="true" />
+              <div>
+                <strong>
+                  {/^\d/.test(row.title) ? "Versão " + row.title : row.title}
+                </strong>
+                <small>
+                  {row.total} {row.total === 1 ? "demanda" : "demandas"}
+                </small>
+              </div>
+            </div>
+            {columns.map((stage, index) => (
+              <div
+                key={stage}
+                role="cell"
+                className="development-version-cell"
+                onDragOver={(event) => {
+                  if (!isDropTarget(row.key, stage)) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                  event.currentTarget.classList.add("drag-over");
+                }}
+                onDragLeave={(event) => {
+                  if (
+                    !(event.relatedTarget instanceof Node) ||
+                    !event.currentTarget.contains(event.relatedTarget)
+                  ) {
+                    event.currentTarget.classList.remove("drag-over");
+                  }
+                }}
+                onDrop={(event) => {
+                  event.currentTarget.classList.remove("drag-over");
+                  if (!isDropTarget(row.key, stage)) return;
+                  const id = readKanbanDrop(event, "workItemId");
+                  const item = row.cells
+                    .flat()
+                    .find((entry) => entry.id === id);
+                  if (item && dragged.current?.id === id) onMove(item, stage);
+                  dragged.current = null;
+                }}
+              >
+                {row.cells[index].length === 0 ? (
+                  <span
+                    className="development-version-empty"
+                    aria-label="Nenhuma demanda"
+                  >
+                    —
+                  </span>
+                ) : (
+                  <PaginatedItems mode="kanban" label="cards">
+                    {row.cells[index].map((item) => (
+                      <DevelopmentCard
+                        key={item.id}
+                        item={item}
+                        canEdit={canEdit}
+                        canDelete={canDelete}
+                        onOpen={() => onOpen(item)}
+                        onDelete={() => onDelete(item)}
+                        onDragStart={
+                          canMove
+                            ? (event) => {
+                                dragged.current = {
+                                  id: item.id,
+                                  row: row.key,
+                                  stage,
+                                };
+                                beginKanbanDrag(event, "workItemId", item.id);
+                              }
+                            : undefined
+                        }
+                        onDragEnd={(event) =>
+                          clearDropTargets(event.currentTarget)
+                        }
+                      />
+                    ))}
+                  </PaginatedItems>
+                )}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      {rows.length === 0 && (
+        <Empty text="Nenhuma demanda para os filtros selecionados." />
+      )}
     </section>
   );
 }
@@ -1443,74 +1935,6 @@ function DevelopmentListRow({
         )}
       </span>
     </div>
-  );
-}
-
-function DevelopmentColumn({
-  title,
-  items,
-  tone,
-  canEdit = false,
-  canDelete = false,
-  onOpen,
-  onDelete = () => undefined,
-  onDropItem,
-}: {
-  title: string;
-  items: WorkItem[];
-  tone?: string;
-  canEdit?: boolean;
-  canDelete?: boolean;
-  onOpen: (item: WorkItem) => void;
-  onDelete?: (item: WorkItem) => void;
-  onDropItem?: (id: string, stage: string) => void;
-}) {
-  return (
-    <section
-      className={`development-column ${tone ?? ""}`}
-      onDragOver={(event) => {
-        if (canEdit && onDropItem) {
-          event.preventDefault();
-          event.currentTarget.classList.add("drag-over");
-        }
-      }}
-      onDragLeave={(event) => event.currentTarget.classList.remove("drag-over")}
-      onDrop={(event) => {
-        event.preventDefault();
-        event.currentTarget.classList.remove("drag-over");
-        const id = readKanbanDrop(event, "workItemId");
-        if (id) onDropItem?.(id, title);
-      }}
-    >
-      <header>
-        <span>{title}</span>
-        <b>{items.length}</b>
-      </header>
-      <div>
-        {items.length ? (
-          <>
-            <PaginatedItems mode="kanban" label="cards">
-              {items.map((item) => (
-                <DevelopmentCard
-                  item={item}
-                  canEdit={canEdit}
-                  canDelete={canDelete}
-                  onOpen={() => onOpen(item)}
-                  onDelete={() => void onDelete(item)}
-                  onDragStart={(event) => {
-                    event.dataTransfer.effectAllowed = "move";
-                    beginKanbanDrag(event, "workItemId", item.id);
-                  }}
-                  key={item.id}
-                />
-              ))}
-            </PaginatedItems>
-          </>
-        ) : (
-          <p>Arraste um card para esta etapa.</p>
-        )}
-      </div>
-    </section>
   );
 }
 
@@ -1796,78 +2220,79 @@ function DevelopmentDrawer({
   );
 }
 
-function DevelopmentCreateModal({
+function MovePendingModal({
+  from,
+  releases,
   busy,
   onClose,
-  onCreate,
+  onMove,
 }: {
+  from: WorkItem;
+  releases: WorkItem[];
   busy: boolean;
   onClose: () => void;
-  onCreate: (title: string, description: string) => Promise<void>;
+  onMove: (targetId: string) => Promise<void>;
 }) {
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
+  const [targetId, setTargetId] = useState("");
+  const targets = releases.filter((release) => release.id !== from.id);
   return (
     <div
       className="modal-backdrop"
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
       <section
-        className="modal development-create-modal"
+        className="modal development-release-modal"
         role="dialog"
         aria-modal="true"
+        aria-label="Mover tarefas pendentes"
       >
-        <header className="modal-head">
+        <div className="modal-head">
           <div>
-            <span className="eyebrow">NOVA DEMANDA</span>
-            <h2>Adicionar à triagem</h2>
-            <p>A tarefa será incluída na primeira etapa da triagem.</p>
+            <span className="eyebrow">VERSÃO {from.title}</span>
+            <h2>Mover tarefas pendentes</h2>
+            <p>
+              As tarefas ainda não concluídas desta versão passam, com a mesma
+              coluna, para a versão escolhida. As concluídas ficam onde estão.
+            </p>
           </div>
-          <button
-            type="button"
-            className="icon-button"
-            onClick={onClose}
-            aria-label="Fechar"
-          >
+          <button type="button" className="icon-button" onClick={onClose}>
             <X size={19} />
           </button>
-        </header>
+        </div>
         <form
           className="form-grid"
           onSubmit={(event) => {
             event.preventDefault();
-            void onCreate(title, description);
+            if (targetId) void onMove(targetId);
           }}
         >
           <label className="wide">
-            Título *
-            <input
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
+            Versão de destino *
+            <select
               required
-              autoFocus
-              placeholder="Resumo da demanda"
-            />
-          </label>
-          <label className="wide">
-            Descrição
-            <textarea
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              rows={5}
-              placeholder="Contexto, impacto e evidências."
-            />
+              value={targetId}
+              onChange={(event) => setTargetId(event.target.value)}
+            >
+              <option value="">Selecione a versão</option>
+              {targets.map((release) => (
+                <option key={release.id} value={release.id}>
+                  {release.title}
+                </option>
+              ))}
+            </select>
+            {targets.length === 0 && (
+              <small>Cadastre outra versão para mover as tarefas.</small>
+            )}
           </label>
           <div className="form-actions wide">
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={onClose}
-            >
+            <button type="button" onClick={onClose}>
               Cancelar
             </button>
-            <button className="primary-button" disabled={busy || !title.trim()}>
-              <Plus size={16} /> Adicionar à triagem
+            <button
+              className="primary-button compact-save"
+              disabled={busy || !targetId}
+            >
+              Mover pendentes
             </button>
           </div>
         </form>
@@ -1890,6 +2315,7 @@ function DevelopmentReleaseModal({
     plannedAt: string,
     notes: string,
     status: DevelopmentRelease["status"],
+    color: string,
   ) => Promise<void>;
 }) {
   const initial = release ? readRelease(release.description) : null;
@@ -1898,6 +2324,7 @@ function DevelopmentReleaseModal({
     initial?.plannedAt?.slice(0, 10) ?? "",
   );
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [color, setColor] = useState(initial?.color ?? developmentColors[0][1]);
   const [status, setStatus] = useState<DevelopmentRelease["status"]>(
     initial?.status ?? "Planejada",
   );
@@ -1931,7 +2358,7 @@ function DevelopmentReleaseModal({
           className="form-grid"
           onSubmit={(event) => {
             event.preventDefault();
-            void onCreate(title, plannedAt, notes, status);
+            void onCreate(title, plannedAt, notes, status, color);
           }}
         >
           <label className="wide">
@@ -1967,6 +2394,15 @@ function DevelopmentReleaseModal({
               <option>Suspensa</option>
             </select>
           </label>
+          <fieldset className="wide development-release-color">
+            <legend>Cor da versão</legend>
+            <DevelopmentColorPalette
+              label="Cor da versão"
+              value={color}
+              onChange={setColor}
+              disabled={busy}
+            />
+          </fieldset>
           <label className="wide">
             Observação
             <textarea
@@ -2466,182 +2902,6 @@ function DevelopmentDrawerV2({
           }}
         />
       )}
-    </div>
-  );
-}
-
-// Triagem de uma tarefa que chegou ao Desenvolvimento: o coordenador lê a demanda, define
-// tipo, responsável do TI e versão, e envia para a primeira coluna do processo.
-function TaskTriageDrawer({
-  task,
-  firstStage,
-  releases,
-  employees,
-  busy,
-  operate,
-  onClose,
-}: {
-  task: TaskModuleData["tasks"][number];
-  firstStage: string;
-  releases: WorkItem[];
-  employees: Props["employees"];
-  busy: boolean;
-  operate: Props["operate"];
-  onClose: () => void;
-}) {
-  const [kind, setKind] = useState<"Bug" | "Novo desenvolvimento">("Bug");
-  const [assigneeId, setAssigneeId] = useState("");
-  const [versionId, setVersionId] = useState(task.developmentVersionId ?? "");
-  const comments = task.comments ?? [];
-  const sendToProcess = async () => {
-    const result = await operate(
-      {
-        action: "triageTaskDevelopment",
-        taskId: task.id,
-        assigneeUserId: assigneeId,
-        developmentType: kind,
-        developmentStage: firstStage,
-        developmentVersionId: versionId || null,
-        version: task.version,
-      },
-      `Triagem concluída. Tarefa enviada para ${firstStage}.`,
-    );
-    if (result) onClose();
-  };
-  return (
-    <div
-      className="drawer-backdrop"
-      onMouseDown={(event) => event.currentTarget === event.target && onClose()}
-    >
-      <aside className="drawer development-drawer">
-        <header className="drawer-head simple">
-          <div>
-            <span className="eyebrow">TI · Triagem</span>
-            <h2>{task.title}</h2>
-            <p>
-              Tarefa {task.protocol} · enviada por {task.creatorName}
-            </p>
-          </div>
-          <div className="development-drawer-head-actions">
-            <button className="icon-button" onClick={onClose}>
-              <X size={20} />
-            </button>
-          </div>
-        </header>
-        <div className="development-drawer-content">
-          <section className="development-info-grid">
-            <div>
-              <span>Cliente</span>
-              <strong>{task.customerName || "Interno"}</strong>
-            </div>
-            <div>
-              <span>Prioridade</span>
-              <strong>{task.priorityName}</strong>
-            </div>
-            <div>
-              <span>Tipo da tarefa</span>
-              <strong>{task.typeName}</strong>
-            </div>
-            <div>
-              <span>Etapa da triagem</span>
-              <strong>{task.developmentTriageStage || "Recebida"}</strong>
-            </div>
-          </section>
-          <section className="development-description">
-            <span>DESCRIÇÃO DA TAREFA</span>
-            <p>{task.description || "Sem descrição."}</p>
-            {task.attachments?.length ? (
-              <div className="comment-attachments">
-                {task.attachments.map((file) => (
-                  <FilePreview
-                    key={file.id}
-                    url={file.url}
-                    name={file.fileName || "Anexo"}
-                  />
-                ))}
-              </div>
-            ) : (
-              <small>Sem anexos.</small>
-            )}
-            {comments.length > 0 && (
-              <div className="development-triage-comments">
-                <span>COMENTÁRIOS</span>
-                {comments.map((comment) => (
-                  <p key={comment.id}>
-                    <b>{comment.authorName}:</b> {comment.body}
-                  </p>
-                ))}
-              </div>
-            )}
-            <button
-              className="secondary-button"
-              type="button"
-              onClick={() => {
-                window.location.href = `/?mod=tasks&task=${task.id}`;
-              }}
-            >
-              <ClipboardList size={15} /> Abrir tarefa completa
-            </button>
-          </section>
-          <section className="development-actions">
-            <h3>Triagem e encaminhamento</h3>
-            <div className="lead-control-grid">
-              <label>
-                Tipo
-                <select
-                  value={kind}
-                  onChange={(event) =>
-                    setKind(
-                      event.target.value as "Bug" | "Novo desenvolvimento",
-                    )
-                  }
-                >
-                  <option>Bug</option>
-                  <option>Novo desenvolvimento</option>
-                </select>
-              </label>
-              <label>
-                Responsável do TI
-                <SearchablePeopleSelect
-                  searchLabel="Responsável do TI"
-                  value={assigneeId}
-                  onChange={(event) => setAssigneeId(event.target.value)}
-                >
-                  <option value="">Selecionar colaborador</option>
-                  {employees.map((employee) => (
-                    <option value={employee.id} key={employee.id}>
-                      {employee.displayName}
-                    </option>
-                  ))}
-                </SearchablePeopleSelect>
-              </label>
-              <label>
-                Versão
-                <select
-                  value={versionId}
-                  onChange={(event) => setVersionId(event.target.value)}
-                >
-                  <option value="">Sem versão</option>
-                  {releases.map((release) => (
-                    <option value={release.id} key={release.id}>
-                      {release.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div className="drawer-actions">
-              <button
-                className="primary-button"
-                disabled={busy || !assigneeId}
-                onClick={() => void sendToProcess()}
-              >
-                <Send size={15} /> Enviar para o processo
-              </button>
-            </div>
-          </section>
-        </div>
-      </aside>
     </div>
   );
 }

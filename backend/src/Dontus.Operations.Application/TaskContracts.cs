@@ -32,10 +32,7 @@ public sealed record TaskSlaPolicyDto(
 public sealed record TaskTypeDto(
     Guid Id, string Name, string Description, Guid? DefaultPriorityId,
     Guid? DefaultSlaPolicyId, Guid InitialStatusId, IReadOnlyCollection<Guid> DepartmentIds,
-    IReadOnlyCollection<Guid> AllowedStatusIds, bool Active)
-{
-    public bool IsDevelopment { get; init; }
-}
+    IReadOnlyCollection<Guid> AllowedStatusIds, bool Active);
 
 public sealed record TaskCollaboratorDto(
     Guid Id, string Name, string Email, string Phone, string JobTitle, string PhotoDataUrl, bool Active,
@@ -74,7 +71,6 @@ public sealed record CorporateTaskDto(
 {
     public bool IsDevelopment { get; init; }
     public string DevelopmentStage { get; init; } = "";
-    public string DevelopmentTriageStage { get; init; } = "";
     public Guid? DevelopmentVersionId { get; init; }
 }
 
@@ -88,8 +84,10 @@ public sealed record TaskModuleDto(
     IReadOnlyCollection<TaskCollaboratorDto> Collaborators,
     IReadOnlyCollection<TaskNotificationDto> Notifications)
 {
-    /// <summary>Coordenador do setor Desenvolvimento (ou gestor de Tarefas): faz a triagem e vê todas as abas.</summary>
-    public bool CanTriageDevelopment { get; init; }
+    /// <summary>Coordenador do setor Desenvolvimento (ou gestor de Tarefas): envia tarefas ao dev board e cria versões.</summary>
+    public bool CanManageDevelopment { get; init; }
+    public bool CanEditDevelopment { get; set; }
+    public bool IsBoardIndex { get; init; }
 }
 
 public sealed record CreateCorporateTaskCommand(
@@ -110,9 +108,11 @@ public sealed record TransferTaskCommand(
 
 public sealed record AssignTaskCommand(Guid TaskId, Guid? AssigneeUserId, long Version);
 public sealed record UpdateTaskDetailsCommand(Guid TaskId, string Field, string? Description, DateTimeOffset? DueAt, long Version);
-public sealed record MoveTaskDevelopmentCommand(Guid TaskId, string Stage, string TriageStage, long Version);
-public sealed record SendTaskToDevelopmentCommand(Guid TaskId, long Version);
-public sealed record TriageTaskDevelopmentCommand(Guid TaskId, Guid AssigneeUserId, string Kind, string Stage, Guid? VersionId, long Version);
+public sealed record MoveTaskDevelopmentCommand(Guid TaskId, string Stage, long Version);
+public sealed record SendTaskToDevelopmentCommand(Guid TaskId, Guid VersionId, Guid? AssigneeUserId, string? Stage, long Version);
+public sealed record ChangeTaskDevelopmentVersionCommand(Guid TaskId, Guid VersionId, long Version);
+public sealed record RemoveTaskFromDevelopmentCommand(Guid TaskId, long Version);
+public sealed record MoveDevelopmentTasksCommand(Guid FromVersionId, Guid ToVersionId);
 
 public sealed record UpdateCorporateTaskCommand(
     Guid TaskId, string Title, string Description, Guid TypeId, Guid? CustomerId,
@@ -147,7 +147,7 @@ public sealed record SaveTaskSlaPolicyCommand(
 public sealed record SaveTaskTypeCommand(
     Guid? Id, string Name, string Description, Guid? DefaultPriorityId,
     Guid? DefaultSlaPolicyId, Guid InitialStatusId, IReadOnlyCollection<Guid> DepartmentIds,
-    IReadOnlyCollection<Guid> AllowedStatusIds, bool Active, bool IsDevelopment = false);
+    IReadOnlyCollection<Guid> AllowedStatusIds, bool Active);
 
 public sealed record SaveTaskCollaboratorCommand(
     Guid UserId, string Phone, string JobTitle, bool Active,
@@ -181,6 +181,8 @@ public interface ITaskService
 {
     Task InitializeAsync(CancellationToken cancellationToken = default);
     Task<TaskModuleDto> GetModuleAsync(ActorContext actor, CancellationToken cancellationToken = default);
+    Task<TaskModuleDto> GetBoardIndexAsync(ActorContext actor, CancellationToken cancellationToken = default);
+    Task<TaskModuleDto> GetTaskSliceAsync(Guid taskId, ActorContext actor, CancellationToken cancellationToken = default);
     Task<CreatedCorporateTaskDto> CreateAsync(CreateCorporateTaskCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task ChangeStatusAsync(ChangeTaskStatusCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task ChangePriorityAsync(ChangeTaskPriorityCommand command, ActorContext actor, CancellationToken cancellationToken = default);
@@ -192,7 +194,9 @@ public interface ITaskService
     Task UpdateDetailsAsync(UpdateTaskDetailsCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task MoveDevelopmentAsync(MoveTaskDevelopmentCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task SendToDevelopmentAsync(SendTaskToDevelopmentCommand command, ActorContext actor, CancellationToken cancellationToken = default);
-    Task TriageDevelopmentAsync(TriageTaskDevelopmentCommand command, ActorContext actor, CancellationToken cancellationToken = default);
+    Task ChangeDevelopmentVersionAsync(ChangeTaskDevelopmentVersionCommand command, ActorContext actor, CancellationToken cancellationToken = default);
+    Task RemoveFromDevelopmentAsync(RemoveTaskFromDevelopmentCommand command, ActorContext actor, CancellationToken cancellationToken = default);
+    Task MoveDevelopmentTasksAsync(MoveDevelopmentTasksCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task DeleteAsync(DeleteCorporateTaskCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task<Guid> AddCommentAsync(AddTaskCommentCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task PublishCommentAsync(Guid taskId, Guid commentId, ActorContext actor, CancellationToken cancellationToken = default);
