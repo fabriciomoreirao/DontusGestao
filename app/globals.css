@@ -58115,6 +58115,52 @@ form:is(.modal, .modal-shell):not(.modal-side-panel):not(.suggestion-side-panel)
 .cancellation-stage-delete:hover {
   background: color-mix(in srgb, #ef4444 10%, var(--surface));
 }
+.cancellation-stage-delete.edit {
+  color: var(--muted);
+}
+.cancellation-stage-delete.edit:hover {
+  background: var(--surface-alt);
+  color: var(--ink);
+}
+.cancellation-stage-list li.editing {
+  padding: 10px 14px;
+  background: var(--surface-alt);
+  cursor: default;
+}
+.lia-stage-edit {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  min-width: 0;
+}
+.lia-stage-edit input {
+  flex: 1 1 220px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.lia-stage-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.lia-stage-edit-actions button {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+}
+.lia-stage-edit-actions button:not(.primary-button) {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
 
 .commercial-stage-card {
   display: grid;

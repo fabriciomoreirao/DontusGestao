@@ -10,7 +10,12 @@ export type LiaStage = {
   label: string;
   statuses: readonly string[];
   target: string;
+  color?: string;
+  builtin?: boolean;
 };
+
+export const LIA_STAGE_ORDER_CATALOG = "liaStageOrder";
+export const LIA_STAGE_CUSTOM_COLOR = "#06b6d4";
 
 export const LIA_STAGES: readonly LiaStage[] = [
   {
@@ -77,16 +82,50 @@ export function liaCanReassign(owner: string, currentUser: string): boolean {
   );
 }
 
-export function activeLiaStages(catalogs: LiaCatalog[]): LiaStage[] {
+const parseJson = (value?: string): Record<string, unknown> => {
+  try {
+    const parsed = JSON.parse(value || "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+export const liaStageOrderEntry = (catalogs: LiaCatalog[]) =>
+  catalogs.find((entry) => entry.catalog === LIA_STAGE_ORDER_CATALOG);
+
+export function liaStageColor(value?: string) {
+  const color = parseJson(value).color;
+  return typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)
+    ? color
+    : LIA_STAGE_CUSTOM_COLOR;
+}
+
+// O nome sem o número: a numeração acompanha a posição atual da etapa.
+export const liaStageName = (label: string) => label.replace(/^\d+\.\s*/, "");
+
+export function moveLiaStage(ids: string[], from: string, to: string) {
+  const next = ids.filter((id) => id !== from);
+  const at = next.indexOf(to);
+  if (at < 0 || !ids.includes(from)) return ids;
+  next.splice(ids.indexOf(from) < ids.indexOf(to) ? at + 1 : at, 0, from);
+  return next;
+}
+
+/** Etapas padrão + adicionais na ordem salva, numeradas pela posição. */
+export function orderedLiaStages(
+  catalogs: LiaCatalog[],
+  includeInactive = false,
+): LiaStage[] {
   const known = new Set(LIA_STAGES.flatMap((stage) => [...stage.statuses]));
   const custom = catalogs.filter(
     (entry) =>
-      entry.active &&
+      (includeInactive || entry.active) &&
       entry.catalog === "liaWorkflowStage" &&
       !known.has(entry.name),
   );
-  return [
-    ...LIA_STAGES,
+  const all: LiaStage[] = [
+    ...LIA_STAGES.map((stage) => ({ ...stage, builtin: true })),
     ...custom
       .filter(
         (entry, index) =>
@@ -97,8 +136,67 @@ export function activeLiaStages(catalogs: LiaCatalog[]): LiaStage[] {
         label: entry.name,
         statuses: [entry.name],
         target: entry.name,
+        color: liaStageColor(entry.description),
+        builtin: false,
       })),
   ];
+  const byKey = new Map(all.map((stage) => [stage.key, stage]));
+  const settings = liaStageSettings(catalogs);
+  const saved = settings.order;
+  const ordered: LiaStage[] = [];
+  if (Array.isArray(saved))
+    for (const key of saved) {
+      const stage = typeof key === "string" ? byKey.get(key) : undefined;
+      if (stage && !ordered.includes(stage)) ordered.push(stage);
+    }
+  for (const stage of all) if (!ordered.includes(stage)) ordered.push(stage);
+  // A validação é uma lista à parte e fica sempre antes das colunas do kanban.
+  const validation = ordered.findIndex((stage) => stage.key === "validation");
+  if (validation > 0) ordered.unshift(...ordered.splice(validation, 1));
+  const reordered = ordered.some((stage, index) => stage !== all[index]);
+  const renamed = Object.keys(settings.names).length > 0;
+  // Sem ajustes, os nomes continuam como sempre foram exibidos.
+  if (!reordered && !renamed && !Object.keys(settings.colors).length)
+    return ordered;
+  return ordered.map((stage, index) => ({
+    ...stage,
+    color: settings.colors[stage.key] ?? stage.color,
+    label:
+      reordered || renamed
+        ? `${index + 1}. ${settings.names[stage.key] || liaStageName(stage.label)}`
+        : stage.label,
+  }));
+}
+
+export type LiaStageSettings = {
+  order: string[];
+  names: Record<string, string>;
+  colors: Record<string, string>;
+};
+
+// Ordem, nomes e cores exibidos; só mudam o que aparece, não as regras da etapa.
+export function liaStageSettings(catalogs: LiaCatalog[]): LiaStageSettings {
+  const saved = parseJson(liaStageOrderEntry(catalogs)?.description);
+  const pick = (value: unknown, valid: (text: string) => boolean) =>
+    Object.fromEntries(
+      Object.entries(
+        value && typeof value === "object" ? (value as object) : {},
+      ).filter(
+        (entry): entry is [string, string] =>
+          typeof entry[1] === "string" && valid(entry[1].trim()),
+      ),
+    );
+  return {
+    order: Array.isArray(saved.order)
+      ? saved.order.filter((key): key is string => typeof key === "string")
+      : [],
+    names: pick(saved.names, (text) => text.length > 0),
+    colors: pick(saved.colors, (text) => /^#[0-9a-f]{6}$/i.test(text)),
+  };
+}
+
+export function activeLiaStages(catalogs: LiaCatalog[]): LiaStage[] {
+  return orderedLiaStages(catalogs);
 }
 
 export function liaStageForStatus(
