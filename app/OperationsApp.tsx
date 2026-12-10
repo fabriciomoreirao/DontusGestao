@@ -58,7 +58,16 @@ import {
   matchesCrmResponsible,
 } from "@/lib/crm-responsibles";
 
-import { liaContractedPlan } from "@/lib/lia-journey";
+import {
+  LIA_STAGE_CUSTOM_COLOR,
+  LIA_STAGE_ORDER_CATALOG,
+  liaContractedPlan,
+  liaStageOrderEntry,
+  liaStageSettings,
+  type LiaStageSettings,
+  moveLiaStage,
+  orderedLiaStages,
+} from "@/lib/lia-journey";
 import {
   CANCELLATION_STAGE_CATALOG,
   CANCELLATION_STAGE_ORDER_CATALOG,
@@ -208,6 +217,7 @@ import {
   type AppNotification,
 } from "@/lib/notifications";
 import NotificationCenter from "@/app/NotificationCenter";
+import NotificationsPage from "@/app/NotificationsPage";
 import {
   isReminderForToday,
   pendingLinkedReminders,
@@ -1240,6 +1250,7 @@ export default function OperationsApp() {
   const [backgroundImage, setBackgroundImage] = useState("");
   const [backgroundModalOpen, setBackgroundModalOpen] = useState(false);
   const [notificationCenterOpen, setNotificationCenterOpen] = useState(false);
+  const [notificationsPageOpen, setNotificationsPageOpen] = useState(false);
   const [dismissedNotificationIds, setDismissedNotificationIds] = useState<
     Set<string>
   >(() => new Set());
@@ -2127,6 +2138,7 @@ export default function OperationsApp() {
     setSelectedItem(null);
     setSelectedCustomer(null);
     setIndicatorsOpen(false);
+    setNotificationsPageOpen(false);
     setHistoryClientId("");
     const url = workspaceRouteUrl(window.location.href, {
       module,
@@ -3451,17 +3463,15 @@ export default function OperationsApp() {
   const notificationReadRequests = (
     selected: AppNotification[],
   ): Array<Record<string, unknown>> => {
-    const ids = new Set(selected.map((entry) => entry.id));
     return [
-      ...(data.taskModule?.notifications
-        .filter((entry) => ids.has(`task-${entry.id}`))
-        .map((entry) => ({
-          action: "markTaskNotificationRead",
-          notificationId: entry.id,
-        })) ?? []),
-      ...(data.noticesModule?.notices
-        .filter((entry) => ids.has(`notice-${entry.id}`))
-        .map((entry) => ({ action: "markNoticeRead", id: entry.id })) ?? []),
+      ...selected.filter((entry) => entry.category === "task").map((entry) => ({
+        action: "markTaskNotificationRead",
+        notificationId: entry.id.slice("task-".length),
+      })),
+      ...selected.filter((entry) => entry.category === "notice").map((entry) => ({
+        action: "markNoticeRead",
+        id: entry.sourceId,
+      })),
       ...(data.internalChatModule?.rooms
         .filter(
           (entry) =>
@@ -3551,6 +3561,32 @@ export default function OperationsApp() {
         message: "Não foi possível marcar a notificação como lida.",
       });
     }
+  };
+  // Abrir uma notificação também a marca como lida (as de chat são lidas ao abrir a conversa).
+  const openNotificationEntry = (entry: AppNotification) => {
+    if (
+      entry.category !== "chat" &&
+      (entry.read === false || notificationEntries.some((current) => current.id === entry.id))
+    )
+      void markNotificationsRead([entry]);
+    setNotificationCenterOpen(false);
+    setNotificationsPageOpen(false);
+    if (entry.roomId) {
+      setChatRoomTarget(entry.roomId);
+      navigate("internalChat");
+      return;
+    }
+    if (entry.targetUrl) {
+      window.location.href = entry.targetUrl;
+      return;
+    }
+    navigate(entry.module as ModuleKey);
+  };
+  const openNotificationsPage = () => {
+    setNotificationCenterOpen(false);
+    setIndicatorsOpen(false);
+    setHistoryClientId("");
+    setNotificationsPageOpen(true);
   };
   const markAllNotificationsRead = async () => {
     const visibleNotificationIds = notificationEntries.map((entry) => entry.id);
@@ -3798,7 +3834,7 @@ export default function OperationsApp() {
           <div
             className={[
               "app-shell",
-              active === "internalChat" ? "internal-chat-active" : "",
+              active === "internalChat" && !notificationsPageOpen ? "internal-chat-active" : "",
               theme === "dark" ? "theme-dark" : "theme-light",
               backgroundImage && active !== "internalChat"
                 ? "has-workspace-background"
@@ -3924,7 +3960,7 @@ export default function OperationsApp() {
             )}
 
             <main
-              className={`main ${active === "internalChat" ? "internal-chat-active" : ""}`}
+              className={`main ${active === "internalChat" && !notificationsPageOpen ? "internal-chat-active" : ""}`}
               style={
                 active === "internalChat" ? undefined : workspaceBackgroundStyle
               }
@@ -4113,28 +4149,8 @@ export default function OperationsApp() {
                         onRead={(selected) =>
                           void markNotificationsRead(selected)
                         }
-                        onOpen={(entry) => {
-                          // Abrir uma notificação também a marca como lida (as de chat
-                          // são lidas ao abrir a conversa).
-                          if (
-                            entry.category !== "chat" &&
-                            notificationEntries.some(
-                              (current) => current.id === entry.id,
-                            )
-                          )
-                            void markNotificationsRead([entry]);
-                          setNotificationCenterOpen(false);
-                          if (entry.roomId) {
-                            setChatRoomTarget(entry.roomId);
-                            navigate("internalChat");
-                            return;
-                          }
-                          if (entry.targetUrl) {
-                            window.location.href = entry.targetUrl;
-                            return;
-                          }
-                          navigate(entry.module as ModuleKey);
-                        }}
+                        onOpen={openNotificationEntry}
+                        onViewAll={openNotificationsPage}
                       />
                     )}
                   </div>
@@ -4143,7 +4159,7 @@ export default function OperationsApp() {
               <div
                 id="workspace-content"
                 tabIndex={-1}
-                className={`content ${active === "internalChat" ? "internal-chat-active" : ""} ${(indicatorsOpen && canViewOperationIndicators) || historyClientId ? "indicators-page-active" : ""}`}
+                className={`content ${active === "internalChat" && !notificationsPageOpen ? "internal-chat-active" : ""} ${(indicatorsOpen && canViewOperationIndicators) || historyClientId ? "indicators-page-active" : ""}`}
               >
                 <Suspense
                   fallback={
@@ -4152,7 +4168,18 @@ export default function OperationsApp() {
                     </section>
                   }
                 >
-                  {historyClientId ? (
+                  {notificationsPageOpen ? (
+                    <NotificationsPage
+                      dismissedIds={dismissedNotificationIds}
+                      revision={policyNotifications}
+                      onUnauthorized={expireSession}
+                      busy={busy}
+                      onClose={() => setNotificationsPageOpen(false)}
+                      onOpen={openNotificationEntry}
+                      onRead={markNotificationsRead}
+                      onMarkAll={markAllNotificationsRead}
+                    />
+                  ) : historyClientId ? (
                     <ClientHistoryPage
                       query={historyClientId}
                       data={data}
@@ -10953,7 +10980,7 @@ const LIA_CATALOGS = [
   ["liaPlan", "Planos LIA"],
   ["liaRequestType", "Tipos de solicitação"],
   ["liaOrigin", "Origens"],
-  ["liaWorkflowStage", "Etapas adicionais"],
+  ["liaWorkflowStage", "Etapas do kanban"],
   ["liaChecklistItem", "Itens do checklist"],
   ["liaChecklistTemplate", "Tipos de checklist"],
   ["liaAdjustmentType", "Tipos de ajuste"],
@@ -11214,6 +11241,12 @@ function CommercialCatalogsView({
       </div>
       {scope === "lia" && catalog === "liaForms" ? (
         <LiaFormsSettings />
+      ) : scope === "lia" && catalog === "liaWorkflowStage" ? (
+        <LiaStagesSettings
+          catalogs={catalogs}
+          busy={busy}
+          onOperate={onOperate}
+        />
       ) : scope === "cancellation" && catalog === "cancellationStage" ? (
         <CancellationStagesSettings
           catalogs={catalogs}
@@ -11484,6 +11517,274 @@ function CancellationStagesSettings({
             )}
           </li>
         ))}
+      </ol>
+    </section>
+  );
+}
+
+function LiaStagesSettings({
+  catalogs,
+  busy,
+  onOperate,
+}: {
+  catalogs: CustomerCatalogOption[];
+  busy: boolean;
+  onOperate: (
+    payload: Record<string, unknown>,
+    success: string,
+  ) => Promise<OperationResult>;
+}) {
+  // Validação é uma lista própria, não uma coluna do kanban: fica fora daqui.
+  const stages = orderedLiaStages(catalogs, true).filter(
+    (stage) => stage.key !== "validation",
+  );
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [color, setColor] = useState<string>(LIA_STAGE_CUSTOM_COLOR);
+  const [error, setError] = useState("");
+  const orderEntry = liaStageOrderEntry(catalogs);
+  const settings = liaStageSettings(catalogs);
+  const [editKey, setEditKey] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editColor, setEditColor] = useState<string>(LIA_STAGE_CUSTOM_COLOR);
+  const saveSettings = (patch: Partial<LiaStageSettings>, success: string) =>
+    onOperate(
+      {
+        action: "saveCustomerCatalog",
+        id: orderEntry?.id,
+        catalog: LIA_STAGE_ORDER_CATALOG,
+        name: "Ordem das etapas",
+        catalogDescription: JSON.stringify({ ...settings, ...patch }),
+        active: true,
+      },
+      success,
+    );
+  const saveOrder = (keys: string[]) =>
+    saveSettings({ order: keys }, "Ordem das etapas atualizada.");
+  const saveEdit = async () => {
+    const value = editName.trim();
+    if (!editKey) return;
+    if (!value) return setError("Informe o nome da etapa.");
+    if (
+      stages.some(
+        (stage) =>
+          stage.key !== editKey &&
+          stage.label.replace(/^\d+\.\s*/, "").toLowerCase() ===
+            value.toLowerCase(),
+      )
+    )
+      return setError("Já existe uma etapa com este nome.");
+    setError("");
+    const saved = await saveSettings(
+      {
+        names: { ...settings.names, [editKey]: value },
+        colors: { ...settings.colors, [editKey]: editColor },
+      },
+      "Etapa atualizada.",
+    );
+    if (saved) setEditKey(null);
+  };
+  const drop = (target: string) => {
+    const from = dragId;
+    setDragId(null);
+    setOverId(null);
+    if (!from || from === target || busy) return;
+    void saveOrder(
+      moveLiaStage(
+        stages.map((stage) => stage.key),
+        from,
+        target,
+      ),
+    );
+  };
+  const add = async () => {
+    const value = name.trim();
+    if (!value) return setError("Informe o nome da etapa.");
+    if (
+      stages.some(
+        (stage) =>
+          stage.statuses.some(
+            (status) => status.toLowerCase() === value.toLowerCase(),
+          ) || stage.label.replace(/^\d+\.\s*/, "").toLowerCase() === value.toLowerCase(),
+      )
+    )
+      return setError("Já existe uma etapa com este nome.");
+    setError("");
+    const created = await onOperate(
+      {
+        action: "saveCustomerCatalog",
+        catalog: "liaWorkflowStage",
+        name: value,
+        catalogDescription: JSON.stringify({ color }),
+        active: true,
+      },
+      "Etapa criada.",
+    );
+    if (created) setName("");
+  };
+  return (
+    <section className="agenda-catalog-card cancellation-stage-settings">
+      <div className="agenda-catalog-head">
+        <div>
+          <span className="eyebrow">LIA</span>
+          <h2>Etapas do kanban</h2>
+          <p>
+            Crie novas etapas e arraste para definir a ordem em que aparecem. As
+            etapas padrão não podem ser excluídas.
+          </p>
+        </div>
+      </div>
+      <form
+        className="cancellation-stage-add"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void add();
+        }}
+      >
+        <input
+          value={name}
+          maxLength={60}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Nome da nova etapa"
+          aria-label="Nome da nova etapa"
+        />
+        <span className="cancellation-stage-colors">
+          {commercialColors.map((entry) => (
+            <button
+              type="button"
+              key={entry}
+              className={entry === color ? "active" : ""}
+              style={{ background: entry }}
+              aria-label={`Cor ${entry}`}
+              onClick={() => setColor(entry)}
+            />
+          ))}
+        </span>
+        <button className="primary-button" disabled={busy}>
+          <Plus size={16} /> Adicionar etapa
+        </button>
+      </form>
+      {error && <p className="cancellation-stage-error">{error}</p>}
+      <ol className="cancellation-stage-list">
+        {stages.map((stage) => {
+          const entryId = stage.key.startsWith("custom:")
+            ? stage.key.slice(7)
+            : undefined;
+          return (
+            <li
+              key={stage.key}
+              draggable={!busy && editKey !== stage.key}
+              className={[
+                dragId === stage.key ? "dragging" : "",
+                overId === stage.key && dragId !== stage.key ? "over" : "",
+                editKey === stage.key ? "editing" : "",
+              ].join(" ")}
+              onDragStart={(event) => {
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", stage.key);
+                setDragId(stage.key);
+              }}
+              onDragOver={(event) => {
+                if (!dragId) return;
+                event.preventDefault();
+                setOverId(stage.key);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                drop(stage.key);
+              }}
+              onDragEnd={() => {
+                setDragId(null);
+                setOverId(null);
+              }}
+            >
+              <GripVertical size={17} className="grip" aria-hidden="true" />
+              <i style={{ background: stage.color ?? "#94a3b8" }} />
+              {editKey === stage.key ? (
+                <span className="lia-stage-edit">
+                  <input
+                    value={editName}
+                    maxLength={60}
+                    autoFocus
+                    aria-label="Nome da etapa"
+                    onChange={(event) => setEditName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") void saveEdit();
+                      if (event.key === "Escape") setEditKey(null);
+                    }}
+                  />
+                  <span className="cancellation-stage-colors">
+                    {commercialColors.map((entry) => (
+                      <button
+                        type="button"
+                        key={entry}
+                        className={entry === editColor ? "active" : ""}
+                        style={{ background: entry }}
+                        aria-label={`Cor ${entry}`}
+                        onClick={() => setEditColor(entry)}
+                      />
+                    ))}
+                  </span>
+                  <span className="lia-stage-edit-actions">
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={busy}
+                      onClick={() => void saveEdit()}
+                    >
+                      Salvar
+                    </button>
+                    <button type="button" onClick={() => setEditKey(null)}>
+                      Cancelar
+                    </button>
+                  </span>
+                </span>
+              ) : (
+                <>
+                  <strong>{stage.label}</strong>
+                  <small>{stage.builtin ? "Padrão" : "Personalizada"}</small>
+                  <button
+                    type="button"
+                    className="cancellation-stage-delete edit"
+                    disabled={busy}
+                    aria-label={`Editar etapa ${stage.label}`}
+                    title="Editar etapa"
+                    onClick={() => {
+                      setError("");
+                      setEditKey(stage.key);
+                      setEditName(stage.label.replace(/^\d+\.\s*/, ""));
+                      setEditColor(stage.color ?? LIA_STAGE_CUSTOM_COLOR);
+                    }}
+                  >
+                    <Pencil size={16} />
+                  </button>
+                </>
+              )}
+              {entryId && (
+                <button
+                  type="button"
+                  className="cancellation-stage-delete"
+                  disabled={busy}
+                  aria-label={`Excluir etapa ${stage.label}`}
+                  title="Excluir etapa"
+                  onClick={() =>
+                    void onOperate(
+                      {
+                        action: "deleteCustomerCatalog",
+                        id: entryId,
+                        skipConfirmation: true,
+                      },
+                      "Etapa excluída.",
+                    )
+                  }
+                >
+                  <Trash2 size={16} />
+                </button>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

@@ -122,9 +122,7 @@
   color: inherit;
   text-align: left;
   cursor: pointer;
-  transition:
-    background-color 0.4s ease,
-    opacity 0.4s ease;
+  transition: background-color 0.4s ease;
 }
 
 .notification-panel-item:last-child {
@@ -141,20 +139,6 @@
   outline: none;
 }
 
-/* Já lidas: continuam na lista, só com menos destaque. */
-.notification-panel-item:not(.is-unread) .notification-avatar {
-  opacity: 0.6;
-}
-
-.notification-panel-item:not(.is-unread) .notification-panel-body > strong {
-  color: var(--muted);
-  font-weight: 700;
-}
-
-.notification-panel-item:not(.is-unread) .notification-status {
-  opacity: 0.75;
-}
-
 .notification-avatar {
   flex: 0 0 34px;
   width: 34px;
@@ -163,12 +147,20 @@
   place-items: center;
   align-self: flex-start;
   border-radius: 50%;
+  overflow: hidden;
   font-size: 0.74rem;
   font-weight: 800;
   letter-spacing: 0.02em;
   --tone: var(--primary);
   background: color-mix(in srgb, var(--tone) 14%, var(--surface));
   color: var(--tone);
+}
+
+.notification-avatar > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .notification-avatar.is-icon svg {
@@ -302,4 +294,30 @@
     left: 12px;
     width: auto;
   }
+}
+
+/* Rodapé fixo: a lista rola, o atalho para a tela completa fica sempre visível. */
+.notification-panel-footer {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.notification-panel-footer button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 11px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.notification-panel-footer button:hover,
+.notification-panel-footer button:focus-visible {
+  background: var(--np-hover-bg);
+  outline: none;
 }

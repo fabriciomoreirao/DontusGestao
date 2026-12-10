@@ -198,3 +198,53 @@ test("a edição e troca de responsável pertencem ao responsável atual, com co
   assert.equal(liaCanReassign("Fila compartilhada", "Ana"), false);
   assert.equal(liaCanReassign("", ""), false);
 });
+
+test("a ordem salva reordena as etapas, renumera pela posição e inclui as adicionais", async () => {
+  const { orderedLiaStages, moveLiaStage } = await import("../lib/lia-journey.ts");
+  const catalogs = [
+    { id: "x", catalog: "liaWorkflowStage", name: "Entrega especial", active: true, description: '{"color":"#ef4444"}' },
+  ];
+  const base = orderedLiaStages(catalogs);
+  assert.equal(base[0].label, "1. Validação");
+  assert.equal(base.at(-1).color, "#ef4444");
+  const keys = base.map((stage) => stage.key);
+  const moved = moveLiaStage(keys, "custom:x", "onboarding");
+  const stages = orderedLiaStages([
+    ...catalogs,
+    { id: "o", catalog: "liaStageOrder", name: "Ordem", active: true, description: JSON.stringify({ order: moved }) },
+  ]);
+  assert.deepEqual(stages.map((stage) => stage.key), moved);
+  assert.equal(stages[1].label, "2. Entrega especial");
+  assert.equal(stages[2].label, "3. Onboarding");
+});
+
+test("as etapas padrão podem ser renomeadas e recoloridas sem mudar suas regras", async () => {
+  const { orderedLiaStages, liaStageForStatus } = await import("../lib/lia-journey.ts");
+  const stages = orderedLiaStages([
+    {
+      id: "o",
+      catalog: "liaStageOrder",
+      name: "Ordem",
+      active: true,
+      description: JSON.stringify({
+        names: { onboarding: "Boas-vindas", tests: "  " },
+        colors: { onboarding: "#ef4444", tests: "vermelho" },
+      }),
+    },
+  ]);
+  const onboarding = stages.find((stage) => stage.key === "onboarding");
+  assert.equal(onboarding.label, "2. Boas-vindas");
+  assert.equal(onboarding.color, "#ef4444");
+  assert.equal(stages.find((stage) => stage.key === "tests").label, "4. Testes do cliente");
+  assert.equal(liaStageForStatus("KickoffAgendado", stages).key, "onboarding");
+});
+
+test("a validação continua antes das colunas mesmo quando a ordem salva não a inclui", async () => {
+  const { orderedLiaStages } = await import("../lib/lia-journey.ts");
+  const stages = orderedLiaStages([
+    { id: "o", catalog: "liaStageOrder", name: "Ordem", active: true, description: JSON.stringify({ order: ["completed", "onboarding"] }) },
+  ]);
+  assert.equal(stages[0].key, "validation");
+  assert.equal(stages[1].key, "completed");
+  assert.equal(stages[1].label, "2. Concluídos");
+});
