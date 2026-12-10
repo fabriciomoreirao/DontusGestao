@@ -1498,12 +1498,3 @@
   gap: 5px;
   white-space: nowrap;
 }
-
-/* Cor escolhida para a etapa em Configurações da LIA: só troca a cor, sem mexer no formato da coluna. */
-.lia-journey-module .lia-kanban-column[style*="--lia-stage-color"] {
-  border-top-color: var(--lia-stage-color);
-}
-.lia-journey-module .lia-kanban-column[style*="--lia-stage-color"] > header strong::before,
-.lia-journey-module .lia-kanban-column[style*="--lia-stage-color"] > header i {
-  background: var(--lia-stage-color);
-}
