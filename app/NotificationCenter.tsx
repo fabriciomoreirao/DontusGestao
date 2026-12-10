@@ -74,8 +74,36 @@ export function notificationDate(value: string) {
   return `${date.getDate()} ${MONTHS[date.getMonth()]}, ${time}`;
 }
 
+export function NotificationAvatar({ entry }: { entry: AppNotification }) {
+  const display = displayOf(entry);
+  const Icon = CATEGORY_ICONS[entry.category] ?? Inbox;
+  const [failedPhoto, setFailedPhoto] = useState<string>();
+  const photo = entry.actorPhotoUrl;
+  const tone = display.actor
+    ? "tone-" + avatarTone(display.actor)
+    : "is-icon category-" + entry.category;
+
+  return (
+    <span className={"notification-avatar " + tone} aria-hidden="true">
+      {photo && photo !== failedPhoto ? (
+        <img
+          src={photo}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedPhoto(photo)}
+        />
+      ) : display.actor ? (
+        initials(display.actor)
+      ) : (
+        <Icon size={17} />
+      )}
+    </span>
+  );
+}
+
 // Notificações sem texto próprio (chat, avisos, lembretes...) usam o título e o meta.
-function displayOf(entry: AppNotification): NotificationDisplay {
+export function displayOf(entry: AppNotification): NotificationDisplay {
   return (
     entry.display ?? { action: "", subject: entry.title, reference: entry.meta }
   );
@@ -93,6 +121,7 @@ export default function NotificationCenter({
   onOpen,
   onRead,
   onMarkAll,
+  onViewAll,
 }: {
   // Notificações ainda não lidas, como o sistema as calcula agora.
   entries: AppNotification[];
@@ -104,6 +133,8 @@ export default function NotificationCenter({
   // Marca como lidas (no servidor ou localmente); chamado pela leitura automática.
   onRead: (entries: AppNotification[]) => void;
   onMarkAll: () => void;
+  // Abre a tela com todas as notificações.
+  onViewAll: () => void;
 }) {
   // Tudo o que apareceu desde que o painel abriu continua na lista até ele fechar,
   // inclusive o que acabou de ser lido, para nada sumir enquanto a pessoa lê.
@@ -263,7 +294,6 @@ export default function NotificationCenter({
           list.map((entry) => {
             const display = displayOf(entry);
             const isUnread = unreadIds.has(entry.id);
-            const Icon = CATEGORY_ICONS[entry.category] ?? Inbox;
             return (
               <button
                 type="button"
@@ -273,21 +303,7 @@ export default function NotificationCenter({
                 className={`notification-panel-item${isUnread ? " is-unread" : ""}`}
                 onClick={() => onOpen(entry)}
               >
-                {display.actor ? (
-                  <span
-                    className={`notification-avatar tone-${avatarTone(display.actor)}`}
-                    aria-hidden="true"
-                  >
-                    {initials(display.actor)}
-                  </span>
-                ) : (
-                  <span
-                    className={`notification-avatar is-icon category-${entry.category}`}
-                    aria-hidden="true"
-                  >
-                    <Icon size={17} />
-                  </span>
-                )}
+                <NotificationAvatar entry={entry} />
                 <span className="notification-panel-body">
                   {(display.actor || display.action) && (
                     <span className="notification-panel-line">
@@ -323,6 +339,12 @@ export default function NotificationCenter({
           })
         )}
       </div>
+      <footer className="notification-panel-footer">
+        <button type="button" onClick={onViewAll}>
+          Ver todas as notificações
+          <ChevronRight size={15} aria-hidden="true" />
+        </button>
+      </footer>
     </section>
   );
 }

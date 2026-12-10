@@ -52,7 +52,10 @@ public sealed record TaskAttachmentDto(Guid Id, Guid? CommentId, string FileName
 
 public sealed record TaskNotificationDto(
     Guid Id, Guid TaskId, long TaskNumber, string EventType, string Message,
-    bool Read, DateTimeOffset CreatedAt, string ActorName = "");
+    bool Read, DateTimeOffset CreatedAt, string ActorName = "")
+{
+    public string ActorPhotoDataUrl { get; init; } = "";
+}
 
 public sealed record CorporateTaskDto(
     Guid Id, long Number, string Protocol, string Title, string Description,

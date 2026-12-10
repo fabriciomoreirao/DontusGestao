@@ -207,3 +207,53 @@ test("o painel completa a lista com as últimas lidas até 10 e mostra todas as 
   assert.match(app, /history=\{notificationHistory\}/);
   assert.match(app, /\{ includeRead: true \}/);
 });
+
+test("o painel e a central recebem a foto do autor nos avisos novos e no histórico", () => {
+  const data = baseData();
+  const sender =
+    "/api/internal-chat-photos/user/39d45742-8f91-49c3-8af7-aa5889c96f78?v=1";
+  data.taskModule.notifications[1].actorPhotoDataUrl = sender;
+  data.noticesModule.notices[0].authorPhotoDataUrl = sender;
+  const unread = buildNotifications(data, clock);
+  const history = buildNotifications(data, clock, { includeRead: true });
+  assert.equal(
+    unread.find((entry) => entry.id === "task-n-nova").actorPhotoUrl,
+    sender,
+  );
+  assert.equal(
+    history.find((entry) => entry.id === "notice-a-lido").actorPhotoUrl,
+    sender,
+  );
+  assert.equal(
+    history.find((entry) => entry.id === "task-n-lida").actorPhotoUrl,
+    undefined,
+  );
+});
+
+test("a notificação de chat usa a foto de quem enviou a mensagem que gerou o aviso", () => {
+  const data = baseData();
+  const photo =
+    "/api/internal-chat-photos/user/39d45742-8f91-49c3-8af7-aa5889c96f78?v=2";
+  data.internalChatModule.rooms.push({
+    id: "sala",
+    name: "Equipe",
+    unreadCount: 1,
+    lastMessageAt: "2026-10-22T11:00:00Z",
+    messages: [
+      {
+        id: "m",
+        senderUserId: "bia",
+        senderName: "Bia",
+        senderPhotoDataUrl: photo,
+        body: "Olá",
+        type: "text",
+        createdAt: "2026-10-22T11:00:00Z",
+      },
+    ],
+  });
+  assert.equal(
+    buildNotifications(data, clock).find((entry) => entry.category === "chat")
+      .actorPhotoUrl,
+    photo,
+  );
+});
