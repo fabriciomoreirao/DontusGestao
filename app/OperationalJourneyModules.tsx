@@ -1236,7 +1236,7 @@ export function LiaJourneyModule(props: CommonProps) {
                     style={
                       column.color
                         ? ({
-                            "--lia-stage-color": column.color,
+                            "--stage-color": column.color,
                           } as React.CSSProperties)
                         : undefined
                     }
