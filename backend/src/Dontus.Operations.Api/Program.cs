@@ -815,7 +815,7 @@ operations.MapGet("", async (
 {
     var identity = principal.ToIdentity();
     var actor = await accessControl.ResolveActorAsync(identity, cancellationToken);
-    var cached = await workspace.GetAsync(identity, actor, ct: cancellationToken);
+    var cached = await workspace.GetAsync(identity, actor, ct: cancellationToken, taskBoard: context.Request.Headers["x-dontus-task-view"] == "board");
     context.Response.Headers.CacheControl = "no-store";
     context.Response.Headers["x-dontus-realtime-cursor"] = cached.Cursor;
     context.Response.Headers["x-dontus-operations-cursor"] = cached.OperationsCursor;
@@ -1214,6 +1214,7 @@ operations.MapPost("", async (
 {
     var identity = principal.ToIdentity();
     var actor = await accessControl.ResolveActorAsync(identity, cancellationToken);
+    var taskBoard = context.Request.Headers["x-dontus-task-view"] == "board";
     if (request.Action?.Trim() == "refreshOperations")
     {
         context.Response.Headers.CacheControl = "no-store";
@@ -1226,7 +1227,7 @@ operations.MapPost("", async (
             context.Response.Headers["x-dontus-operations-cursor"] = operationsCursor;
             return Results.NoContent();
         }
-        var cached = await workspace.GetAsync(identity, actor, request.KnownWorkItemVersions, cancellationToken);
+        var cached = await workspace.GetAsync(identity, actor, request.KnownWorkItemVersions, cancellationToken, taskBoard);
         context.Response.Headers["x-dontus-realtime-cursor"] = cached.Cursor;
         context.Response.Headers["x-dontus-operations-cursor"] = cached.OperationsCursor;
         return Results.Bytes(cached.Json, "application/json; charset=utf-8");
@@ -1707,6 +1708,44 @@ operations.MapPost("", async (
                 request.Version ?? 0), actor, cancellationToken);
             break;
 
+        case "sendTaskToDevelopment":
+            await taskService.SendToDevelopmentAsync(new SendTaskToDevelopmentCommand(
+                request.TaskId ?? throw new DomainException("Tarefa obrigatória."),
+                request.DevelopmentVersionId ?? throw new DomainException("Selecione a versão."),
+                request.AssigneeUserId, request.DevelopmentStage,
+                request.Version ?? 0), actor, cancellationToken);
+            id = request.TaskId;
+            break;
+
+        case "changeTaskDevelopmentVersion":
+            await taskService.ChangeDevelopmentVersionAsync(new ChangeTaskDevelopmentVersionCommand(
+                request.TaskId ?? throw new DomainException("Tarefa obrigatória."),
+                request.DevelopmentVersionId ?? throw new DomainException("Selecione a versão."),
+                request.Version ?? 0), actor, cancellationToken);
+            id = request.TaskId;
+            break;
+
+        case "removeTaskFromDevelopment":
+            await taskService.RemoveFromDevelopmentAsync(new RemoveTaskFromDevelopmentCommand(
+                request.TaskId ?? throw new DomainException("Tarefa obrigatória."),
+                request.Version ?? 0), actor, cancellationToken);
+            id = request.TaskId;
+            break;
+
+        case "moveDevelopmentTasks":
+            await taskService.MoveDevelopmentTasksAsync(new MoveDevelopmentTasksCommand(
+                request.DevelopmentVersionId ?? throw new DomainException("Selecione a versão de origem."),
+                request.TargetVersionId ?? throw new DomainException("Selecione a versão de destino.")),
+                actor, cancellationToken);
+            break;
+
+        case "moveTaskDevelopment":
+            await taskService.MoveDevelopmentAsync(new MoveTaskDevelopmentCommand(
+                request.TaskId ?? throw new DomainException("Tarefa obrigatória."),
+                request.DevelopmentStage ?? "",
+                request.Version ?? 0), actor, cancellationToken);
+            break;
+
         case "updateTask":
             await taskService.UpdateAsync(new UpdateCorporateTaskCommand(
                 request.TaskId ?? request.Id ?? throw new DomainException("Tarefa obrigatória."),
@@ -2032,7 +2071,17 @@ operations.MapPost("", async (
         return Results.Ok(new { ok = true, id });
     if (request.Action is "markNoticeViewed" or "markNoticeRead")
         return Results.Ok(new { ok = true, noticesModule = await service.GetNoticesModuleAsync(actor, cancellationToken) });
-    if ((request.Action is "createTask" or "updateTask" or "updateTaskDetails" or "deleteTask" or "changeTaskStatus" or "requestTaskApproval"
+    if (request is { Action: "changeTaskStatus", TaskBoardMove: true, TaskId: { } movedTaskId } && actor.HasPermission("tasks", "view"))
+    {
+        var slice = await taskService.GetTaskSliceAsync(movedTaskId, actor, cancellationToken);
+        return Results.Ok(new
+        {
+            ok = true,
+            taskBoardChange = new { taskId = movedTaskId, task = slice.Tasks.FirstOrDefault(), notifications = slice.Notifications },
+        });
+    }
+
+    if ((request.Action is "createTask" or "updateTask" or "updateTaskDetails" or "moveTaskDevelopment" or "sendTaskToDevelopment" or "changeTaskDevelopmentVersion" or "removeTaskFromDevelopment" or "moveDevelopmentTasks" or "deleteTask" or "changeTaskStatus" or "requestTaskApproval"
         or "generateTaskPriority" or "changeTaskPriority" or "changeTaskSla" or "transferTask" or "assignTask"
         or "addTaskComment" or "publishTaskComment" or "updateTaskComment" or "communicateWithClient" or "markTaskNotificationRead")
         && actor.HasPermission("tasks", "view"))
@@ -2043,7 +2092,7 @@ operations.MapPost("", async (
             ["ok"] = true,
             ["id"] = id,
             ["createdProtocol"] = createdProtocol,
-            ["taskModule"] = await taskService.GetModuleAsync(actor, cancellationToken)
+            ["taskModule"] = taskBoard ? await taskService.GetBoardIndexAsync(actor, cancellationToken) : await taskService.GetModuleAsync(actor, cancellationToken)
         };
         if (request.Action == "communicateWithClient" && actor.HasPermission("notices", "view"))
             result["noticesModule"] = await service.GetNoticesModuleAsync(actor, cancellationToken);
@@ -2091,7 +2140,7 @@ operations.MapPost("", async (
     if (actor.HasPermission("suggestions", "view"))
         snapshot = snapshot with { SuggestionModule = await suggestionService.GetModuleAsync(actor, cancellationToken) };
     if (actor.HasPermission("tasks", "view") || actor.HasPermission("catalogs", "view"))
-        snapshot = snapshot with { TaskModule = await taskService.GetModuleAsync(actor, cancellationToken) };
+        snapshot = snapshot with { TaskModule = taskBoard ? await taskService.GetBoardIndexAsync(actor, cancellationToken) : await taskService.GetModuleAsync(actor, cancellationToken) };
     if (actor.HasPermission("internalChat", "view"))
         snapshot = snapshot with { InternalChatModule = await internalChatService.GetModuleAsync(actor, cancellationToken) };
     if (actor.HasPermission("notices", "view"))
@@ -2501,6 +2550,9 @@ public sealed class OperationsRequest
     public int? CommentAttachmentCount { get; init; }
     public bool? CommentHasAttachments { get; init; }
     public string? TaskDetailField { get; init; }
+    public string? DevelopmentStage { get; init; }
+    public Guid? DevelopmentVersionId { get; init; }
+    public Guid? TargetVersionId { get; init; }
     public DateTimeOffset? DueAt { get; init; }
     public DateTimeOffset? SlaDueAt { get; init; }
     public long? AmountCents { get; init; }
@@ -2535,6 +2587,7 @@ public sealed class OperationsRequest
     public string? GroupDescription { get; init; }
     public IReadOnlyCollection<GroupPermissionDto>? Permissions { get; init; }
     public Guid? TaskId { get; init; }
+    public bool TaskBoardMove { get; init; }
     public string? StrategicUnitId { get; init; }
     public bool? NotifyPublicWin { get; init; }
     public Guid? TypeId { get; init; }

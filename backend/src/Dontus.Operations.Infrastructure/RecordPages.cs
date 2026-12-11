@@ -22,6 +22,7 @@ public sealed class RecordPages(OperationsDbContext db, OperationsService operat
         var keys = request.Keys.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (request.Path is ["items"]) return await WorkItemsAsync(request, keys, actor, ct);
         if (request.Path is ["taskModule", "tasks"]) return await TasksAsync(request, keys, actor, ct);
+        if (request.Path is ["taskModule", "cards"]) return await TasksAsync(request, keys, actor, ct, boardCards: true);
         object resource;
         var skip = 1;
         switch (request.Path[0])
@@ -88,13 +89,14 @@ public sealed class RecordPages(OperationsDbContext db, OperationsService operat
         var ordered = plan.Keys.Where(indexed.ContainsKey).Select(key => { var row = indexed[key]; var last = assignments.FirstOrDefault(entry => entry.EntityId == row.Id); return last is null ? row : row with { AssignedAt = last.CreatedAt, AssignedBy = last.Actor }; });
         return new(plan.Keys, JsonSerializer.SerializeToElement(ordered, Json), plan.Page, plan.Size, permitted.Length);
     }
-    private async Task<RecordPageResult> TasksAsync(RecordPageQuery request, string[] keys, ActorContext actor, CancellationToken ct)
+    private async Task<RecordPageResult> TasksAsync(RecordPageQuery request, string[] keys, ActorContext actor, CancellationToken ct, bool boardCards = false)
     {
         var ids = keys.Select(key => Guid.TryParse(key, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).ToArray();
         var scope = await tasks.AuthorizedListTasksAsync(actor, ct);
         var allowed = (await scope.Query.Where(task => ids.Contains(task.Id)).Select(task => task.Id).ToArrayAsync(ct)).Select(id => id.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var permitted = keys.Where(allowed.Contains).ToArray(); var plan = Plan(permitted, request.Page, request.PageSize);
-        var module = await tasks.GetListModuleAsync(actor, plan.Keys.Select(Guid.Parse).ToArray(), ct);
+        var permitted = keys.Where(allowed.Contains).ToArray();
+        var plan = Plan(permitted, request.Page, boardCards ? 10 : request.PageSize);
+        var module = await tasks.GetListModuleAsync(actor, plan.Keys.Select(Guid.Parse).ToArray(), ct, boardIndex: boardCards);
         var indexed = module.Tasks.ToDictionary(task => task.Id.ToString(), StringComparer.OrdinalIgnoreCase);
         return new(plan.Keys, JsonSerializer.SerializeToElement(plan.Keys.Where(indexed.ContainsKey).Select(key => indexed[key]), Json), plan.Page, plan.Size, permitted.Length);
     }

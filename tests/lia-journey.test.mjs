@@ -248,3 +248,32 @@ test("a validação continua antes das colunas mesmo quando a ordem salva não a
   assert.equal(stages[1].key, "completed");
   assert.equal(stages[1].label, "2. Concluídos");
 });
+
+test("o Kanban LIA aceita pular e voltar entre etapas operacionais e usa a coluna solta", async () => {
+  const { liaKanbanMove } = await import("../lib/lia-journey.ts");
+  const stages = activeLiaStages([
+    { id: "kickoff", catalog: "liaWorkflowStage", name: "Kick-Off Agendado", active: true },
+    { id: "prompt", catalog: "liaWorkflowStage", name: "Prompt em Configuração", active: true },
+  ]);
+  const stage = (key) => stages.find((item) => item.key === key);
+  const kickoff = stage("custom:kickoff");
+  assert.deepEqual(liaKanbanMove("AguardandoKickoff", kickoff, 0), { status: "KickoffAgendado" });
+  assert.equal(liaStageForStatus("KickoffAgendado", stages).key, kickoff.key);
+  assert.equal(liaStageForStatus("Kick-Off Agendado", stages).key, kickoff.key);
+  assert.deepEqual(liaKanbanMove("AguardandoKickoff", stage("tests"), 0), { status: "EmTesteCliente" });
+  assert.deepEqual(liaKanbanMove("EmTesteCliente", stage("configuration"), 0), { status: "ConfiguracaoInicial" });
+  assert.deepEqual(liaKanbanMove("EmTesteCliente", stage("custom:prompt"), 0), { status: "Prompt em Configuração" });
+  assert.deepEqual(liaKanbanMove("KickoffAgendado", kickoff, 0), {});
+});
+
+test("o arraste mantém Validação, Conferência e Concluídos protegidos", async () => {
+  const { liaKanbanMove } = await import("../lib/lia-journey.ts");
+  const stage = (key) => LIA_STAGES.find((item) => item.key === key);
+  assert.match(liaKanbanMove("Validacao", stage("tests"), 0).reason, /validação/i);
+  assert.match(liaKanbanMove("EmTesteCliente", stage("conference"), 5).reason, /Acompanhamento Final/);
+  assert.match(liaKanbanMove("AcompanhamentoFinal", stage("conference"), 2).reason, /3 dias/);
+  assert.deepEqual(liaKanbanMove("AcompanhamentoFinal", stage("conference"), 3), { status: "ConferenciaFinal" });
+  assert.match(liaKanbanMove("ConferenciaFinal", stage("tests"), 3).reason, /coordenação/);
+  assert.match(liaKanbanMove("EmTesteCliente", stage("completed"), 0).reason, /conferência/i);
+  assert.match(liaKanbanMove("Concluida", stage("tests"), 0).reason, /concluído/i);
+});

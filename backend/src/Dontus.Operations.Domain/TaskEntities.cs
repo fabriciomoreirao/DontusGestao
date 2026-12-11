@@ -122,6 +122,9 @@ public sealed class CorporateTask : Entity
     public int AccumulatedPauseMinutes { get; set; }
     public bool Cancelled { get; set; }
     public bool CancellationRequest { get; set; }
+    // Dev board: preenchidos quando o coordenador de TI envia a tarefa para Desenvolvimento.
+    public string DevelopmentStage { get; set; } = "";
+    public Guid? DevelopmentVersionId { get; set; }
 }
 
 public sealed class TaskParticipant
