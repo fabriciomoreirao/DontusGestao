@@ -1,11 +1,16 @@
 "use client";
 import { cancellationStageLabel } from "@/lib/cancellation-stages";
+import {
+  cancellationReasonCounts,
+  cancellationReasonLabel,
+  type CancellationReasonOption,
+} from "@/lib/cancellation-reasons";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import { inDateRange } from "@/lib/date-range";
 
 import PaginatedItems from "@/app/PaginatedItems";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { BarChart3 } from "lucide-react";
 import IndicatorTabs from "./IndicatorTabs";
 import SearchablePeopleSelect from "./SearchablePeopleSelect";
@@ -31,6 +36,7 @@ type Entry = {
 };
 type Props = {
   records: Entry[];
+  reasonCatalog: CancellationReasonOption[];
   employees: Array<{ displayName: string; departmentName: string }>;
   month: string;
   sector: string;
@@ -58,7 +64,8 @@ const indicatorRecord = (entry: Entry) => ({
 });
 
 export default function CancellationIndicators({
-  records,
+  records: sourceRecords,
+  reasonCatalog,
   employees,
   month,
   sector,
@@ -66,6 +73,18 @@ export default function CancellationIndicators({
   onSector,
   onBack,
 }: Props) {
+  const records = useMemo(() => {
+    const reasons = reasonCatalog.filter(
+      (option) => option.catalog === "cancellationReason",
+    );
+    return sourceRecords.map((entry) => ({
+      ...entry,
+      detail: {
+        ...entry.detail,
+        reason: cancellationReasonLabel(entry.detail, reasons),
+      },
+    }));
+  }, [sourceRecords, reasonCatalog]);
   const fieldAnalysis = useFieldIndicatorAnalysis(records.map(indicatorRecord));
   const [tab, setTab] = useState<
     "overview" | "reasons" | "responsibles" | "clients" | "fields"
@@ -122,16 +141,9 @@ export default function CancellationIndicators({
     (sum, entry) => sum + entry.detail.monthlyValueCents,
     0,
   );
-  const reasonCounts = [
-    ...new Set(period.map((entry) => entry.detail.reason || "Não informado")),
-  ]
-    .map((name) => ({
-      name,
-      value: period.filter(
-        (entry) => (entry.detail.reason || "Não informado") === name,
-      ).length,
-    }))
-    .sort((a, b) => b.value - a.value);
+  const reasonCounts = cancellationReasonCounts(
+    period.map((entry) => entry.detail.reason),
+  );
   const months = [
     ...new Set(
       period.map((entry) =>

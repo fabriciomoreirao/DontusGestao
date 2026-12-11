@@ -65,6 +65,11 @@ import {
 } from "react";
 import MediaUploadField from "@/app/MediaUploadField";
 import CancellationIndicators from "@/app/CancellationIndicators";
+import {
+  cancellationReasonLabel,
+  cancellationReasonOptions,
+  findCancellationReason,
+} from "@/lib/cancellation-reasons";
 import { cancellationReversalOwner } from "@/lib/cancellation-responsibility";
 
 type WorkItem = {
@@ -103,6 +108,7 @@ type Catalog = {
   name: string;
   description?: string;
   active: boolean;
+  previousNames?: string[] | null;
 };
 type Employee = {
   id: string;
@@ -140,6 +146,7 @@ export type CancellationDetail = {
   reversalOwner: string;
   requesterPhone: string;
   reason: string;
+  reasonId?: string;
   notes: string;
   sourceModule?: string;
   sourceItemId?: string;
@@ -973,6 +980,7 @@ export default function CancellationsModule({
     return (
       <CancellationIndicators
         records={records}
+        reasonCatalog={catalogs}
         employees={employees}
         month={month}
         sector={sector}
@@ -1771,6 +1779,13 @@ export function CancellationEntryModal({
   );
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState("");
+  const reasonOptions = cancellationReasonOptions(catalogs);
+  const savedReason = findCancellationReason(base, catalogs);
+  const selectedReason =
+    reasonOptions.find((option) => option.id === savedReason?.id) ??
+    findCancellationReason({ reason: savedReason?.name }, reasonOptions);
+  const historicalReason =
+    !selectedReason && (savedReason?.name || base.reason);
   const options = (catalog: string) =>
     catalogs
       .filter((entry) => entry.active && entry.catalog === catalog)
@@ -1824,6 +1839,11 @@ export function CancellationEntryModal({
       return;
     }
     const requestDate = String(form.get("requestDate") || today());
+    const reasonChoice = String(form.get("reason") || "");
+    const reasonOption = reasonOptions.find(
+      (option) => option.id === reasonChoice,
+    );
+    const keepHistoricalReason = reasonChoice === "historical";
     const detail: CancellationDetail = {
       kind: "cancellationJourney",
       protocol: base.protocol,
@@ -1839,7 +1859,10 @@ export function CancellationEntryModal({
       csOwner: String(form.get("csOwner") || currentUser.displayName),
       reversalOwner,
       requesterPhone,
-      reason: String(form.get("reason") || ""),
+      reason:
+        reasonOption?.name ?? (keepHistoricalReason ? base.reason || "" : ""),
+      reasonId:
+        reasonOption?.id ?? (keepHistoricalReason ? base.reasonId : undefined),
       notes: String(form.get("notes") || ""),
       sourceModule: base.sourceModule,
       sourceItemId: base.sourceItemId,
@@ -2055,10 +2078,21 @@ export function CancellationEntryModal({
           </label>
           <label>
             Motivo *
-            <select name="reason" required defaultValue={base.reason}>
+            <select
+              name="reason"
+              required
+              defaultValue={
+                selectedReason?.id ?? (historicalReason ? "historical" : "")
+              }
+            >
               <option value="">Selecionar</option>
-              {options("cancellationReason").map((value) => (
-                <option key={value}>{value}</option>
+              {historicalReason && (
+                <option value="historical">{historicalReason}</option>
+              )}
+              {reasonOptions.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name}
+                </option>
               ))}
             </select>
           </label>
@@ -2246,7 +2280,9 @@ function CancellationDrawer({
               )}
             </div>
             <p>
-              {detail.reason} · {money(detail.monthlyValueCents)}/mês
+              {cancellationReasonLabel(detail, catalogs) ||
+                "Motivo não informado"}{" "}
+              · {money(detail.monthlyValueCents)}/mês
             </p>
             <span className="eyebrow cancellation-client-code">
               Cancelamento · ID {detail.clientId}
