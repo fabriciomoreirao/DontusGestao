@@ -74,6 +74,7 @@ export default function LiaValidationList({
           <tr>
             <th>Cliente / ID</th>
             <th>Plano LIA</th>
+            <th>Valor</th>
             <th>Entrada</th>
             <th>WhatsApp</th>
             <th>Formulário</th>
@@ -99,6 +100,7 @@ export default function LiaValidationList({
                   </div>
                 </td>
                 <td>{row.plan || "Não informado"}</td>
+                <td>{formatMoney(row.valueCents)}</td>
                 <td>{shortDate(row.enteredAt)}</td>
                 <td>
                   <PhoneLink phone={row.whatsapp || "Não informado"} />

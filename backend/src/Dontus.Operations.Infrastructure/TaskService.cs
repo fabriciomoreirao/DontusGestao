@@ -324,9 +324,16 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
                 x.Id, x.DisplayName, x.Email, x.Phone, x.JobTitle, ProfilePhotoUrls.For(x.Id, x.UpdatedAt, x.HasPhoto), x.Active && x.BlockedAt == null,
                 userDepartments.Where(m => m.UserId == x.Id).Select(m => m.DepartmentId).ToList(),
                 userDepartments.Where(m => m.UserId == x.Id && m.IsCoordinator).Select(m => m.DepartmentId).ToList())).ToList(),
-            notifications.Select(x => new TaskNotificationDto(x.Id, x.TaskId,
-                taskNumbers.GetValueOrDefault(x.TaskId), x.EventType, x.Message, x.Read, x.CreatedAt,
-                users.GetValueOrDefault(x.ActorUserId)?.DisplayName ?? "")).ToList())
+            notifications.Select(notification =>
+            {
+                var author = users.GetValueOrDefault(notification.ActorUserId);
+                return new TaskNotificationDto(notification.Id, notification.TaskId,
+                    taskNumbers.GetValueOrDefault(notification.TaskId), notification.EventType, notification.Message,
+                    notification.Read, notification.CreatedAt, author?.DisplayName ?? "")
+                {
+                    ActorPhotoDataUrl = author is null ? "" : ProfilePhotoUrls.For(author.Id, author.UpdatedAt, author.HasPhoto),
+                };
+            }).ToList())
         {
             IsBoardIndex = boardIndex,
             CanManageDevelopment = actor.HasPermission("tasks", "manage")

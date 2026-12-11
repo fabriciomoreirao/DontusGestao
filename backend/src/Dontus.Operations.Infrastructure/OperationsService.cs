@@ -521,7 +521,10 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
                 ownRead?.ViewedAt, ownRead?.ReadAt,
                 reads.Count(read => read.NoticeId == entry.Id && read.ViewedAt.HasValue),
                 reads.Count(read => read.NoticeId == entry.Id && read.ReadAt.HasValue),
-                recipients, entry.UpdatedAt);
+                recipients, entry.UpdatedAt)
+            {
+                AuthorPhotoDataUrl = ProfilePhotoUrls.For(author),
+            };
         }).ToList());
     }
 

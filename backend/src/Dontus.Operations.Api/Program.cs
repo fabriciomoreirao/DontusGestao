@@ -792,6 +792,8 @@ app.MapGet("/api/service-request-files/{requestId:guid}/{attachmentId:guid}", as
     return Results.File(path, contentType, inline ? null : name, enableRangeProcessing: true);
 }).RequireAuthorization().RequireRateLimiting("operations");
 
+app.MapNotificationSource();
+
 var operations = app.MapGroup("/api/operations")
     .RequireAuthorization()
     .RequireRateLimiting("operations");
