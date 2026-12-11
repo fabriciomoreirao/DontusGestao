@@ -84,6 +84,24 @@ internal static class LiaJourneyTimeline
         return detail.ToJsonString();
     }
 
+    internal static string RecordBoardMove(string description, string previousStatus, string status, string author)
+    {
+        var detail = Detail(description);
+        if (detail["history"] is not JsonArray history)
+        {
+            history = new JsonArray();
+            detail["history"] = history;
+        }
+        history.Add(new JsonObject
+        {
+            ["id"] = Guid.NewGuid().ToString(),
+            ["text"] = $"Etapa alterada de {previousStatus} para {status}.",
+            ["at"] = DateTimeOffset.UtcNow.ToString("O"),
+            ["author"] = author,
+        });
+        return detail.ToJsonString();
+    }
+
     internal static JsonObject CommissionStages(JsonObject detail, string status)
     {
         var index = Array.IndexOf(Stages, status);

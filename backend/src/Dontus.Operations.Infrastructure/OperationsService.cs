@@ -1821,6 +1821,8 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
                 && !await LiaClientFormLinks.HasRequestAsync(db, item.Id, cancellationToken))
                 throw new DomainException("Gere e envie o formulário antes de encaminhar o cliente.", 409);
             item.Description = LiaJourneyTimeline.Normalize(item.Description, command.NextStatus, item, actor, command.Reason);
+            if (command.BoardMove && item.Status != command.NextStatus)
+                item.Description = LiaJourneyTimeline.RecordBoardMove(item.Description, item.Status, command.NextStatus, actor.DisplayName);
         }
         var previousCommercialDescription = item.Description;
         var saleFunnels = item.Module == "commercial" ? await db.CustomerCatalogOptions.AsNoTracking().Where(entry => entry.Catalog == "funnelStage").ToListAsync(cancellationToken) : [];
