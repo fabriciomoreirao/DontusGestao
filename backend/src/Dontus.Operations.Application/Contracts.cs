@@ -349,7 +349,11 @@ public sealed record CompanyNoticeDto(
 
 public sealed record NoticesModuleDto(IReadOnlyCollection<CompanyNoticeDto> Notices);
 
-public sealed record CustomerCatalogOptionDto(Guid Id, string Catalog, string Name, string Description, bool Active);
+public sealed record CustomerCatalogOptionDto(Guid Id, string Catalog, string Name, string Description, bool Active)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyCollection<string>? PreviousNames { get; init; }
+}
 public sealed record CollaboratorSummaryDto(Guid Id, string Email, string DisplayName, string DepartmentName,
     IReadOnlyCollection<string> DepartmentNames, string PhotoDataUrl, bool Active);
 public sealed record CommercialSellerDto(Guid Id, string DisplayName);
