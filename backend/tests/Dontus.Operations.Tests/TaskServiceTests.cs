@@ -8,6 +8,48 @@ namespace Dontus.Operations.Tests;
 
 public sealed class TaskServiceTests
 {
+    [Fact]
+    public async Task Kanban_returns_ten_cards_per_batch_without_loading_task_details()
+    {
+        await using var db = CreateContext();
+        var (service, admin) = await InitializeAsync(db);
+        var department = await db.TaskDepartments.SingleAsync(entry => entry.Name == "Suporte");
+        var type = await db.TaskTypes.SingleAsync();
+        var ids = new List<Guid>();
+        for (var number = 1; number <= 12; number++)
+        {
+            var created = await service.CreateAsync(new($"Demanda {number}", "Descrição", type.Id, null, null,
+                department.Id, department.Id, null, null, null, null, "5511999990000", null, null, null, null, false, [], []), admin);
+            ids.Add(created.Id);
+        }
+        await service.AddCommentAsync(new(ids[0], "Comentário carregado ao abrir", []), admin);
+
+        var board = await service.GetBoardIndexAsync(admin);
+        Assert.True(board.IsBoardIndex);
+        Assert.Equal(ids.Count, board.Tasks.Count);
+        Assert.All(board.Tasks, entry => Assert.Empty(entry.Comments));
+
+        var recordPages = new RecordPages(db, new OperationsService(db), service, null!, null!, null!, null!);
+        var first = await recordPages.ReadAsync(new(["taskModule", "cards"], ids.Take(10).Select(id => id.ToString()).ToArray()), admin, default);
+        var next = await recordPages.ReadAsync(new(["taskModule", "cards"], ids.Skip(10).Select(id => id.ToString()).ToArray()), admin, default);
+        Assert.Equal(10, first.Rows.GetArrayLength());
+        Assert.Equal(2, next.Rows.GetArrayLength());
+        Assert.Equal(ids, first.Keys.Concat(next.Keys).Select(Guid.Parse));
+        Assert.Equal(0, first.Rows[0].GetProperty("comments").GetArrayLength());
+
+        var detail = await recordPages.ReadAsync(new(["taskModule", "tasks"], [ids[0].ToString()]), admin, default);
+        Assert.Equal(1, detail.Rows.GetArrayLength());
+        Assert.Equal(1, detail.Rows[0].GetProperty("comments").GetArrayLength());
+
+        var card = board.Tasks.Single(task => task.Id == ids[0]);
+        var progress = await db.TaskStatuses.SingleAsync(status => status.Name == "Em andamento");
+        await service.ChangeStatusAsync(new(card.Id, progress.Id, null, card.Version), admin);
+        var changed = Assert.Single((await service.GetTaskSliceAsync(card.Id, admin)).Tasks);
+        Assert.Equal(card.Id, changed.Id);
+        Assert.Equal(progress.Id, changed.StatusId);
+        Assert.Equal(card.Version + 1, changed.Version);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1088,6 +1130,225 @@ public sealed class TaskServiceTests
         Assert.Contains(comment.Attachments, x => x.Id == attachmentId);
         await service.DeleteAttachmentAsync(attachmentId, actor);
         Assert.False(await db.TaskAttachments.AnyAsync(x => x.Id == attachmentId));
+    }
+
+    [Fact]
+    public async Task A_task_in_the_dev_board_is_only_concluded_from_the_last_column_and_notifies_the_requester()
+    {
+        await using var db = CreateContext(); var s = await DevelopmentScenarioAsync(db);
+        await s.Service.SendToDevelopmentAsync(new(s.Task.Id, s.Release.Id, null, null, s.Task.Version), s.CoordinatorActor);
+        var resolved = await db.TaskStatuses.SingleAsync(x => x.Name == "Resolvida");
+
+        var blocked = await Assert.ThrowsAsync<DomainException>(() =>
+            s.Service.ChangeStatusAsync(new(s.Task.Id, resolved.Id, "Pronto", s.Task.Version), s.Admin));
+        Assert.Contains("Em produção", blocked.Message);
+        Assert.Null(s.Task.CompletedAt);
+
+        await s.Service.MoveDevelopmentAsync(new(s.Task.Id, "Em produção", s.Task.Version), s.DeveloperActor);
+        Assert.Contains(await db.TaskNotifications.ToArrayAsync(), x => x.TaskId == s.Task.Id && x.EventType == "development_ready");
+
+        await s.Service.ChangeStatusAsync(new(s.Task.Id, resolved.Id, "Pronto", s.Task.Version), s.Admin);
+        Assert.NotNull(s.Task.CompletedAt);
+    }
+
+    [Fact]
+    public async Task Sending_moves_the_task_to_the_development_department_and_leaving_the_board_keeps_it_there()
+    {
+        await using var db = CreateContext(); var s = await DevelopmentScenarioAsync(db);
+        var support = await db.TaskDepartments.SingleAsync(x => x.Name == "Suporte");
+        var development = await db.TaskDepartments.SingleAsync(x => x.Name == TaskService.DevelopmentDepartmentName);
+        var type = await db.TaskTypes.SingleAsync();
+        if (!await db.TaskTypeDepartments.AnyAsync(x => x.TaskTypeId == type.Id && x.DepartmentId == support.Id))
+        { db.TaskTypeDepartments.Add(new() { TaskTypeId = type.Id, DepartmentId = support.Id }); await db.SaveChangesAsync(); }
+        // O coordenador de Desenvolvimento é o responsável: é assim que a tarefa chega a ele para validação.
+        var created = await s.Service.CreateAsync(new("Pedido do suporte", "Descrição", type.Id, null, null, support.Id, support.Id, s.Coordinator.Id, null, null, null, "5511999990000", null, null, null, null, false, [], []), s.Admin);
+        var task = await db.CorporateTasks.SingleAsync(x => x.Id == created.Id);
+        Assert.Equal(support.Id, task.CurrentDepartmentId);
+
+        await s.Service.SendToDevelopmentAsync(new(task.Id, s.Release.Id, s.Developer.Id, null, task.Version), s.CoordinatorActor);
+
+        // Quem deixou de ser responsável continua na tarefa como colaborador e mantém o acesso.
+        Assert.Equal(s.Developer.Id, task.AssigneeUserId);
+        Assert.True(await db.TaskParticipants.AnyAsync(x => x.TaskId == task.Id && x.UserId == s.Coordinator.Id));
+        Assert.Contains((await s.Service.GetModuleAsync(s.CoordinatorActor)).Tasks, x => x.Id == task.Id);
+        // Passando a responsabilidade adiante, o desenvolvedor também permanece como colaborador.
+        await s.Service.AssignAsync(new(task.Id, s.Coordinator.Id, task.Version), s.DeveloperActor);
+        Assert.True(await db.TaskParticipants.AnyAsync(x => x.TaskId == task.Id && x.UserId == s.Developer.Id));
+
+        Assert.Equal(development.Id, task.CurrentDepartmentId);
+        Assert.Equal(support.Id, task.SourceDepartmentId);
+        Assert.Null(task.CompletedAt);
+        Assert.False(task.Cancelled);
+        Assert.Equal(TaskService.DevelopmentFirstStage, task.DevelopmentStage);
+        Assert.Contains(await db.TaskHistory.ToArrayAsync(), x => x.TaskId == task.Id && x.Summary.Contains("setor alterado"));
+
+        await s.Service.RemoveFromDevelopmentAsync(new(task.Id, task.Version), s.DeveloperActor);
+        Assert.Equal("", task.DevelopmentStage);
+        Assert.Equal(development.Id, task.CurrentDepartmentId);
+    }
+
+    [Fact]
+    public async Task Cancelling_a_task_removes_it_from_the_dev_board()
+    {
+        await using var db = CreateContext(); var s = await DevelopmentScenarioAsync(db);
+        await s.Service.SendToDevelopmentAsync(new(s.Task.Id, s.Release.Id, null, null, s.Task.Version), s.CoordinatorActor);
+        var cancelled = await db.TaskStatuses.FirstAsync(x => x.Name.Contains("Cancel"));
+
+        await s.Service.ChangeStatusAsync(new(s.Task.Id, cancelled.Id, "Não será feito", s.Task.Version), s.Admin);
+
+        Assert.True(s.Task.Cancelled);
+        Assert.Equal("", s.Task.DevelopmentStage);
+        Assert.Null(s.Task.DevelopmentVersionId);
+    }
+
+    [Fact]
+    public async Task Development_team_changes_the_version_or_removes_the_task_from_the_board()
+    {
+        await using var db = CreateContext(); var s = await DevelopmentScenarioAsync(db);
+        var next = new WorkItem { Module = "ti", RecordType = "Versão", Title = "202612.0002", Status = "Planejada", CreatedBy = "tests",
+            Description = "{\"kind\":\"developmentRelease\"}" };
+        db.WorkItems.Add(next); await db.SaveChangesAsync();
+        await s.Service.SendToDevelopmentAsync(new(s.Task.Id, s.Release.Id, null, null, s.Task.Version), s.CoordinatorActor);
+        var viewer = new ActorContext("v@test", "Leitor", "Colaborador", "", [new("tasks", true, false, false, false, false), new("ti", true, false, false, false, false)]);
+
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() =>
+            s.Service.ChangeDevelopmentVersionAsync(new(s.Task.Id, next.Id, s.Task.Version), viewer))).StatusCode);
+        await Assert.ThrowsAsync<DomainException>(() =>
+            s.Service.ChangeDevelopmentVersionAsync(new(s.Task.Id, Guid.NewGuid(), s.Task.Version), s.DeveloperActor));
+
+        await s.Service.ChangeDevelopmentVersionAsync(new(s.Task.Id, next.Id, s.Task.Version), s.DeveloperActor);
+        Assert.Equal(next.Id, s.Task.DevelopmentVersionId);
+        Assert.Equal(TaskService.DevelopmentFirstStage, s.Task.DevelopmentStage);
+
+        await s.Service.RemoveFromDevelopmentAsync(new(s.Task.Id, s.Task.Version), s.DeveloperActor);
+        Assert.Equal("", s.Task.DevelopmentStage);
+        Assert.Null(s.Task.DevelopmentVersionId);
+        Assert.Null(s.Task.CompletedAt);
+        await Assert.ThrowsAsync<DomainException>(() =>
+            s.Service.RemoveFromDevelopmentAsync(new(s.Task.Id, s.Task.Version), s.DeveloperActor));
+    }
+
+    [Fact]
+    public async Task Closing_a_version_moves_only_the_pending_tasks_and_a_version_with_tasks_cannot_be_deleted()
+    {
+        await using var db = CreateContext(); var s = await DevelopmentScenarioAsync(db);
+        var next = new WorkItem { Module = "ti", RecordType = "Versão", Title = "202612.0002", Status = "Planejada", CreatedBy = "tests",
+            Description = "{\"kind\":\"developmentRelease\"}" };
+        db.WorkItems.Add(next); await db.SaveChangesAsync();
+        await s.Service.SendToDevelopmentAsync(new(s.Task.Id, s.Release.Id, null, null, s.Task.Version), s.CoordinatorActor);
+
+        await Assert.ThrowsAsync<DomainException>(() =>
+            s.Service.MoveDevelopmentTasksAsync(new(s.Release.Id, s.Release.Id), s.DeveloperActor));
+        await s.Service.MoveDevelopmentTasksAsync(new(s.Release.Id, next.Id), s.DeveloperActor);
+        Assert.Equal(next.Id, s.Task.DevelopmentVersionId);
+        // Já não há pendentes na versão de origem.
+        await Assert.ThrowsAsync<DomainException>(() =>
+            s.Service.MoveDevelopmentTasksAsync(new(s.Release.Id, next.Id), s.DeveloperActor));
+
+        var operations = new OperationsService(db);
+        var deleteError = await Assert.ThrowsAsync<DomainException>(() => operations.DeleteWorkItemAsync(next.Id, s.Admin));
+        Assert.Contains("dev board", deleteError.Message);
+        await operations.DeleteWorkItemAsync(s.Release.Id, s.Admin);
+        Assert.False(await db.WorkItems.AnyAsync(x => x.Id == s.Release.Id));
+    }
+
+    private static CreateCorporateTaskCommand NewTask(string title, Guid typeId, Guid departmentId) =>
+        new(title, "Descrição", typeId, null, null, departmentId, departmentId, null, null, null, null, "5511999990000", null, null, null, null, false, [], []);
+
+    private sealed record DevelopmentScenario(
+        TaskService Service, ActorContext Admin, CorporateTask Task, AppUser Coordinator, AppUser Developer,
+        ActorContext CoordinatorActor, ActorContext DeveloperActor, WorkItem Release);
+
+    // Tarefa no setor Desenvolvimento, um coordenador e um desenvolvedor do setor e uma versão cadastrada.
+    private static async Task<DevelopmentScenario> DevelopmentScenarioAsync(OperationsDbContext db)
+    {
+        var (service, admin) = await InitializeAsync(db);
+        var developmentDepartment = await db.TaskDepartments.SingleAsync(x => x.Name == TaskService.DevelopmentDepartmentName);
+        var type = await db.TaskTypes.SingleAsync();
+        if (!await db.TaskTypeDepartments.AnyAsync(x => x.TaskTypeId == type.Id && x.DepartmentId == developmentDepartment.Id))
+            db.TaskTypeDepartments.Add(new() { TaskTypeId = type.Id, DepartmentId = developmentDepartment.Id });
+        var coordinator = new AppUser { Email = "dev-coord@test", DisplayName = "Coordenador Dev", CreatedBy = "tests" };
+        var developer = new AppUser { Email = "dev-member@test", DisplayName = "Desenvolvedor", CreatedBy = "tests" };
+        db.Users.AddRange(coordinator, developer);
+        db.UserDepartments.AddRange(
+            new() { UserId = coordinator.Id, DepartmentId = developmentDepartment.Id, IsCoordinator = true },
+            new() { UserId = developer.Id, DepartmentId = developmentDepartment.Id });
+        var release = new WorkItem { Module = "ti", RecordType = "Versão", Title = "202612.0001", Status = "Planejada", CreatedBy = "tests",
+            Description = "{\"kind\":\"developmentRelease\"}" };
+        db.WorkItems.Add(release);
+        await db.SaveChangesAsync();
+        var created = await service.CreateAsync(NewTask("Erro na agenda", type.Id, developmentDepartment.Id), admin);
+        var task = await db.CorporateTasks.SingleAsync(x => x.Id == created.Id);
+        var coordinatorActor = new ActorContext(coordinator.Email, coordinator.DisplayName, "Colaborador", "", [new("tasks", true, false, true, false, false), new("ti", true, false, true, false, false)]);
+        var developerActor = new ActorContext(developer.Email, developer.DisplayName, "Colaborador", "", [new("tasks", true, false, true, false, false), new("ti", true, false, true, false, false)]);
+        return new(service, admin, task, coordinator, developer, coordinatorActor, developerActor, release);
+    }
+
+    [Fact]
+    public async Task New_tasks_do_not_enter_the_dev_board_until_the_coordinator_sends_them()
+    {
+        await using var db = CreateContext(); var s = await DevelopmentScenarioAsync(db);
+
+        Assert.Equal("", s.Task.DevelopmentStage);
+        Assert.Null(s.Task.DevelopmentVersionId);
+        Assert.True((await s.Service.GetModuleAsync(s.CoordinatorActor)).CanManageDevelopment);
+        Assert.False((await s.Service.GetModuleAsync(s.DeveloperActor)).CanManageDevelopment);
+        await Assert.ThrowsAsync<DomainException>(() => s.Service.MoveDevelopmentAsync(new(s.Task.Id, "Ajuste", s.Task.Version), s.Admin));
+    }
+
+    [Fact]
+    public async Task Coordinator_sends_the_task_to_the_version_board_with_an_optional_assignee()
+    {
+        await using var db = CreateContext(); var s = await DevelopmentScenarioAsync(db);
+        var statusBefore = s.Task.StatusId;
+        var departmentBefore = s.Task.CurrentDepartmentId;
+        var workItemsBefore = await db.WorkItems.CountAsync();
+
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => s.Service.SendToDevelopmentAsync(
+            new(s.Task.Id, s.Release.Id, null, null, s.Task.Version), s.DeveloperActor))).StatusCode);
+        await Assert.ThrowsAsync<DomainException>(() => s.Service.SendToDevelopmentAsync(
+            new(s.Task.Id, Guid.NewGuid(), null, null, s.Task.Version), s.CoordinatorActor));
+        Assert.Equal(409, (await Assert.ThrowsAsync<DomainException>(() => s.Service.SendToDevelopmentAsync(
+            new(s.Task.Id, s.Release.Id, null, null, s.Task.Version - 1), s.CoordinatorActor))).StatusCode);
+
+        await s.Service.SendToDevelopmentAsync(new(s.Task.Id, s.Release.Id, s.Developer.Id, null, s.Task.Version), s.CoordinatorActor);
+
+        Assert.Equal(TaskService.DevelopmentFirstStage, s.Task.DevelopmentStage);
+        Assert.Equal(s.Release.Id, s.Task.DevelopmentVersionId);
+        Assert.Equal(s.Developer.Id, s.Task.AssigneeUserId);
+        Assert.Null(s.Task.CompletedAt);
+        Assert.Equal(statusBefore, s.Task.StatusId);
+        Assert.Equal(departmentBefore, s.Task.CurrentDepartmentId);
+        Assert.Equal(workItemsBefore, await db.WorkItems.CountAsync());
+        Assert.Contains(await db.TaskHistory.ToArrayAsync(), x => x.TaskId == s.Task.Id && x.EventType == "development_sent");
+        await Assert.ThrowsAsync<DomainException>(() => s.Service.SendToDevelopmentAsync(
+            new(s.Task.Id, s.Release.Id, null, null, s.Task.Version), s.CoordinatorActor));
+    }
+
+    [Fact]
+    public async Task Sending_without_assignee_keeps_the_current_one_and_the_team_moves_the_card()
+    {
+        await using var db = CreateContext(); var s = await DevelopmentScenarioAsync(db);
+        var assigneeBefore = s.Task.AssigneeUserId;
+        await s.Service.SendToDevelopmentAsync(new(s.Task.Id, s.Release.Id, null, null, s.Task.Version), s.CoordinatorActor);
+        Assert.Equal(assigneeBefore, s.Task.AssigneeUserId);
+
+        // A equipe de TI vê a tarefa no board e move entre colunas.
+        var visible = Assert.Single((await s.Service.GetModuleAsync(s.DeveloperActor)).Tasks, x => x.Id == s.Task.Id);
+        Assert.True(visible.IsDevelopment);
+        Assert.Equal(s.Release.Id, visible.DevelopmentVersionId);
+        Assert.Equal(409, (await Assert.ThrowsAsync<DomainException>(() =>
+            s.Service.MoveDevelopmentAsync(new(s.Task.Id, "Desenvolvimento", s.Task.Version - 1), s.DeveloperActor))).StatusCode);
+        await s.Service.MoveDevelopmentAsync(new(s.Task.Id, "Desenvolvimento", s.Task.Version), s.DeveloperActor);
+        Assert.Equal("Desenvolvimento", s.Task.DevelopmentStage);
+        Assert.Contains(await db.TaskHistory.ToArrayAsync(), x => x.TaskId == s.Task.Id && x.EventType == "development_moved");
+
+        // Quem só vê Desenvolvimento não movimenta.
+        var viewer = new AppUser { Email = "dev-viewer@test", DisplayName = "Leitor", CreatedBy = "tests" };
+        db.Users.Add(viewer); await db.SaveChangesAsync();
+        var viewerActor = new ActorContext(viewer.Email, viewer.DisplayName, "Colaborador", "", [new("tasks", true, false, false, false, false), new("ti", true, false, false, false, false)]);
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() =>
+            s.Service.MoveDevelopmentAsync(new(s.Task.Id, "Correção", s.Task.Version), viewerActor))).StatusCode);
     }
 
     private static async Task<(TaskService Service, ActorContext Actor)> InitializeAsync(

@@ -17,7 +17,7 @@ public sealed class OperationsWorkspaceCache(IServiceScopeFactory scopes, Realti
     private readonly ConcurrentDictionary<string, Lazy<Task<CachedOperationsWorkspace>>> inFlight = new();
 
     public async Task<CachedOperationsWorkspace> GetAsync(AuthenticatedIdentity identity, ActorContext actor,
-        IReadOnlyDictionary<Guid, long>? knownVersions = null, CancellationToken ct = default)
+        IReadOnlyDictionary<Guid, long>? knownVersions = null, CancellationToken ct = default, bool taskBoard = false)
     {
         var cursor = realtime.Cursor;
         var operationsCursor = realtime.OperationsCursor;
@@ -25,13 +25,13 @@ public sealed class OperationsWorkspaceCache(IServiceScopeFactory scopes, Realti
         var authorization = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(actor)));
         var versions = knownVersions is null ? "full" : Convert.ToHexString(SHA256.HashData(
             JsonSerializer.SerializeToUtf8Bytes(knownVersions.OrderBy(entry => entry.Key))));
-        var key = $"{identity.SessionId}:{authorization}:{cursor}:{versions}";
+        var key = $"{identity.SessionId}:{authorization}:{cursor}:{versions}:{taskBoard}";
         if (realtime.Available && cache.TryGetValue<CachedOperationsWorkspace>(key, out var existing)) return existing!;
         var pending = inFlight.GetOrAdd(key, _ => new Lazy<Task<CachedOperationsWorkspace>>(async () =>
         {
             // A disconnected tab must not cancel the build shared with another tab.
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            var snapshot = await BuildAsync(actor, knownVersions, timeout.Token);
+            var snapshot = await BuildAsync(actor, knownVersions, timeout.Token, taskBoard);
             var result = new CachedOperationsWorkspace(JsonSerializer.SerializeToUtf8Bytes(
                 OperationsResponseProjection.Create(snapshot, knownVersions), JsonOptions), cursor, operationsCursor);
             if (realtime.Available && realtime.Cursor == cursor)
@@ -48,7 +48,7 @@ public sealed class OperationsWorkspaceCache(IServiceScopeFactory scopes, Realti
         return await task.WaitAsync(ct);
     }
 
-    private async Task<OperationsSnapshot> BuildAsync(ActorContext actor, IReadOnlyDictionary<Guid, long>? knownVersions, CancellationToken ct)
+    private async Task<OperationsSnapshot> BuildAsync(ActorContext actor, IReadOnlyDictionary<Guid, long>? knownVersions, CancellationToken ct, bool taskBoard)
     {
         // Each projection owns its DbContext; EF contexts must never run concurrent queries.
         using var parallelism = new SemaphoreSlim(4);
@@ -68,7 +68,7 @@ public sealed class OperationsWorkspaceCache(IServiceScopeFactory scopes, Realti
         var notes = Load<IOperationsService, NotesModuleDto>(actor.HasPermission("notes", "view"), service => service.GetNotesModuleAsync(actor, ct));
         var agenda = Load<IAgendaService, AgendaModuleDto>(actor.HasPermission("work", "view"), service => service.GetModuleAsync(actor, ct));
         var suggestions = Load<ISuggestionService, SuggestionModuleDto>(actor.HasPermission("suggestions", "view"), service => service.GetModuleAsync(actor, ct));
-        var tasks = Load<ITaskService, TaskModuleDto>(actor.HasPermission("tasks", "view") || actor.HasPermission("catalogs", "view") || actor.HasPermission("ti", "view"), service => service.GetModuleAsync(actor, ct));
+        var tasks = Load<ITaskService, TaskModuleDto>(actor.HasPermission("tasks", "view") || actor.HasPermission("catalogs", "view") || actor.HasPermission("ti", "view"), service => taskBoard ? service.GetBoardIndexAsync(actor, ct) : service.GetModuleAsync(actor, ct));
         var chat = Load<IInternalChatService, InternalChatModuleDto>(actor.HasPermission("internalChat", "view"), service => service.GetModuleAsync(actor, ct));
         var notices = Load<IOperationsService, NoticesModuleDto>(actor.HasPermission("notices", "view"), service => service.GetNoticesModuleAsync(actor, ct));
         var customers = Load<IOperationsService, CustomerModuleDto>(OperationsProjectionPolicy.CanViewCustomerCatalogs(actor), service => service.GetCustomerModuleAsync(actor, ct));

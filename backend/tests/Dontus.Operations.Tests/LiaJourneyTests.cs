@@ -14,6 +14,38 @@ public sealed class LiaJourneyTests
     private static JsonObject Detail() => new() { ["kind"] = "liaJourney", ["clientId"] = "123456", ["liaPlan"] = "Performance", ["startDate"] = "2026-10-01" };
     private static CreateWorkItemCommand Create(JsonObject detail, string? status = null, string owner = "Ana") => new("lia", "Projeto LIA", "Clínica", null, "Clínica", owner, "LIA", "P3", null, null, 14990, detail.ToJsonString(), [], null, null, status);
 
+    [Fact]
+    public async Task Board_move_without_a_kickoff_date_records_only_accepted_stage_changes()
+    {
+        await using var db = Context();
+        var service = new OperationsService(db);
+        var item = new WorkItem
+        {
+            Module = "lia", RecordType = "Projeto LIA", Title = "Clínica", Owner = "Ana",
+            Status = "AguardandoKickoff", Description = Detail().ToJsonString(), CreatedBy = Editor.Email,
+        };
+        db.WorkItems.Add(item);
+        await db.SaveChangesAsync();
+
+        await service.TransitionWorkItemAsync(new(item.Id, "KickoffAgendado", item.Version, true, true), Editor);
+        Assert.Equal("KickoffAgendado", item.Status);
+        var detail = JsonNode.Parse(item.Description)!;
+        Assert.Null(detail["kickoffDate"]);
+        Assert.Null(detail["kickoffTime"]);
+        Assert.Empty(db.AgendaCommitments);
+        var kickoff = Assert.Single(detail["history"]!.AsArray());
+        Assert.Equal("Ana", kickoff!["author"]!.ToString());
+
+        await service.TransitionWorkItemAsync(new(item.Id, "EmTesteCliente", item.Version, true, true), Editor);
+        await service.TransitionWorkItemAsync(new(item.Id, "ConfiguracaoInicial", item.Version, true, true), Editor);
+        await Assert.ThrowsAsync<DomainException>(
+            () => service.TransitionWorkItemAsync(new(item.Id, "ConferenciaFinal", item.Version, true, true), Editor));
+        Assert.Equal("ConfiguracaoInicial", item.Status);
+        Assert.Equal(3, JsonNode.Parse(item.Description)!["history"]!.AsArray().Count);
+        Assert.Equal(3, await db.Activities.CountAsync(activity => activity.EntityId == item.Id && activity.Kind == "Status alterado"));
+    }
+
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
