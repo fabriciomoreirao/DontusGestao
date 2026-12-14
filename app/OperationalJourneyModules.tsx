@@ -13,7 +13,7 @@ import {
   LIA_FINAL_FOLLOWUP_DAYS,
   liaFinalFollowupDays,
 } from "@/lib/lia-followup";
-import { liaCalendarDate, liaDateFilterError } from "@/lib/lia-date-filter";
+import { liaDateFilterError, matchesLiaDates } from "@/lib/lia-date-filter";
 import PhoneLink from "@/app/PhoneLink";
 import CommentInput from "@/app/CommentInput";
 
@@ -291,20 +291,13 @@ export function LiaJourneyModule(props: CommonProps) {
   const dateError = liaDateFilterError(startDate, endDate);
   const VALIDATION_TAB = "__validacao__";
   const NO_PLAN = "__sem_plano__";
-  const matchesKickoff = (item: Item) => {
-    if (dateError) return false;
-    if (!startDate && !endDate) return true;
-    const kickoff = liaCalendarDate(parseDetail(item.description).kickoffDate);
-    return Boolean(
-      kickoff &&
-      (!startDate || kickoff >= startDate) &&
-      (!endDate || kickoff <= endDate),
-    );
-  };
+  // O período filtra pela data de início do cliente (a mesma exibida no card).
+  const matchesStartDate = (item: Item) =>
+    matchesLiaDates(item, startDate, endDate);
   // Filtros da barra; as abas (responsável/validação) entram depois para os contadores.
   const baseFiltered = records.filter(
     (i) =>
-      matchesKickoff(i) &&
+      matchesStartDate(i) &&
       (!planFilter ||
         (planFilter === NO_PLAN
           ? !liaContractedPlan(parseDetail(i.description))
@@ -923,10 +916,10 @@ export function LiaJourneyModule(props: CommonProps) {
             </select>
           </label>
           <label>
-            <span>Kick Off</span>
+            <span>Início no cliente</span>
             <input
               type="date"
-              aria-label="Kick Off a partir de"
+              aria-label="Início no cliente a partir de"
               aria-invalid={Boolean(dateError)}
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
@@ -936,7 +929,7 @@ export function LiaJourneyModule(props: CommonProps) {
             <span>Até</span>
             <input
               type="date"
-              aria-label="Kick Off até"
+              aria-label="Início no cliente até"
               aria-invalid={Boolean(dateError)}
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
