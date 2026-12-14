@@ -2,6 +2,8 @@
 import DateRangeFilter from "@/app/DateRangeFilter";
 import { taskVisibleInPeriod } from "@/lib/task-visibility";
 import PaginatedItems from "@/app/PaginatedItems";
+import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
+import { fetchRecordPage } from "@/lib/record-pages";
 import FilePreview from "@/app/FilePreview";
 import RecordOptionsMenu from "@/app/RecordOptionsMenu";
 
@@ -67,6 +69,7 @@ import {
   Search,
   Power,
   RotateCcw,
+  Rocket,
   Settings,
   Smile,
   UploadCloud,
@@ -84,6 +87,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
+  type ReactNode,
 } from "react";
 import MediaUploadField from "@/app/MediaUploadField";
 import CheckboxMultiSelect from "@/app/CheckboxMultiSelect";
@@ -91,6 +96,8 @@ import TaskClientNoticeModal from "@/app/TaskClientNoticeModal";
 import TaskTransferModal from "@/app/TaskTransferModal";
 import {
   availableTaskDepartments,
+  taskAssigneesForDepartment,
+  taskBoardDefaultDepartment,
   taskViewingDepartments,
   initialTaskStatuses,
   taskInitialSelection,
@@ -107,6 +114,9 @@ export type TaskModuleData = {
   slaPolicies: Sla[];
   collaborators: Collaborator[];
   notifications: Notification[];
+  canManageDevelopment?: boolean;
+  canEditDevelopment?: boolean;
+  isBoardIndex?: boolean;
 };
 export type CatalogSection =
   | "departments"
@@ -121,6 +131,21 @@ const TaskCatalogActions = createContext<{
   remove: (catalog: string, id: string, label: string) => Promise<void>;
   toggle: (catalog: string, id: string, label: string) => Promise<void>;
 } | null>(null);
+
+const developmentStageLabel = (task: { developmentStage?: string }) =>
+  `Desenvolvimento · ${task.developmentStage}`;
+
+// Versões cadastradas em Desenvolvimento (itens de TI marcados como developmentRelease).
+const developmentReleasesOf = (items: LinkedDevelopmentItem[]) =>
+  items.filter((item) => {
+    try {
+      return (
+        JSON.parse(item.description || "{}")?.kind === "developmentRelease"
+      );
+    } catch {
+      return false;
+    }
+  });
 
 const mergeSelectedFiles = (current: File[], incoming: File[]) => {
   const files = [...current];
@@ -188,6 +213,9 @@ type CorporateTask = {
   }>;
   participantUserIds: string[];
   approverUserId?: string | null;
+  isDevelopment?: boolean;
+  developmentStage?: string;
+  developmentVersionId?: string | null;
 };
 type Department = {
   approverUserId?: string | null;
@@ -351,6 +379,7 @@ type Props = {
   ) => Promise<{ id?: string; createdProtocol?: string } | false>;
   onSendToDevelopment: (
     task: CorporateTask,
+    options: { versionId: string; assigneeUserId?: string },
   ) => Promise<{ id?: string; createdProtocol?: string } | false>;
   uploadAttachments: (
     taskId: string,
@@ -428,15 +457,17 @@ export default function TasksModule({
 }: Props) {
   const [view, setView] = useState<"kanban" | "list">("kanban");
   const [query, setQuery] = useState("");
-  const [department, setDepartment] = useState("");
+  const [department, setDepartment] = useState<string>();
   const [priority, setPriority] = useState("");
-  const [assignee, setAssignee] = useState("");
+  const [assignee, setAssignee] = useState<string>();
   const [onlyMine, setOnlyMine] = useState(false);
   const [onlyPriority, setOnlyPriority] = useState(false);
   const [approvalFilter, setApprovalFilter] = useState("");
   const [clientNotice, setClientNotice] = useState("Todos");
   const filterResultsRef = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<CorporateTask | null>(null);
+  const [movingTask, setMovingTask] = useState<CorporateTask | null>(null);
+  const [lastMovedTaskId, setLastMovedTaskId] = useState("");
   const [editRequested, setEditRequested] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createdTaskPendingUpload, setCreatedTaskPendingUpload] = useState<{
@@ -500,30 +531,48 @@ export default function TasksModule({
       )
       .map((task) => task.currentDepartmentId),
   );
+  const selectedDepartment =
+    department ??
+    taskBoardDefaultDepartment(
+      availableDepartments,
+      user.department,
+      currentCollaborator?.active ? currentCollaborator.departmentIds : [],
+    );
   const departmentFilter = availableDepartments.some(
-    (item) => item.id === department,
+    (item) => item.id === selectedDepartment,
   )
-    ? department
+    ? selectedDepartment
     : "";
   const priorityFilter = module.priorities.some(
     (item) => item.id === priority && item.active,
   )
     ? priority
     : "";
-  const assigneeFilter = module.collaborators.some(
-    (item) => item.id === assignee && item.active,
+  const assignees = taskAssigneesForDepartment(
+    module.collaborators,
+    departmentFilter,
+  );
+  const selectedAssignee = assignee ?? currentCollaborator?.id ?? "";
+  const assigneeFilter = assignees.some(
+    (person) => person.id === selectedAssignee,
   )
-    ? assignee
+    ? selectedAssignee
     : "";
 
   const periodTasks = useMemo(() => {
     const statuses = new Map(
       module.statuses.map((status) => [status.id, status]),
     );
-    return module.tasks.filter((task) =>
+    const tasks = movingTask
+      ? [
+          movingTask,
+          ...module.tasks.filter((task) => task.id !== movingTask.id),
+        ]
+      : module.tasks;
+    return tasks.filter((task) =>
       taskVisibleInPeriod(task, month, statuses.get(task.statusId)),
     );
-  }, [module.tasks, module.statuses, month]);
+  }, [module.tasks, module.statuses, month, movingTask]);
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("pt-BR");
     return periodTasks.filter((task) => {
@@ -599,23 +648,44 @@ export default function TasksModule({
   };
 
   const move = async (task: CorporateTask, statusId: string) => {
-    if (busy || !canMoveTo(task, statusId) || task.statusId === statusId)
+    if (
+      busy ||
+      movingTask ||
+      !canMoveTo(task, statusId) ||
+      task.statusId === statusId
+    )
       return;
     const target = module.statuses.find((status) => status.id === statusId);
-    const justification = target?.requiresJustification
+    if (!target) return;
+    const justification = target.requiresJustification
       ? window.prompt("Justificativa obrigatória:")
       : "";
-    if (target?.requiresJustification && !justification) return;
-    await operate(
-      {
-        action: "changeTaskStatus",
-        taskId: task.id,
-        statusId,
-        justification,
-        version: task.version,
-      },
-      `Tarefa movida para ${target?.name}.`,
-    );
+    if (target.requiresJustification && !justification) return;
+    setMovingTask({
+      ...task,
+      statusId,
+      statusName: target.name,
+      completedAt: target.isFinal
+        ? task.completedAt || new Date().toISOString()
+        : null,
+      cancelled: target.name.toLocaleLowerCase("pt-BR").includes("cancel"),
+    });
+    try {
+      const result = await operate(
+        {
+          action: "changeTaskStatus",
+          taskBoardMove: true,
+          taskId: task.id,
+          statusId,
+          justification,
+          version: task.version,
+        },
+        "Tarefa movida para " + target.name + ".",
+      );
+      if (result) setLastMovedTaskId(task.id);
+    } finally {
+      setMovingTask(null);
+    }
   };
 
   return (
@@ -682,7 +752,18 @@ export default function TasksModule({
               <select
                 aria-label="Filtrar tarefas por setor"
                 value={departmentFilter}
-                onChange={(event) => setDepartment(event.target.value)}
+                onChange={(event) => {
+                  const nextDepartment = event.target.value;
+                  setDepartment(nextDepartment);
+                  if (
+                    !taskAssigneesForDepartment(
+                      module.collaborators,
+                      nextDepartment,
+                    ).some((person) => person.id === assigneeFilter)
+                  ) {
+                    setAssignee("");
+                  }
+                }}
               >
                 <option value="">Todos os setores</option>
                 {availableDepartments.map((item) => (
@@ -704,13 +785,11 @@ export default function TasksModule({
                 aria-label="Filtrar responsável"
               >
                 <option value="">Todos os responsáveis</option>
-                {module.collaborators
-                  .filter((collaborator) => collaborator.active)
-                  .map((collaborator) => (
-                    <option value={collaborator.id} key={collaborator.id}>
-                      {collaborator.name}
-                    </option>
-                  ))}
+                {assignees.map((collaborator) => (
+                  <option value={collaborator.id} key={collaborator.id}>
+                    {collaborator.name}
+                  </option>
+                ))}
               </SearchablePeopleSelect>
             </label>
             <label>
@@ -804,7 +883,7 @@ export default function TasksModule({
             <DateRangeFilter
               value={month}
               onChange={onMonthChange}
-              label="Datas das tarefas"
+              label="Datas de criação das tarefas resolvidas"
               showClear={false}
             />
             <button
@@ -890,7 +969,21 @@ export default function TasksModule({
       >
         {view === "kanban" && (
           <Kanban
+            key={JSON.stringify([
+              month,
+              query,
+              departmentFilter,
+              assigneeFilter,
+              priorityFilter,
+              onlyMine,
+              onlyPriority,
+              clientNotice,
+              approvalFilter,
+              reminderFilter.mode,
+            ])}
             tasks={filtered}
+            movingTaskId={movingTask?.id}
+            lastMovedTaskId={lastMovedTaskId}
             statuses={module.statuses}
             collaborators={module.collaborators}
             departmentId={departmentFilter}
@@ -951,7 +1044,8 @@ export default function TasksModule({
         />
       )}
       {selected && (
-        <TaskDetail
+        <PagedTaskDetail
+          needsDetails={Boolean(module.isBoardIndex)}
           linkedDevelopmentItems={linkedDevelopmentItems}
           task={module.tasks.find((t) => t.id === selected.id) ?? selected}
           module={module}
@@ -981,8 +1075,170 @@ export default function TasksModule({
   );
 }
 
+const taskRecordPath = ["taskModule", "tasks"];
+const taskCardPath = ["taskModule", "cards"];
+const taskPageKey = (task: CorporateTask) => task.id + ":" + task.version;
+
+function PagedTaskDetail({
+  needsDetails,
+  ...props
+}: ComponentProps<typeof TaskDetail> & { needsDetails: boolean }) {
+  const { task, onClose } = props;
+  const [detail, setDetail] = useState<CorporateTask | null>(null);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    if (!needsDetails) return;
+    const controller = new AbortController();
+    setError("");
+    fetchRecordPage(
+      taskRecordPath,
+      [task.id],
+      1,
+      DEFAULT_PAGE_SIZE,
+      controller.signal,
+    )
+      .then(({ rows }) => {
+        if (controller.signal.aborted) return;
+        const [loaded] = rows as CorporateTask[];
+        setDetail(loaded ?? null);
+        if (!loaded) setError("A tarefa não está disponível.");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setError("Não foi possível carregar os detalhes da tarefa.");
+      });
+    return () => controller.abort();
+  }, [needsDetails, task, retry]);
+
+  if (!needsDetails) return <TaskDetail {...props} />;
+  if (detail?.id === task.id && !error)
+    return <TaskDetail {...props} task={detail} />;
+
+  return (
+    <Overlay title={task.title} onClose={onClose} side detail>
+      <p className="task-column-empty" role={error ? "alert" : "status"}>
+        {error || "Carregando detalhes da tarefa…"}
+        {error && (
+          <button
+            className="outline-button"
+            type="button"
+            onClick={() => setRetry((value) => value + 1)}
+          >
+            Tentar novamente
+          </button>
+        )}
+      </p>
+    </Overlay>
+  );
+}
+
+function TaskColumnPage({
+  tasks,
+  movingTaskId,
+  lastMovedTaskId,
+  render,
+}: {
+  tasks: CorporateTask[];
+  movingTaskId?: string;
+  lastMovedTaskId: string;
+  render: (task: CorporateTask) => ReactNode;
+}) {
+  const [limit, setLimit] = useState(DEFAULT_PAGE_SIZE);
+  const [loaded, setLoaded] = useState(
+    () => new Map<string, CorporateTask | null>(),
+  );
+  const [error, setError] = useState("");
+  const visible = tasks.slice(0, limit);
+  const request = JSON.stringify(
+    visible
+      .filter(
+        (task) => task.id !== movingTaskId && !loaded.has(taskPageKey(task)),
+      )
+      .slice(0, DEFAULT_PAGE_SIZE)
+      .map((task) => [task.id, taskPageKey(task)]),
+  );
+
+  useEffect(() => {
+    const pending = JSON.parse(request) as [string, string][];
+    if (!pending.length || error) return;
+    const controller = new AbortController();
+    fetchRecordPage(
+      taskCardPath,
+      pending.map(([id]) => id),
+      1,
+      DEFAULT_PAGE_SIZE,
+      controller.signal,
+    )
+      .then(({ rows }) => {
+        if (controller.signal.aborted) return;
+        const byId = new Map(
+          (rows as CorporateTask[]).map((task) => [task.id, task]),
+        );
+        setLoaded((current) => {
+          const next = new Map(current);
+          for (const [id, key] of pending) next.set(key, byId.get(id) ?? null);
+          return next;
+        });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setError("Não foi possível carregar os cards.");
+      });
+    return () => controller.abort();
+  }, [request, error]);
+
+  const loading = request !== "[]";
+  const remaining = tasks.length - visible.length;
+
+  return (
+    <>
+      {visible.map((task) => {
+        if (task.id === movingTaskId) return render(task);
+        const card = loaded.get(taskPageKey(task));
+        if (card)
+          return render(
+            card.version === task.version
+              ? { ...card, history: task.history }
+              : task,
+          );
+        return task.id === lastMovedTaskId && !loaded.has(taskPageKey(task))
+          ? render(task)
+          : null;
+      })}
+      {loading &&
+        (error ? (
+          <button
+            type="button"
+            className="commercial-column-more kanban-column-more"
+            onClick={() => setError("")}
+          >
+            {error} Tentar novamente
+          </button>
+        ) : (
+          <p className="task-column-empty" role="status">
+            Carregando cards…
+          </p>
+        ))}
+      {!loading && remaining > 0 && (
+        <button
+          type="button"
+          className="commercial-column-more kanban-column-more"
+          aria-label={"Ver mais cards (" + remaining + " restantes)"}
+          onClick={() => setLimit((value) => value + DEFAULT_PAGE_SIZE)}
+        >
+          Ver mais ({remaining})
+        </button>
+      )}
+    </>
+  );
+}
+
 function Kanban({
   tasks,
+  movingTaskId,
+  lastMovedTaskId,
   statuses,
   collaborators,
   departmentId,
@@ -993,6 +1249,8 @@ function Kanban({
   onMove,
 }: {
   tasks: CorporateTask[];
+  movingTaskId?: string;
+  lastMovedTaskId: string;
   statuses: Status[];
   collaborators: Collaborator[];
   departmentId: string;
@@ -1054,8 +1312,11 @@ function Kanban({
               {column.length === 0 && (
                 <p className="task-column-empty">Nenhuma tarefa nesta etapa.</p>
               )}
-              <PaginatedItems mode="kanban" label="cards">
-                {column.map((task) => (
+              <TaskColumnPage
+                tasks={column}
+                movingTaskId={movingTaskId}
+                lastMovedTaskId={lastMovedTaskId}
+                render={(task) => (
                   <article
                     draggable={!busy && canDrag(task)}
                     tabIndex={0}
@@ -1099,6 +1360,15 @@ function Kanban({
                         <CircleDot size={13} />
                         <span>{task.typeName}</span>
                       </span>
+                      {task.isDevelopment && task.developmentStage && (
+                        <span
+                          className="task-card-type task-card-development"
+                          title="Tarefa no fluxo de Desenvolvimento"
+                        >
+                          <Code2 size={13} />
+                          <span>{developmentStageLabel(task)}</span>
+                        </span>
+                      )}
                       {taskPriorityRequest(task.history) && (
                         <Flag
                           className="task-priority-flag"
@@ -1145,8 +1415,8 @@ function Kanban({
                       </span>
                     </footer>
                   </article>
-                ))}
-              </PaginatedItems>
+                )}
+              />
             </div>
           </section>
         );
@@ -1699,6 +1969,122 @@ export function CreateTaskModal({
   );
 }
 
+function SendToDevelopmentModal({
+  task,
+  module,
+  releases,
+  busy,
+  changeVersion = false,
+  initialVersionId = "",
+  onClose,
+  onSend,
+}: {
+  task: CorporateTask;
+  module: TaskModuleData;
+  releases: LinkedDevelopmentItem[];
+  busy: boolean;
+  changeVersion?: boolean;
+  initialVersionId?: string;
+  onClose: () => void;
+  onSend: (options: {
+    versionId: string;
+    assigneeUserId?: string;
+  }) => Promise<void>;
+}) {
+  const [versionId, setVersionId] = useState(initialVersionId);
+  const [assigneeUserId, setAssigneeUserId] = useState("");
+  const developmentDepartment = module.departments.find(
+    (department) =>
+      department.active &&
+      department.name.toLocaleLowerCase("pt-BR") === "desenvolvimento",
+  );
+  const developers = module.collaborators.filter(
+    (person) =>
+      person.active &&
+      (!developmentDepartment ||
+        person.departmentIds.includes(developmentDepartment.id)),
+  );
+  return (
+    <TaskEditPortal>
+      <Overlay
+        title={changeVersion ? "Trocar versão" : "Enviar para Desenvolvimento"}
+        eyebrow={`TAREFA ${task.protocol}`}
+        subtitle={
+          changeVersion
+            ? "A tarefa continua na mesma coluna e passa para o dev board da versão escolhida."
+            : "A tarefa entra na primeira coluna do dev board da versão e continua em Tarefas."
+        }
+        onClose={onClose}
+      >
+        <form
+          className="task-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!versionId) return;
+            void onSend({
+              versionId,
+              assigneeUserId: assigneeUserId || undefined,
+            });
+          }}
+        >
+          <label className="wide">
+            Versão *
+            <select
+              required
+              value={versionId}
+              onChange={(event) => setVersionId(event.target.value)}
+            >
+              <option value="">Selecione a versão</option>
+              {releases.map((release) => (
+                <option key={release.id} value={release.id}>
+                  {release.title}
+                </option>
+              ))}
+            </select>
+            {releases.length === 0 && (
+              <small>
+                Nenhuma versão cadastrada. Crie uma versão em Desenvolvimento
+                antes de enviar.
+              </small>
+            )}
+          </label>
+          {!changeVersion && (
+            <label className="wide">
+              Responsável do desenvolvimento (opcional)
+              <SearchablePeopleSelect
+                searchLabel="Responsável do desenvolvimento"
+                value={assigneeUserId}
+                onChange={(event) => setAssigneeUserId(event.target.value)}
+              >
+                <option value="">Definir depois</option>
+                {developers.map((person) => (
+                  <option key={person.id} value={person.id}>
+                    {person.name}
+                  </option>
+                ))}
+              </SearchablePeopleSelect>
+            </label>
+          )}
+          <div className="task-form-actions wide">
+            <button type="button" onClick={onClose}>
+              Cancelar
+            </button>
+            <button className="primary-button" disabled={busy || !versionId}>
+              {busy
+                ? changeVersion
+                  ? "Salvando..."
+                  : "Enviando..."
+                : changeVersion
+                  ? "Trocar versão"
+                  : "Enviar"}
+            </button>
+          </div>
+        </form>
+      </Overlay>
+    </TaskEditPortal>
+  );
+}
+
 function TaskEditPortal({ children }: { children: React.ReactNode }) {
   const [host, setHost] = useState<Element | null>(null);
   useEffect(() => {
@@ -2019,6 +2405,8 @@ export function TaskDetail({
     startEditing && canEdit && task.canModify,
   );
   const [sentToDevelopment, setSentToDevelopment] = useState(false);
+  const [sendDevelopmentOpen, setSendDevelopmentOpen] = useState(false);
+  const [changeVersionOpen, setChangeVersionOpen] = useState(false);
   const [linkedDrawer, setLinkedDrawer] = useState(false);
   const linkedDevelopment = linkedDevelopmentItems.find((item) => {
     try {
@@ -2027,7 +2415,7 @@ export function TaskDetail({
       return false;
     }
   });
-  const [developmentSubtaskId, setDevelopmentSubtaskId] = useState(
+  const [developmentSubtaskId] = useState(
     () =>
       task.comments
         .map((entry) => entry.body.match(/\[TI:([^\]]+)\]/)?.[1])
@@ -3042,7 +3430,62 @@ export function TaskDetail({
                     <Flag size={15} /> Gerar prioridade
                   </button>
                 )}
-                {linkedDevelopment || developmentSubtaskId ? (
+                {task.isDevelopment && task.developmentStage ? (
+                  <>
+                    <button
+                      className="task-dev-detail-action"
+                      type="button"
+                      title="Esta tarefa já está no fluxo de Desenvolvimento"
+                      onClick={() => {
+                        window.location.href = "/?mod=ti";
+                      }}
+                    >
+                      <Code2 size={15} /> {developmentStageLabel(task)}
+                    </button>
+                    {module.canEditDevelopment && (
+                      <>
+                        <button
+                          className="task-dev-detail-action"
+                          type="button"
+                          disabled={busy}
+                          onClick={(event) => {
+                            event.currentTarget
+                              .closest("details")
+                              ?.removeAttribute("open");
+                            setChangeVersionOpen(true);
+                          }}
+                        >
+                          <Rocket size={15} /> Trocar versão
+                        </button>
+                        <button
+                          className="task-dev-detail-action"
+                          type="button"
+                          disabled={busy}
+                          onClick={(event) => {
+                            event.currentTarget
+                              .closest("details")
+                              ?.removeAttribute("open");
+                            if (
+                              window.confirm(
+                                "Remover esta tarefa do dev board? Ela continua em Tarefas.",
+                              )
+                            )
+                              void operate(
+                                {
+                                  action: "removeTaskFromDevelopment",
+                                  taskId: task.id,
+                                  version: task.version,
+                                },
+                                "Tarefa removida do dev board.",
+                              );
+                          }}
+                        >
+                          <X size={15} /> Remover do dev board
+                        </button>
+                      </>
+                    )}
+                  </>
+                ) : linkedDevelopment || developmentSubtaskId ? (
                   <button
                     className="task-dev-detail-action"
                     type="button"
@@ -3055,19 +3498,19 @@ export function TaskDetail({
                     <Code2 size={15} /> Acessar subtarefa de TI
                   </button>
                 ) : (
-                  canEdit && (
+                  module.canManageDevelopment &&
+                  !task.completedAt &&
+                  !task.cancelled && (
                     <button
                       className="task-dev-detail-action"
                       type="button"
                       disabled={busy || sentToDevelopment}
-                      title="Enviar esta tarefa para a triagem de desenvolvimento"
-                      onClick={() => {
-                        void onSendToDevelopment(task).then((result) => {
-                          if (result) {
-                            setSentToDevelopment(true);
-                            setDevelopmentSubtaskId(result.id ?? "");
-                          }
-                        });
+                      title="Enviar esta tarefa para o dev board de uma versão"
+                      onClick={(event) => {
+                        event.currentTarget
+                          .closest("details")
+                          ?.removeAttribute("open");
+                        setSendDevelopmentOpen(true);
                       }}
                     >
                       <Code2 size={15} />{" "}
@@ -3220,6 +3663,45 @@ export function TaskDetail({
             }}
           />
         </TaskEditPortal>
+      )}
+      {sendDevelopmentOpen && (
+        <SendToDevelopmentModal
+          task={task}
+          module={module}
+          releases={developmentReleasesOf(linkedDevelopmentItems)}
+          busy={busy}
+          onClose={() => setSendDevelopmentOpen(false)}
+          onSend={async (options) => {
+            const result = await onSendToDevelopment(task, options);
+            if (result) {
+              setSentToDevelopment(true);
+              setSendDevelopmentOpen(false);
+            }
+          }}
+        />
+      )}
+      {changeVersionOpen && (
+        <SendToDevelopmentModal
+          task={task}
+          module={module}
+          releases={developmentReleasesOf(linkedDevelopmentItems)}
+          busy={busy}
+          changeVersion
+          initialVersionId={task.developmentVersionId ?? ""}
+          onClose={() => setChangeVersionOpen(false)}
+          onSend={async (options) => {
+            const result = await operate(
+              {
+                action: "changeTaskDevelopmentVersion",
+                taskId: task.id,
+                developmentVersionId: options.versionId,
+                version: task.version,
+              },
+              "Versão do dev board alterada.",
+            );
+            if (result) setChangeVersionOpen(false);
+          }}
+        />
       )}
       {linkedDrawer && linkedDevelopment && (
         <LinkedDevelopmentDrawer
