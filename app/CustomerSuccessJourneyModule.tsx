@@ -3081,7 +3081,7 @@ export function JourneyDrawer({
             )}
           </section>
 
-          <CancellationPanel journey={journey} />
+          <CancellationPanel journey={journey} link={cancellationLink} />
 
           <JourneyTimeline current={journey.phase} />
           <SaleObservation text={journey.saleObservation} />
@@ -4131,7 +4131,27 @@ function JourneyResponsibleModal({
   );
 }
 
-function CancellationPanel({ journey }: { journey: CsJourney }) {
+// Atalho para o card do cliente na ferramenta de Cancelamentos.
+function CancellationCardLink({ link }: { link: string }) {
+  if (!link) return null;
+  return (
+    <a
+      href={link}
+      className="cs-cancellation-card-link"
+      title="Abrir o card deste cliente em Cancelamentos"
+    >
+      Ver card em Cancelamentos <ArrowRight size={14} />
+    </a>
+  );
+}
+
+function CancellationPanel({
+  journey,
+  link,
+}: {
+  journey: CsJourney;
+  link: string;
+}) {
   if (!journey.cancellationRequestedAt) return null;
   if (journey.cancellationPendingApproval)
     return (
@@ -4146,11 +4166,7 @@ function CancellationPanel({ journey }: { journey: CsJourney }) {
             </small>
           </span>
         </div>
-        {journey.cancellationTaskLink && (
-          <a href={journey.cancellationTaskLink}>
-            <ExternalLink size={14} /> Abrir em Cancelamentos
-          </a>
-        )}
+        <CancellationCardLink link={link} />
       </section>
     );
   if (journey.cancellationOutcome === "reverted")
@@ -4166,12 +4182,7 @@ function CancellationPanel({ journey }: { journey: CsJourney }) {
             </small>
           </span>
         </div>
-        {journey.cancellationTaskLink && (
-          <a href={journey.cancellationTaskLink}>
-            <ExternalLink size={14} />{" "}
-            {journey.cancellationTaskProtocol || "Abrir tarefa"}
-          </a>
-        )}
+        <CancellationCardLink link={link} />
       </section>
     );
   if (journey.cancellationOutcome === "cancelled")
@@ -4187,12 +4198,7 @@ function CancellationPanel({ journey }: { journey: CsJourney }) {
             </small>
           </span>
         </div>
-        {journey.cancellationTaskLink && (
-          <a href={journey.cancellationTaskLink}>
-            <ExternalLink size={14} />{" "}
-            {journey.cancellationTaskProtocol || "Abrir tarefa"}
-          </a>
-        )}
+        <CancellationCardLink link={link} />
       </section>
     );
   return (
@@ -4207,11 +4213,7 @@ function CancellationPanel({ journey }: { journey: CsJourney }) {
           </small>
         </span>
       </div>
-      {journey.cancellationTaskLink && (
-        <a href={journey.cancellationTaskLink}>
-          <ExternalLink size={14} /> Abrir na fila de cancelamentos
-        </a>
-      )}
+      <CancellationCardLink link={link} />
     </section>
   );
 }
