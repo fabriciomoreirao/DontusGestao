@@ -534,9 +534,37 @@ export default function DevelopmentModule({
       );
     return result;
   };
-  const moveCard = async (item: WorkItem, target: string) => {
+  const moveCard = async (
+    item: WorkItem,
+    target: string,
+    versionId?: string,
+  ) => {
     const detail = readDevelopment(item.description);
-    if (!detail || !canEdit || detail.processStage === target) return;
+    if (!detail || !canEdit) return;
+    // Arrastar para outra versão: troca a versão da tarefa e, se a coluna mudou, move também.
+    if (versionId && isTaskItem(item)) {
+      const changed = await operate(
+        {
+          action: "changeTaskDevelopmentVersion",
+          taskId: item.id,
+          developmentVersionId: versionId,
+          version: item.version,
+        },
+        "Versão do dev board alterada.",
+      );
+      if (!changed || detail.processStage === target) return;
+      await operate(
+        {
+          action: "moveTaskDevelopment",
+          taskId: item.id,
+          developmentStage: target,
+          version: item.version + 1,
+        },
+        `Tarefa movida para ${target}.`,
+      );
+      return;
+    }
+    if (detail.processStage === target) return;
     const next = {
       ...detail,
       processStage: target as DevelopmentData["processStage"],
@@ -866,7 +894,9 @@ export default function DevelopmentModule({
             canDelete={canDelete}
             onOpen={open}
             onDelete={remove}
-            onMove={(item, stage) => void moveCard(item, stage)}
+            onMove={(item, stage, versionId) =>
+              void moveCard(item, stage, versionId)
+            }
           />
           {selected && selectedDetail && (
             <DevelopmentDrawerV2
@@ -1484,7 +1514,7 @@ function ProcessView({
   canDelete: boolean;
   onOpen: (item: WorkItem) => void;
   onDelete: (item: WorkItem) => void;
-  onMove: (item: WorkItem, stage: string) => void;
+  onMove: (item: WorkItem, stage: string, versionId?: string) => void;
 }) {
   const dragged = useRef<{ id: string; row: string; stage: string } | null>(
     null,
@@ -1544,8 +1574,14 @@ function ProcessView({
     ]),
   );
   const canMove = canEdit && !busy;
+  // Na mesma versão move de coluna; para outra versão, só em linhas de versão cadastrada
+  // (a tarefa sempre fica com uma versão).
   const isDropTarget = (row: string, stage: string) =>
-    canMove && dragged.current?.row === row && dragged.current.stage !== stage;
+    canMove &&
+    Boolean(dragged.current) &&
+    (dragged.current?.row === row
+      ? dragged.current.stage !== stage
+      : row.startsWith("release:"));
   const clearDropTargets = (card: HTMLElement) => {
     card
       .closest(".development-version-scroll")
@@ -1643,10 +1679,18 @@ function ProcessView({
                   event.currentTarget.classList.remove("drag-over");
                   if (!isDropTarget(row.key, stage)) return;
                   const id = readKanbanDrop(event, "workItemId");
-                  const item = row.cells
-                    .flat()
+                  const item = rows
+                    .flatMap((entry) => entry.cells.flat())
                     .find((entry) => entry.id === id);
-                  if (item && dragged.current?.id === id) onMove(item, stage);
+                  const origin = dragged.current;
+                  if (item && origin && origin.id === id)
+                    onMove(
+                      item,
+                      stage,
+                      origin.row === row.key
+                        ? undefined
+                        : row.key.slice("release:".length),
+                    );
                   dragged.current = null;
                 }}
               >
