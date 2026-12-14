@@ -70,6 +70,15 @@ import {
   cancellationReasonOptions,
   findCancellationReason,
 } from "@/lib/cancellation-reasons";
+import {
+  CANCELLATION_MAX_DATE,
+  CANCELLATION_MIN_DATE,
+  cancellationDate,
+  cancellationDateError,
+  cancellationDateTime,
+  cancellationMonthLabel,
+  cancellationPhoneError,
+} from "@/lib/cancellation-dates";
 import { cancellationReversalOwner } from "@/lib/cancellation-responsibility";
 
 type WorkItem = {
@@ -184,23 +193,9 @@ const ROUTE_LABELS: Record<CancellationRoute, string> = {
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
-const monthLabel = (value: string) =>
-  new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(
-    new Date(`${value}-02T12:00:00`),
-  );
-const date = (value?: string) =>
-  value
-    ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" }).format(
-        new Date(`${value.slice(0, 10)}T12:00:00`),
-      )
-    : "—";
-const dateTime = (value?: string) =>
-  value
-    ? new Intl.DateTimeFormat("pt-BR", {
-        dateStyle: "short",
-        timeStyle: "short",
-      }).format(new Date(value))
-    : "—";
+const monthLabel = cancellationMonthLabel;
+const date = cancellationDate;
+const dateTime = cancellationDateTime;
 const money = (cents: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
     cents / 100,
@@ -1812,11 +1807,22 @@ export function CancellationEntryModal({
       setFileError("Informe o responsável pela reversão do cancelamento.");
       return;
     }
+    const requestDateValue = String(form.get("requestDate") || "");
+    const adhesionDateValue = String(form.get("adhesionDate") || "");
+    const dateError =
+      cancellationDateError(requestDateValue, "data da solicitação", true) ||
+      cancellationDateError(adhesionDateValue, "data de adesão") ||
+      (adhesionDateValue && adhesionDateValue > requestDateValue
+        ? "A data de adesão não pode ser posterior à data da solicitação."
+        : "");
+    if (dateError) {
+      setFileError(dateError);
+      return;
+    }
     const requesterPhone = String(form.get("requesterPhone") || "").trim();
-    if (requesterPhone.replace(/\D/g, "").length < 10) {
-      setFileError(
-        "Informe um telefone válido para o responsável pela solicitação.",
-      );
+    const phoneError = cancellationPhoneError(requesterPhone);
+    if (phoneError) {
+      setFileError(phoneError);
       return;
     }
     let attachments: CancellationDetail["attachments"];
@@ -1838,7 +1844,7 @@ export function CancellationEntryModal({
       setFileError("Informe um valor mensal válido.");
       return;
     }
-    const requestDate = String(form.get("requestDate") || today());
+    const requestDate = requestDateValue;
     const reasonChoice = String(form.get("reason") || "");
     const reasonOption = reasonOptions.find(
       (option) => option.id === reasonChoice,
@@ -1851,7 +1857,7 @@ export function CancellationEntryModal({
       requestMonth: requestDate.slice(0, 7),
       clientId,
       customerName: customerName.trim(),
-      adhesionDate: String(form.get("adhesionDate") || ""),
+      adhesionDate: adhesionDateValue,
       stayRange: String(form.get("stayRange") || ""),
       plan: String(form.get("plan") || ""),
       monthlyValueCents,
@@ -1932,6 +1938,8 @@ export function CancellationEntryModal({
               name="requestDate"
               type="date"
               required
+              min={CANCELLATION_MIN_DATE}
+              max={CANCELLATION_MAX_DATE}
               defaultValue={base.requestDate || today()}
             />
           </label>
@@ -1980,6 +1988,8 @@ export function CancellationEntryModal({
             <input
               name="adhesionDate"
               type="date"
+              min={CANCELLATION_MIN_DATE}
+              max={CANCELLATION_MAX_DATE}
               defaultValue={base.adhesionDate}
             />
           </label>
@@ -2072,6 +2082,8 @@ export function CancellationEntryModal({
               required
               minLength={10}
               maxLength={20}
+              pattern="[0-9()+\-\s]{10,20}"
+              title="Telefone com DDD, por exemplo (11) 91234-5678"
               defaultValue={base.requesterPhone}
               placeholder="(00) 00000-0000"
             />
