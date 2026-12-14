@@ -1750,7 +1750,6 @@ function JourneyCard({
             <PhoneLink phone={journey.phone || lead?.phone} />
           </div>
         )}
-        <SaleObservation text={journey.saleObservation} compact />
         {(journey.labels?.length ?? 0) > 0 && (
           <div className="cs-card-labels" aria-label="Etiquetas vinculadas">
             {journey.labels.map((label) => (
@@ -1919,7 +1918,6 @@ function JourneyList({
                   <small>
                     <PhoneLink phone={lead?.phone || item.customer_name} />
                   </small>
-                  <SaleObservation text={journey.saleObservation} compact />
                 </span>
                 <span data-collaborator-name={item.owner}>{item.owner}</span>
                 <span>
@@ -2021,6 +2019,7 @@ export function JourneyDrawer({
     networkName: string;
     unitId: string;
     unitName: string;
+    phone?: string;
   };
   onConferenceResolved?: (
     phase: Extract<
@@ -2066,6 +2065,12 @@ export function JourneyDrawer({
         journey.clientId && customer.document_masked === journey.clientId,
       ),
   );
+  const clientPhone =
+    journey.phone ||
+    commercial?.phone ||
+    strategicContext?.phone ||
+    linkedCustomer?.phone ||
+    "";
   const detectedVersion = followupVersion(
     journey,
     linkedCustomer,
@@ -2860,6 +2865,11 @@ export function JourneyDrawer({
               Cliente ID {journey.clientId || item.id.slice(0, 8)} ·{" "}
               {item.customer_name || "Cadastro comercial"}
             </p>
+            {clientPhone && (
+              <p className="cs-head-whatsapp">
+                <PhoneLink phone={clientPhone} />
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -3027,11 +3037,7 @@ export function JourneyDrawer({
               <span>
                 <small>Telefone</small>
                 <strong>
-                  <PhoneLink
-                    phone={
-                      journey.phone || commercial?.phone || "Não informado"
-                    }
-                  />
+                  <PhoneLink phone={clientPhone || "Não informado"} />
                 </strong>
               </span>
             </div>

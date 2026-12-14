@@ -23,7 +23,13 @@ export function commercialDateKey(now: number = Date.now()) {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-export const commercialSlotStartsAt = (date: string, slot: string) =>
+// Os horários do CS só podem ser reservados a partir do dia seguinte (Brasília).
+export function commercialMinimumDateKey(now: number = Date.now()) {
+  const [year, month, day] = commercialDateKey(now).split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+}
+
+export const commercialSlotStartsAt =(date: string, slot: string) =>
   new Date(`${date}T${slot}:00-03:00`).toISOString();
 export const isCommercialAvailabilityBlock = (entry: { title: string }) =>
   entry.title
@@ -68,7 +74,7 @@ export function availableCommercialSlots({
   if (
     !agendaId ||
     !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-    date < commercialDateKey(now) ||
+    date < commercialMinimumDateKey(now) ||
     holiday
   )
     return [];
