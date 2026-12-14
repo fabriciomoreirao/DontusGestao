@@ -290,6 +290,8 @@ export function LiaJourneyModule(props: CommonProps) {
   );
   const dateError = liaDateFilterError(startDate, endDate);
   const VALIDATION_TAB = "__validacao__";
+  // Aba "Todos": lista enxuta, sem as colunas Formulário/WhatsApp/Origem/Atualização.
+  const allTab = owner === "";
   const NO_PLAN = "__sem_plano__";
   // O período filtra pela data de início do cliente (a mesma exibida no card).
   const matchesStartDate = (item: Item) =>
@@ -1010,10 +1012,14 @@ export function LiaJourneyModule(props: CommonProps) {
                 <th>Etapa</th>
                 <th>Início</th>
                 <th>Valor</th>
-                <th>Formulário</th>
-                <th>WhatsApp</th>
-                <th>Origem</th>
-                <th>Atualização</th>
+                {!allTab && (
+                  <>
+                    <th>Formulário</th>
+                    <th>WhatsApp</th>
+                    <th>Origem</th>
+                    <th>Atualização</th>
+                  </>
+                )}
                 <th>Dados e histórico</th>
               </tr>
             </thead>
@@ -1060,18 +1066,27 @@ export function LiaJourneyModule(props: CommonProps) {
                           currency: "BRL",
                         })}
                       </td>
-                      <td>
-                        <LiaFormStatus requests={requestsFor(item.id)} />
-                      </td>
-                      <td>
-                        <PhoneLink phone={detail.whatsapp || "Não informado"} />
-                      </td>
-                      <td>{detail.sector || item.team || "Não informado"}</td>
-                      <td>
-                        {new Date(item.updated_at).toLocaleString("pt-BR", {
-                          timeZone: "America/Sao_Paulo",
-                        })}
-                      </td>
+                      {!allTab && (
+                        <>
+                          <td>
+                            <LiaFormStatus requests={requestsFor(item.id)} />
+                          </td>
+                          <td>
+                            <PhoneLink
+                              phone={detail.whatsapp || "Não informado"}
+                            />
+                          </td>
+                          <td>
+                            {detail.sector || item.team || "Não informado"}
+                          </td>
+                          <td>
+                            {new Date(item.updated_at).toLocaleString(
+                              "pt-BR",
+                              { timeZone: "America/Sao_Paulo" },
+                            )}
+                          </td>
+                        </>
+                      )}
                       <td>
                         <details className="lia-row-details">
                           <summary>Ver todos os dados</summary>
