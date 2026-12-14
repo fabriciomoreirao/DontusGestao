@@ -38,14 +38,24 @@ test("tarefas abertas e para aprovação permanecem em qualquer período, inclus
     }
   }
 });
-test("resolvidas seguem o período mesmo quando aguardam comunicação", () => {
-  for (const name of ["Resolvida", "Concluída", "Finalização personalizada"]) {
-    const status = { name, isFinal: true };
-    assert.equal(taskVisibleInPeriod(task(), "2026-12", status), false);
-    assert.equal(taskVisibleInPeriod(task(), "2026-10", status), true);
+test("resolvidas que aguardam comunicação permanecem mesmo sendo antigas", () => {
+  for (const notice of ["Pendente", "Avisar Cliente", "Não solicitado", ""]) {
+    for (const name of [
+      "Resolvida",
+      "Concluída",
+      "Finalização personalizada",
+    ]) {
+      assert.equal(
+        taskVisibleInPeriod(
+          task({ clientNotificationState: notice }),
+          "2026-12",
+          { name, isFinal: true },
+        ),
+        true,
+      );
+    }
   }
 });
-
 test("resolvidas comunicadas seguem a criação, sem voltar ao quadro por uma atualização ou conclusão recente", () => {
   for (const state of [
     "Cliente Informado",
@@ -110,13 +120,10 @@ test("períodos das resolvidas respeitam os dias completos de Brasília e os doi
     true,
   );
 });
-test("canceladas continuam visíveis fora do período, inclusive quando o status é final", () => {
+test("canceladas preservam o filtro anterior e não viram pendências eternas de aviso", () => {
   const row = task({ cancelled: true, updatedAt: "2026-12-02T12:00:00Z" });
   assert.equal(taskVisibleInPeriod(row, "2026-12"), true);
-  assert.equal(
-    taskVisibleInPeriod(row, "2026-11", { name: "Cancelada", isFinal: true }),
-    true,
-  );
+  assert.equal(taskVisibleInPeriod(row, "2026-11"), false);
 });
 
 const request = (patch = {}) => ({
