@@ -677,53 +677,6 @@ type AppData = {
   assignmentDirectory?: WaitingQueueDirectory | null;
 };
 
-type TaskBoardChange = {
-  taskId: string;
-  task: TaskModuleData["tasks"][number] | null;
-  notifications: TaskModuleData["notifications"];
-};
-
-function applyTaskBoardChange(data: AppData, change?: TaskBoardChange): AppData {
-  if (!change || !data.taskModule) return data;
-  const { taskId, task, notifications } = change;
-  const current = data.taskModule.tasks.find((entry) => entry.id === taskId);
-  if (task && current && current.version > task.version) return data;
-  const tasks = data.taskModule.tasks.filter((entry) => entry.id !== taskId);
-  if (task) {
-    tasks.unshift(
-      current && !data.taskModule.isBoardIndex
-        ? { ...task, comments: current.comments, attachments: current.attachments, history: current.history }
-        : task,
-    );
-  }
-  const nextNotifications = [
-    ...data.taskModule.notifications.filter((entry) => entry.taskId !== taskId),
-    ...notifications,
-  ]
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-    .slice(0, 100);
-  const customerId = task?.customerId;
-  const customers = task && customerId
-    ? data.customers.map((customer) => {
-        if (customer.id !== customerId) return customer;
-        const protocols = customer.open_task_protocols ?? [];
-        const isOpen = !task.completedAt && !task.cancelled;
-        if (protocols.includes(task.protocol) === isOpen) return customer;
-        return {
-          ...customer,
-          open_task_protocols: isOpen
-            ? [...protocols, task.protocol]
-            : protocols.filter((protocol) => protocol !== task.protocol),
-        };
-      })
-    : data.customers;
-  return {
-    ...data,
-    customers,
-    taskModule: { ...data.taskModule, tasks, notifications: nextNotifications },
-  };
-}
-
 type Toast = { kind: "success" | "error"; message: string } | null;
 type OperationResult =
   { id?: string; createdProtocol?: string; notifyPublicWin?: boolean } | false;
@@ -1232,9 +1185,8 @@ export default function OperationsApp() {
   );
   const [toast, setToast] = useState<Toast>(null);
   useEffect(() => {
-    if (!toast) return;
-    const duration = toast.kind === "error" ? 8000 : 3500;
-    const timer = window.setTimeout(() => setToast(null), duration);
+    if (toast?.kind !== "success") return;
+    const timer = window.setTimeout(() => setToast(null), 3500);
     return () => window.clearTimeout(timer);
   }, [toast]);
   const [confirmation, setConfirmation] = useState<ConfirmationRequest | null>(
@@ -1750,13 +1702,8 @@ export default function OperationsApp() {
     const revision = mutationRevision.current;
     const initialChatRevision = chatRevision.current;
     if (!background) setLoading(true);
-    const boardIndex = new URLSearchParams(window.location.search).get("mod") === "tasks";
     try {
       const current = dataRef.current;
-      const taskViewHeaders = {
-        "x-dontus-task-view": boardIndex ? "board" : "full",
-      };
-      const sameTaskView = Boolean(current?.taskModule?.isBoardIndex) === boardIndex;
       const response = await fetch(
         "/api/operations",
         background && current
@@ -1764,8 +1711,7 @@ export default function OperationsApp() {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
-                "x-dontus-operations-cursor": sameTaskView ? operationsCursor.current : "",
-                ...taskViewHeaders,
+                "x-dontus-operations-cursor": operationsCursor.current,
               },
               cache: "no-store",
               body: JSON.stringify({
@@ -1773,7 +1719,7 @@ export default function OperationsApp() {
                 knownWorkItemVersions: knownWorkItemVersions(current.items),
               }),
             }
-          : { cache: "no-store", headers: taskViewHeaders },
+          : { cache: "no-store" },
       );
       if (response.status === 204 && current) {
         if (revision !== mutationRevision.current) return false;
@@ -1877,8 +1823,6 @@ export default function OperationsApp() {
       loadInFlight.current = false;
       setSyncing(false);
       if (!background) setLoading(false);
-      const currentBoardIndex = new URLSearchParams(window.location.search).get("mod") === "tasks";
-      if (currentBoardIndex !== boardIndex) void load(true);
     }
   };
 
@@ -2404,10 +2348,7 @@ export default function OperationsApp() {
       } = payload;
       const response = await fetch("/api/operations", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-dontus-task-view": new URLSearchParams(window.location.search).get("mod") === "tasks" ? "board" : "full",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...requestPayload,
           knownWorkItemVersions: knownWorkItemVersions(
@@ -2444,11 +2385,10 @@ export default function OperationsApp() {
         setToast({ kind: "success", message: success });
         return result as { id?: string; createdProtocol?: string };
       }
-      const taskBoardChange = result.taskBoardChange as TaskBoardChange | undefined;
       const nextData = data
-        ? applyTaskBoardChange(
-            mergeOperationsUpdate(data, result as Partial<AppData> & OperationsChanges<WorkItem>),
-            taskBoardChange,
+        ? mergeOperationsUpdate(
+            data,
+            result as Partial<AppData> & OperationsChanges<WorkItem>,
           )
         : (result as unknown as AppData);
       const nextSaleItem = nextData.items?.find(
@@ -2489,9 +2429,9 @@ export default function OperationsApp() {
       }
       setData((current) => {
         const merged = current
-          ? applyTaskBoardChange(
-              mergeOperationsUpdate(current, result as Partial<AppData> & OperationsChanges<WorkItem>),
-              taskBoardChange,
+          ? mergeOperationsUpdate(
+              current,
+              result as Partial<AppData> & OperationsChanges<WorkItem>,
             )
           : nextData;
         return merged.internalChatModule
@@ -4295,7 +4235,6 @@ export default function OperationsApp() {
                               "serviceFollowup",
                               "suggestions",
                               "waitingQueue",
-                              "ti",
                             ].includes(active) &&
                             !(
                               active === "commercial" &&
@@ -4900,20 +4839,81 @@ export default function OperationsApp() {
                           }
                           busy={busy}
                           operate={operate}
-                          onSendToDevelopment={async (task, options) => {
-                            // A própria tarefa entra no dev board da versão escolhida:
-                            // não cria cópia e não conclui a tarefa.
-                            const sent = await operate(
-                              {
-                                action: "sendTaskToDevelopment",
-                                taskId: task.id,
-                                developmentVersionId: options.versionId,
-                                assigneeUserId: options.assigneeUserId ?? null,
-                                version: task.version,
+                          onSendToDevelopment={async (task) => {
+                            const developmentTask = {
+                              kind: "developmentTask",
+                              sourceTaskId: task.id,
+                              sourceProtocol: task.protocol,
+                              sourceDepartment: task.departmentName,
+                              triageStage: "Recebida",
+                              processStage: "Aguardando triagem",
+                              sourceSnapshot: {
+                                description: task.description,
+                                status: task.statusName,
+                                type: task.typeName,
+                                priority: task.priorityName,
+                                responsible: task.assigneeName,
+                                attachments: task.attachments ?? [],
+                                comments: task.comments ?? [],
                               },
-                              "Tarefa enviada para o dev board de Desenvolvimento.",
+                              history: [
+                                {
+                                  text: `Tarefa ${task.protocol} enviada pela operação corporativa.`,
+                                  at: new Date().toISOString(),
+                                  by: data.user.displayName,
+                                },
+                              ],
+                            };
+                            const created = await operate(
+                              {
+                                action: "createWorkItem",
+                                module: "ti",
+                                recordType: "Tarefa de desenvolvimento",
+                                title: task.title,
+                                customerName: task.customerName,
+                                owner:
+                                  task.creatorName || data.user.displayName,
+                                team: "Desenvolvimento",
+                                priority: "P3",
+                                amountCents: 0,
+                                description: JSON.stringify(developmentTask),
+                                originType: "task",
+                                originId: task.id,
+                              },
+                              "Tarefa enviada para a triagem de Desenvolvimento.",
                             );
-                            return sent ? {} : false;
+                            if (!created) return false;
+                            const completedStatus =
+                              data.taskModule?.statuses.find(
+                                (status) =>
+                                  status.active &&
+                                  status.isFinal &&
+                                  (!status.departmentId ||
+                                    status.departmentId ===
+                                      task.currentDepartmentId),
+                              );
+                            if (completedStatus)
+                              await operate(
+                                {
+                                  action: "changeTaskStatus",
+                                  taskId: task.id,
+                                  statusId: completedStatus.id,
+                                  justification:
+                                    "Tarefa encaminhada para o time de Desenvolvimento.",
+                                  version: task.version,
+                                },
+                                "Tarefa concluída e acompanhada pelo time de Desenvolvimento.",
+                              );
+                            if (created.id)
+                              await operate(
+                                {
+                                  action: "addTaskComment",
+                                  taskId: task.id,
+                                  body: `Tarefa encaminhada para o time de Desenvolvimento. [TI:${created.id}]`,
+                                },
+                                "Vínculo com a subtarefa de TI criado.",
+                              );
+                            return created;
                           }}
                           uploadAttachments={uploadTaskAttachments}
                           deleteAttachment={deleteTaskAttachment}
@@ -4925,17 +4925,12 @@ export default function OperationsApp() {
                       {active === "ti" && (
                         <DevelopmentModule
                           taskModule={data.taskModule}
-                          items={data.items}
+                          items={kanbanItems}
                           employees={assignmentEmployees}
                           user={data.user}
                           canCreate={userCan(data.user, "ti", "create")}
                           canEdit={userCan(data.user, "ti", "edit")}
                           busy={busy}
-                          period={kanbanMonth}
-                          onPeriodChange={setKanbanMonth}
-                          onClearPeriod={() =>
-                            setKanbanMonth(brasiliaMonthKey())
-                          }
                           operate={operate}
                         />
                       )}

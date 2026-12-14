@@ -56,7 +56,6 @@ import {
   liaStageForStatus,
   liaContractedPlan,
   liaCanReassign,
-  liaKanbanMove,
   type LiaCatalog,
   type LiaStage,
 } from "@/lib/lia-journey";
@@ -378,22 +377,43 @@ export function LiaJourneyModule(props: CommonProps) {
     version = item.version,
     reason?: string,
   ) {
+    const current = parseDetail(item.description);
+    const history = [
+      ...(current.history ?? []),
+      {
+        id: crypto.randomUUID(),
+        text: `Etapa alterada de ${item.status} para ${next}.`,
+        at: new Date().toISOString(),
+        author: currentUser,
+      },
+    ];
+    const saved = await operate(
+      { ...mergeDetail(item, { ...current, history }), version },
+      "Mudança de etapa registrada no histórico.",
+    );
+    if (!saved) return false;
     const result = await operate(
       {
         action: "transitionWorkItem",
         id: item.id,
         nextStatus: next,
         boardMove: true,
-        version,
+        version: version + 1,
         confirmed: true,
         reason,
       },
       "Etapa atualizada com sucesso.",
     );
+    // Só atualiza o card aberto: um arraste no kanban não deve abrir a ficha.
     if (result)
       setSelected((open) =>
         open?.id === item.id
-          ? { ...open, status: next, version: version + 1 }
+          ? {
+              ...item,
+              status: next,
+              description: JSON.stringify({ ...current, history }),
+              version: version + 2,
+            }
           : open,
       );
     return Boolean(result);
@@ -692,18 +712,38 @@ export function LiaJourneyModule(props: CommonProps) {
   );
   const canDrag = (item: Item) =>
     item.status === "Validacao" ? canValidate : canEdit;
+  // O arraste faz o mesmo que "Avançar etapa": só a próxima etapa, com as
+  // mesmas travas. Passos que pedem dados ou decisão continuam na ficha.
+  function dropBlockReason(item: Item, target: LiaStage) {
+    const next = nextStatus[item.status];
+    if (next && liaStageForStatus(next, liaStages).key === target.key) {
+      if (
+        next === "ConferenciaFinal" &&
+        liaFinalFollowupDays(
+          parseDetail(item.description).finalFollowupStartedAt,
+        ) < LIA_FINAL_FOLLOWUP_DAYS
+      )
+        return `O envio para conferência libera após ${LIA_FINAL_FOLLOWUP_DAYS} dias de Acompanhamento Final.`;
+      return "";
+    }
+    if (item.status === "Validacao")
+      return "Na validação, gere o formulário, confira os dados e defina o responsável pela ficha do cliente.";
+    if (item.status === "AguardandoKickoff")
+      return "Agende o Kick off pela ficha do cliente antes de avançar.";
+    if (item.status === "AguardandoAprovacao")
+      return "A aprovação ou reprovação da coordenação é feita pela ficha do cliente.";
+    if (item.status === "ConferenciaFinal")
+      return "A conferência é decidida pela coordenação na ficha do cliente.";
+    if (!next) return "Este cliente não avança de etapa pelo kanban.";
+    return `Arraste somente para a próxima etapa: ${liaStageForStatus(next, liaStages).label}.`;
+  }
   async function moveDropped(item: Item, target: LiaStage) {
     setDropStage("");
     if (!canDrag(item)) return;
-    const move = liaKanbanMove(
-      item.status,
-      target,
-      liaFinalFollowupDays(
-        parseDetail(item.description).finalFollowupStartedAt,
-      ),
-    );
-    setDragNotice(move.reason ?? "");
-    if (move.status) await status(item, move.status);
+    if (liaStageForStatus(item.status, liaStages).key === target.key) return;
+    const blocked = dropBlockReason(item, target);
+    setDragNotice(blocked);
+    if (!blocked) await status(item, nextStatus[item.status]);
   }
   async function changeOwner(owner: string) {
     if (!selected || !canReassign) return false;
@@ -1629,9 +1669,7 @@ export function LiaJourneyModule(props: CommonProps) {
               )}
               {selectedCanEdit &&
               (selected.status === "AguardandoKickoff" ||
-                selected.status === "KickoffAgendado" ||
-                liaStageForStatus(selected.status, liaStages).target ===
-                  "KickoffAgendado") ? (
+                selected.status === "KickoffAgendado") ? (
                 <LiaKickoff
                   item={selected}
                   detail={parseDetail(selected.description)}

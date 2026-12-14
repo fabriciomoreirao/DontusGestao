@@ -695,8 +695,7 @@ test("mantém ficha, lembretes, desenvolvimento e indicadores integrados", async
   assertCode.match(reminders, /confirmedAt/);
   assertCode.match(reminders, /60 minutos/);
   assertCode.match(reminders, /ReminderDetailModal/);
-  assertCode.doesNotMatch(development, /DevelopmentTriageCompletePortal|TaskTriageDrawer/);
-  assertCode.match(development, /aria-label="Versão do dev board"/);
+  assertCode.match(development, /DevelopmentTriageCompletePortal/);
   assertCode.match(development, /searchParams\.delete\("subtask"\)/);
   assertCode.match(journeys, /className="standard-kanban lia-kanban"/);
   assertCode.match(compose, /TZ: America\/Sao_Paulo/);
@@ -936,8 +935,7 @@ test("mantém acompanhamentos perenes e corrige modais, permissões e reabertura
   assertCode.match(app, /taskPermission\?\.canManage === true/);
   assertCode.match(app, /client-cancelled-status/);
   assertCode.match(cancellations, /searchParams\.delete\("cancellation"\)/);
-  assertCode.doesNotMatch(development, /development-create-modal/);
-  assertCode.match(development, /action: "moveTaskDevelopment"/);
+  assertCode.match(development, /className="modal development-create-modal"/);
   assertCode.match(development, /className="form-grid"/);
   assertCode.match(
     css,

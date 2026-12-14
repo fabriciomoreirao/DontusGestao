@@ -2,9 +2,11 @@ import { inDateRange } from "./date-range.ts";
 
 type Task = {
   createdAt: string;
+  updatedAt?: string;
   statusName: string;
   completedAt?: string | null;
   cancelled?: boolean;
+  clientNotificationState: string;
 };
 type Status = { name: string; kanbanColumn?: string; isFinal?: boolean };
 const normalize = (value: string) =>
@@ -14,7 +16,7 @@ const normalize = (value: string) =>
     .trim()
     .toLowerCase();
 
-/** Only resolved tasks are restricted to their creation period. */
+/** Open work and unresolved client communication carry over to any period. */
 export function taskVisibleInPeriod(
   task: Task,
   period: string,
@@ -23,7 +25,11 @@ export function taskVisibleInPeriod(
   const names = normalize(
     `${status?.name || task.statusName} ${status?.kanbanColumn || ""}`,
   );
-  if (task.cancelled || /cancelad/.test(names)) return true;
+  if (task.cancelled || /cancelad/.test(names)) {
+    return (
+      inDateRange(task.createdAt, period) || inDateRange(task.updatedAt, period)
+    );
+  }
   if (
     /\b(pendente|aberta?|aberto|em andamento|em progresso|aguardando aprovacao)\b/.test(
       names,
@@ -35,5 +41,11 @@ export function taskVisibleInPeriod(
     /concluid|resolvid/.test(names) ||
     (!status && task.completedAt),
   );
-  return !resolved || inDateRange(task.createdAt, period);
+  if (!resolved) return true;
+  const noticeFinished = [
+    "cliente informado",
+    "cliente avisado",
+    "sem necessidade",
+  ].includes(normalize(task.clientNotificationState));
+  return !noticeFinished || inDateRange(task.createdAt, period);
 }
