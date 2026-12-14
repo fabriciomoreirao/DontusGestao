@@ -7,9 +7,23 @@ type LinkedRecord = {
   origin_type?: string;
 };
 
+const digits = (value: unknown) => String(value ?? "").replace(/\D/g, "");
+
+const newest = (records: LinkedRecord[]) =>
+  [...records].sort((a, b) =>
+    (b.created_at || "").localeCompare(a.created_at || ""),
+  )[0];
+
+const cardLink = (id: string) =>
+  "/?mod=cancellations&cancellation=" + encodeURIComponent(id);
+
 export function followupCancellationLink(
   sourceId: string,
-  journey: { cancellationTaskId?: string; cancellationTaskLink?: string },
+  journey: {
+    cancellationTaskId?: string;
+    cancellationTaskLink?: string;
+    clientId?: string;
+  },
   items: LinkedRecord[],
 ) {
   let linkedId = journey.cancellationTaskId;
@@ -34,7 +48,7 @@ export function followupCancellationLink(
       (item) => item.id === linkedId && item.module !== "cancellations",
     )
   )
-    return "/?mod=cancellations&cancellation=" + encodeURIComponent(linkedId);
+    return cardLink(linkedId);
   const candidates = items
     .filter((item) => {
       if (item.module !== "cancellations") return false;
@@ -53,9 +67,30 @@ export function followupCancellationLink(
       } catch {
         return false;
       }
-    })
-    .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
-  return candidates[0]
-    ? "/?mod=cancellations&cancellation=" + encodeURIComponent(candidates[0].id)
-    : "";
+    });
+  const linked = newest(candidates);
+  if (linked) return cardLink(linked.id);
+
+  // Cancelamento cadastrado direto na ferramenta de Cancelamentos: não guarda
+  // o acompanhamento de origem, então o vínculo é pelo ID Dontus do cliente
+  // (o mesmo critério que Cancelamentos usa para achar o acompanhamento).
+  // Cards já ligados explicitamente a outro registro ficam de fora.
+  const clientId = digits(journey.clientId);
+  if (!clientId) return "";
+  const sameClient = items.filter((item) => {
+    if (item.module !== "cancellations" || item.origin_id) return false;
+    try {
+      const detail = JSON.parse(item.description);
+      return (
+        detail?.kind === "cancellationJourney" &&
+        !detail.sourceItemId &&
+        !detail.linkedCsItemId &&
+        digits(detail.clientId) === clientId
+      );
+    } catch {
+      return false;
+    }
+  });
+  const byClient = newest(sameClient);
+  return byClient ? cardLink(byClient.id) : "";
 }

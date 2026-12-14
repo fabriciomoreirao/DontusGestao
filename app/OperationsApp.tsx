@@ -227,7 +227,7 @@ import { crmInactivityDays, type CrmActivityStage } from "@/lib/crm-activity";
 import CrmCardActivity from "@/app/CrmCardActivity";
 import {
   availableCommercialSlots,
-  commercialDateKey,
+  commercialMinimumDateKey,
   commercialSlotStartsAt,
 } from "@/lib/commercial-scheduling";
 import useActivityClock from "@/app/useActivityClock";
@@ -16100,6 +16100,18 @@ function RetentionBulkModal({
   );
 }
 
+// Primeiro dia útil (sem fim de semana nem feriado) a partir da data informada.
+function firstBusinessScheduleDate(from: string) {
+  const date = new Date(`${from}T12:00:00Z`);
+  for (let guard = 0; guard < 14; guard++) {
+    const value = date.toISOString().slice(0, 10);
+    const weekday = date.getUTCDay();
+    if (weekday >= 1 && weekday <= 5 && !isBrazilianHoliday(value)) return value;
+    date.setUTCDate(date.getUTCDate() + 1);
+  }
+  return from;
+}
+
 function CommercialLeadModal({
   flow,
   catalogs,
@@ -16782,12 +16794,14 @@ function CommercialLeadDrawer({
     flow === "retention" ? "retention" : "activation",
   );
   const schedulingNow = useActivityClock();
-  const minimumScheduleDate = commercialDateKey(schedulingNow);
-  const [slotDate, setSlotDate] = useState(minimumScheduleDate);
+  const minimumScheduleDate = commercialMinimumDateKey(schedulingNow);
+  const [slotDate, setSlotDate] = useState(() =>
+    firstBusinessScheduleDate(minimumScheduleDate),
+  );
   const [slot, setSlot] = useState("");
   useEffect(() => {
     if (slotDate && slotDate < minimumScheduleDate) {
-      setSlotDate(minimumScheduleDate);
+      setSlotDate(firstBusinessScheduleDate(minimumScheduleDate));
       setSlot("");
     }
   }, [minimumScheduleDate, slotDate]);
@@ -19929,12 +19943,14 @@ function CommercialLeadDrawerLegacy({
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [targetFunnelId, setTargetFunnelId] = useState("");
   const schedulingNow = useActivityClock();
-  const minimumScheduleDate = commercialDateKey(schedulingNow);
-  const [slotDate, setSlotDate] = useState(minimumScheduleDate);
+  const minimumScheduleDate = commercialMinimumDateKey(schedulingNow);
+  const [slotDate, setSlotDate] = useState(() =>
+    firstBusinessScheduleDate(minimumScheduleDate),
+  );
   const [slot, setSlot] = useState("");
   useEffect(() => {
     if (slotDate && slotDate < minimumScheduleDate) {
-      setSlotDate(minimumScheduleDate);
+      setSlotDate(firstBusinessScheduleDate(minimumScheduleDate));
       setSlot("");
     }
   }, [minimumScheduleDate, slotDate]);
@@ -22185,6 +22201,17 @@ function EnterpriseNetworkDrawer({
                     </span>
                     <span>
                       <i className="enterprise-detail-icon">
+                        <MessageCircleMore size={22} />
+                      </i>
+                      <div>
+                        <small>WhatsApp</small>
+                        <strong>
+                          <PhoneLink phone={unit.phone || "Não informado"} />
+                        </strong>
+                      </div>
+                    </span>
+                    <span>
+                      <i className="enterprise-detail-icon">
                         <CalendarDays size={22} />
                       </i>
                       <div>
@@ -22255,6 +22282,7 @@ function EnterpriseNetworkDrawer({
             networkName: item.title,
             unitId: unit.id,
             unitName: unit.name,
+            phone: unit.phone,
           }}
           onClose={() => setOpenedJourney(null)}
           operate={operate}
