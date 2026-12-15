@@ -25,9 +25,17 @@ export async function GET(
     .get("cookie")
     ?.match(/(?:^|;\s*)dontus_session=([^;]+)/)?.[1];
   if (session) headers.set("x-local-session", decodeURIComponent(session));
+  // ?v= versions the photo (the API caches it for a year when present); ?w= picks the thumbnail size.
+  const query = new URLSearchParams();
+  const incoming = new URL(request.url).searchParams;
+  for (const name of ["v", "w"]) {
+    const value = incoming.get(name);
+    if (value && /^\d{1,16}$/.test(value)) query.set(name, value);
+  }
+  const search = query.size ? `?${query}` : "";
   try {
     const response = await fetch(
-      `${(process.env.API_INTERNAL_URL ?? "http://localhost:8080").replace(/\/$/, "")}/api/internal-chats/photos/${kind}/${id}`,
+      `${(process.env.API_INTERNAL_URL ?? "http://localhost:8080").replace(/\/$/, "")}/api/internal-chats/photos/${kind}/${id}${search}`,
       { headers, cache: "no-store", signal: apiRequestSignal(request) },
     );
     return new Response(response.body, {
@@ -35,7 +43,9 @@ export async function GET(
       headers: {
         "content-type":
           response.headers.get("content-type") ?? "application/octet-stream",
-        "cache-control": response.ok ? "private, max-age=300" : "no-store",
+        "cache-control": response.ok
+          ? (response.headers.get("cache-control") ?? "private, max-age=300")
+          : "no-store",
         "x-content-type-options": "nosniff",
       },
     });

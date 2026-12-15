@@ -26,7 +26,8 @@ export async function linkedFileBlob(
   signal?: AbortSignal,
 ) {
   const response = await requireFileResponse(
-    await fetch(url, { signal, cache: "no-store" }),
+    // Default cache mode: the server's Cache-Control decides (images may be reused, documents are no-store).
+    await fetch(url, { signal }),
     name,
   );
   return response.blob();

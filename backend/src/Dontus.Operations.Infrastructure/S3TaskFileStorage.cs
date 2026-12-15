@@ -15,6 +15,8 @@ public sealed class S3TaskFileStorage : ITaskFileStorage, IDisposable
     private readonly string bucketName;
     private readonly Lazy<IAmazonS3> client;
     private readonly ILogger<S3TaskFileStorage>? logger;
+    private static readonly TimeSpan DownloadUrlReuse = TimeSpan.FromMinutes(5);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Url, DateTime CreatedAt)> downloadUrls = new();
 
     public S3TaskFileStorage(IConfiguration configuration, ILogger<S3TaskFileStorage>? logger = null)
     {
@@ -72,20 +74,32 @@ public sealed class S3TaskFileStorage : ITaskFileStorage, IDisposable
     public string CreateDownloadUrl(string key, string fileName, string contentType)
     {
         EnsureConfigured();
+        // A fresh signature on every render gave each image a new URL, so the browser never reused it.
+        // The same URL is handed out for half of its lifetime, leaving at least 5 minutes of validity.
+        var now = DateTime.UtcNow;
+        var cacheKey = $"{key}\n{fileName}\n{contentType}";
+        if (downloadUrls.TryGetValue(cacheKey, out var reused) && reused.CreatedAt > now - DownloadUrlReuse)
+            return reused.Url;
         try
         {
-            return client.Value.GetPreSignedURL(new GetPreSignedUrlRequest
+            var url = client.Value.GetPreSignedURL(new GetPreSignedUrlRequest
             {
                 BucketName = bucketName,
                 Key = key,
-                Expires = DateTime.UtcNow.AddMinutes(10),
+                Expires = now.AddMinutes(10),
                 Verb = HttpVerb.GET,
                 ResponseHeaderOverrides = new ResponseHeaderOverrides
                 {
                     ContentDisposition = $"attachment; filename*=UTF-8''{Uri.EscapeDataString(fileName)}",
                     ContentType = contentType,
+                    CacheControl = "private, max-age=86400",
                 },
             });
+            if (downloadUrls.Count > 5000)
+                foreach (var stale in downloadUrls.Where(entry => entry.Value.CreatedAt <= now - DownloadUrlReuse).ToList())
+                    downloadUrls.TryRemove(stale.Key, out _);
+            downloadUrls[cacheKey] = (url, now);
+            return url;
         }
         catch (AmazonClientException exception)
         {

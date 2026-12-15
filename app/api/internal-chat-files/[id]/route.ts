@@ -28,9 +28,11 @@ export async function GET(
     headers.set("x-local-session", decodeURIComponent(localSession));
   const range = request.headers.get("range");
   if (range) headers.set("range", range);
+  const width = new URL(request.url).searchParams.get("w");
+  const search = width && /^\d{1,5}$/.test(width) ? `?w=${width}` : "";
   try {
     const response = await fetch(
-      `${apiBase()}/api/internal-chats/attachments/${encodeURIComponent(id)}`,
+      `${apiBase()}/api/internal-chats/attachments/${encodeURIComponent(id)}${search}`,
       {
         headers,
         cache: "no-store",
@@ -47,7 +49,12 @@ export async function GET(
       const value = response.headers.get(name);
       if (value) responseHeaders.set(name, value);
     });
-    responseHeaders.set("cache-control", "private, max-age=60");
+    responseHeaders.set(
+      "cache-control",
+      response.ok
+        ? (response.headers.get("cache-control") ?? "private, max-age=60")
+        : "no-store",
+    );
     return new Response(response.body, {
       status: response.status,
       headers: responseHeaders,

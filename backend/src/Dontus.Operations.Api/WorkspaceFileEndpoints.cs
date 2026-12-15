@@ -46,14 +46,20 @@ public static class WorkspaceFileEndpoints
             var entry = await storage.CompleteAsync(id, await access.ResolveActorAsync(principal.ToIdentity(), ct), ct);
             return Results.Ok(new { entry.Id, entry.Name, type = entry.ContentType, entry.Size, url = $"/api/workspace-files/{id}" });
         });
-        group.MapMethods("/{id:guid}", ["GET", "HEAD"], async (Guid id, HttpRequest request, HttpResponse response, ClaimsPrincipal principal, IAccessControlService access, WorkspaceFileStorage storage, CancellationToken ct) =>
+        group.MapMethods("/{id:guid}", ["GET", "HEAD"], async (Guid id, int? w, HttpRequest request, HttpResponse response, ClaimsPrincipal principal, IAccessControlService access, WorkspaceFileStorage storage, ImageThumbnails thumbnails, CancellationToken ct) =>
         {
             var (file, path) = await storage.DownloadAsync(id, await access.ResolveActorAsync(principal.ToIdentity(), ct), ct);
             response.Headers.XContentTypeOptions = "nosniff";
-            response.Headers.CacheControl = "private, no-store";
-            var inline = file.ContentType.StartsWith("video/") || file.ContentType.StartsWith("audio/") || file.ContentType is "image/png" or "image/jpeg" or "image/webp" or "image/gif" or "image/avif" or "application/pdf";
+            var image = file.ContentType is "image/png" or "image/jpeg" or "image/webp" or "image/gif" or "image/avif";
+            var inline = file.ContentType.StartsWith("video/") || file.ContentType.StartsWith("audio/") || image || file.ContentType is "application/pdf";
             var download = string.Equals(request.Query["download"], "true", StringComparison.OrdinalIgnoreCase);
+            // Uploaded files are immutable per id. Images are shown repeatedly (photos, chat, notices), so the
+            // browser may keep them; documents keep no-store so they do not linger on shared machines.
+            response.Headers.CacheControl = image && !download ? "private, max-age=86400" : "private, no-store";
             response.Headers.ContentDisposition = $"{(inline && !download ? "inline" : "attachment")}; filename*=UTF-8''{Uri.EscapeDataString(file.Name)}";
+            if (!download && ImageThumbnails.Normalize(w) is { } width && ImageThumbnails.Supports(file.ContentType)
+                && await thumbnails.FromFileAsync($"workspace-file:{id}", path, width, ct) is { } thumbnail)
+                return Results.File(thumbnail, ImageThumbnails.ContentType);
             return Results.File(path, file.ContentType, enableRangeProcessing: true);
         });
     }
