@@ -223,7 +223,12 @@ import {
   pendingLinkedReminders,
   type ScheduledReminder,
 } from "@/lib/reminder-links";
-import { crmInactivityDays, type CrmActivityStage } from "@/lib/crm-activity";
+import {
+  crmInactivityDays,
+  crmLastInteractionDate,
+  showsLastInteractionDate,
+  type CrmActivityStage,
+} from "@/lib/crm-activity";
 import CrmCardActivity from "@/app/CrmCardActivity";
 import {
   availableCommercialSlots,
@@ -15362,7 +15367,9 @@ function CommercialLeadCard({
         <strong className="crm-compact-name">{item.title}</strong>
         <span className="crm-compact-days">
           <Clock3 size={14} />
-          {crmInactivityDays(item, lead, stages, now)} dia(s) sem interação
+          {showsLastInteractionDate(item, lead, stages)
+            ? `Última interação: ${crmLastInteractionDate(item, lead, now)}`
+            : `${crmInactivityDays(item, lead, stages, now)} dia(s) sem interação`}
         </span>
         <div className="crm-compact-value">
           <span>{lead?.temperature || "Sem temperatura"}</span>

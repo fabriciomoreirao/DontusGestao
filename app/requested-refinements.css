@@ -832,6 +832,22 @@
   > input {
   padding-left: 36px;
 }
+/* O rótulo não tem borda aqui (o campo é quem tem); o anel de foco do rótulo
+   desenhava uma segunda caixa ao redor do campo. Só o campo recebe o foco. */
+.app-shell .content .commercial-leads-module .commercial-lead-filters > label:focus-within {
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: 0;
+}
+.app-shell
+  .content
+  .commercial-leads-module
+  .commercial-lead-filters
+  :is(input, select, .people-picker-trigger):focus-visible {
+  outline: 0 !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent) !important;
+}
 .app-shell .content .cs-pipeline-module,
 .app-shell .content .enterprise-detail-page,
 .app-shell .content .enterprise-detail-shell,

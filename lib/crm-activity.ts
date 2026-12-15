@@ -43,17 +43,16 @@ export function isClosedCrmLead(
   );
 }
 
-export function crmInactivityDays(
+// Última interação real (comentário ou follow-up de contato), ou a entrada do lead quando não há nenhuma.
+// Alterações de cadastro e movimentações automáticas não são contato com o cliente.
+function lastInteractionTimestamp(
   item: CrmActivityItem,
   lead: CrmActivityLead | null,
-  stages: CrmActivityStage[],
-  now = Date.now(),
+  now: number,
 ) {
-  if (isClosedCrmLead(item, lead, stages)) return 0;
   const baseline = Number.isFinite(timestamp(lead?.entryDate))
     ? timestamp(lead?.entryDate)
     : timestamp(item.created_at);
-  // Alterações de cadastro e movimentações automáticas não são contato com o cliente.
   const interactions = [
     ...(lead?.comments ?? []),
     ...(lead?.follows ?? []).filter(
@@ -68,6 +67,40 @@ export function crmInactivityDays(
     .filter((entry) => typeof entry?.text === "string" && entry.text.trim())
     .map((entry) => timestamp(entry.createdAt))
     .filter(Number.isFinite);
-  const last = Math.max(Number.isFinite(baseline) ? baseline : now, ...dates);
+  return Math.max(Number.isFinite(baseline) ? baseline : now, ...dates);
+}
+
+// Etapas finais ou já encaminhadas ao onboarding: contar dias sem interação não faz sentido,
+// o card mostra a data da última interação.
+export function showsLastInteractionDate(
+  item: CrmActivityItem,
+  lead: CrmActivityLead | null,
+  stages: CrmActivityStage[],
+) {
+  return (
+    isClosedCrmLead(item, lead, stages) ||
+    normalize(lead?.stage) === "enviado para onboarding"
+  );
+}
+
+export function crmLastInteractionDate(
+  item: CrmActivityItem,
+  lead: CrmActivityLead | null,
+  now = Date.now(),
+) {
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    dateStyle: "short",
+  }).format(new Date(lastInteractionTimestamp(item, lead, now)));
+}
+
+export function crmInactivityDays(
+  item: CrmActivityItem,
+  lead: CrmActivityLead | null,
+  stages: CrmActivityStage[],
+  now = Date.now(),
+) {
+  if (isClosedCrmLead(item, lead, stages)) return 0;
+  const last = lastInteractionTimestamp(item, lead, now);
   return Math.max(0, Math.floor((now - last) / 86_400_000));
 }

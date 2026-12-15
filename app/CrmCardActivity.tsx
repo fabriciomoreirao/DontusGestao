@@ -3,7 +3,9 @@
 import { BellRing, Clock3 } from "lucide-react";
 import {
   crmInactivityDays,
+  crmLastInteractionDate,
   isClosedCrmLead,
+  showsLastInteractionDate,
   type CrmActivityItem,
   type CrmActivityLead,
   type CrmActivityStage,
@@ -28,21 +30,30 @@ export default function CrmCardActivity({
 }) {
   const days = crmInactivityDays(item, lead, stages, now);
   const closed = isClosedCrmLead(item, lead, stages);
+  const showDate = showsLastInteractionDate(item, lead, stages);
   const reminderLabel = reminders.length
     ? `${reminders.length} lembrete(s) pendente(s). Próximo: ${new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }).format(new Date(reminderScheduledAt(reminders[0])))}`
     : "";
   return (
     <span className="crm-card-activity">
       <span
-        className={`crm-card-inactivity ${days >= 5 ? "alert" : ""} ${closed ? "closed" : ""}`}
+        className={`crm-card-inactivity ${days >= 5 && !showDate ? "alert" : ""} ${closed || showDate ? "closed" : ""}`}
         title={
-          closed
-            ? "Finalizado: contagem de dias sem interação encerrada."
+          showDate
+            ? "Data do último comentário ou follow-up de contato."
             : "Tempo desde o último comentário ou follow-up de contato."
         }
       >
         <Clock3 size={13} />
-        <strong>{days} dia(s)</strong> sem interação
+        {showDate ? (
+          <>
+            Última interação: <strong>{crmLastInteractionDate(item, lead, now)}</strong>
+          </>
+        ) : (
+          <>
+            <strong>{days} dia(s)</strong> sem interação
+          </>
+        )}
       </span>
       {reminders.length > 0 && (
         <span
