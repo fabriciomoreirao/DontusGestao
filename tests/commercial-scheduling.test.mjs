@@ -3,11 +3,12 @@ import test from "node:test";
 import {
   availableCommercialSlots,
   commercialDateKey,
+  commercialMinimumDateKey,
   commercialSlotStartsAt,
   COMMERCIAL_SLOT_TIMES,
 } from "../lib/commercial-scheduling.ts";
 
-const now = Date.parse("2026-10-27T12:00:00Z"); // 09h em Brasília.
+const now = Date.parse("2026-10-26T12:00:00Z"); // 09h em Brasília (segunda).
 const slot = (fields = {}) => ({
   agendaId: "cs",
   title: "Kick off",
@@ -25,15 +26,20 @@ const slots = (fields = {}) =>
     ...fields,
   });
 
-test("datas antigas não oferecem horários e hoje permite somente horários que ainda não passaram", () => {
+test("datas antigas e o dia atual não oferecem horários; a oferta começa no dia seguinte", () => {
   assert.deepEqual(slots({ date: "2026-10-21" }), []);
+  assert.deepEqual(slots({ date: "2026-10-26" }), []);
+  assert.deepEqual(
+    slots({ date: "2026-10-26", now: Date.parse("2026-10-26T08:00:00Z") }),
+    [],
+  );
   assert.deepEqual(slots(), COMMERCIAL_SLOT_TIMES);
-  assert.deepEqual(slots({ now: Date.parse("2026-10-27T14:16:00Z") }), [
-    "14:00",
-    "16:00",
-  ]);
-  assert.deepEqual(slots({ now: Date.parse("2026-10-27T19:00:00Z") }), []);
   assert.deepEqual(slots({ date: "2026-10-28" }), COMMERCIAL_SLOT_TIMES);
+  assert.equal(commercialMinimumDateKey(now), "2026-10-27");
+  assert.equal(
+    commercialMinimumDateKey(Date.parse("2026-12-31T15:00:00Z")),
+    "2027-01-01",
+  );
 });
 
 test("disponibiliza com zero, um ou dois compromissos e bloqueia a partir do terceiro", () => {
@@ -104,7 +110,11 @@ test("usa Brasília na virada do dia e ao converter o horário selecionado", () 
     "2026-10-27T12:30:00.000Z",
   );
   assert.equal(
-    slots({ now: Date.parse("2026-10-27T12:30:00Z") }).includes("09:30"),
+    slots({ now: Date.parse("2026-10-26T02:59:00Z") }).includes("09:30"),
+    true,
+  );
+  assert.equal(
+    slots({ now: Date.parse("2026-10-28T03:00:00Z") }).includes("09:30"),
     false,
   );
 });

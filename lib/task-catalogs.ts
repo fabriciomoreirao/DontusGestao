@@ -82,3 +82,34 @@ export function taskViewingDepartments<T extends Department>(
     (department) => department.active && visible.has(department.id),
   );
 }
+
+export function taskBoardDefaultDepartment(
+  departments: readonly (Department & { name: string })[],
+  profileDepartment: string,
+  departmentIds: readonly string[],
+): string {
+  const memberships = departments.filter(
+    (department) => department.active && departmentIds.includes(department.id),
+  );
+  const normalize = (name: string) => name.trim().toLocaleLowerCase("pt-BR");
+  return (
+    memberships.find(
+      (department) =>
+        normalize(department.name) === normalize(profileDepartment),
+    )?.id ??
+    departmentIds.find((id) =>
+      memberships.some((department) => department.id === id),
+    ) ??
+    ""
+  );
+}
+
+export function taskAssigneesForDepartment<
+  T extends Pick<Collaborator, "departmentIds"> & { active: boolean },
+>(collaborators: readonly T[], departmentId: string): T[] {
+  return collaborators.filter(
+    (person) =>
+      person.active &&
+      (!departmentId || person.departmentIds.includes(departmentId)),
+  );
+}

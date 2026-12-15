@@ -13,7 +13,7 @@ import {
   LIA_FINAL_FOLLOWUP_DAYS,
   liaFinalFollowupDays,
 } from "@/lib/lia-followup";
-import { liaCalendarDate, liaDateFilterError } from "@/lib/lia-date-filter";
+import { liaDateFilterError, matchesLiaDates } from "@/lib/lia-date-filter";
 import PhoneLink from "@/app/PhoneLink";
 import CommentInput from "@/app/CommentInput";
 
@@ -56,6 +56,7 @@ import {
   liaStageForStatus,
   liaContractedPlan,
   liaCanReassign,
+  liaKanbanMove,
   type LiaCatalog,
   type LiaStage,
 } from "@/lib/lia-journey";
@@ -289,21 +290,16 @@ export function LiaJourneyModule(props: CommonProps) {
   );
   const dateError = liaDateFilterError(startDate, endDate);
   const VALIDATION_TAB = "__validacao__";
+  // Aba "Todos": lista enxuta, sem as colunas Formulário/WhatsApp/Origem/Atualização.
+  const allTab = owner === "";
   const NO_PLAN = "__sem_plano__";
-  const matchesKickoff = (item: Item) => {
-    if (dateError) return false;
-    if (!startDate && !endDate) return true;
-    const kickoff = liaCalendarDate(parseDetail(item.description).kickoffDate);
-    return Boolean(
-      kickoff &&
-      (!startDate || kickoff >= startDate) &&
-      (!endDate || kickoff <= endDate),
-    );
-  };
+  // O período filtra pela data de início do cliente (a mesma exibida no card).
+  const matchesStartDate = (item: Item) =>
+    matchesLiaDates(item, startDate, endDate);
   // Filtros da barra; as abas (responsável/validação) entram depois para os contadores.
   const baseFiltered = records.filter(
     (i) =>
-      matchesKickoff(i) &&
+      matchesStartDate(i) &&
       (!planFilter ||
         (planFilter === NO_PLAN
           ? !liaContractedPlan(parseDetail(i.description))
@@ -377,43 +373,22 @@ export function LiaJourneyModule(props: CommonProps) {
     version = item.version,
     reason?: string,
   ) {
-    const current = parseDetail(item.description);
-    const history = [
-      ...(current.history ?? []),
-      {
-        id: crypto.randomUUID(),
-        text: `Etapa alterada de ${item.status} para ${next}.`,
-        at: new Date().toISOString(),
-        author: currentUser,
-      },
-    ];
-    const saved = await operate(
-      { ...mergeDetail(item, { ...current, history }), version },
-      "Mudança de etapa registrada no histórico.",
-    );
-    if (!saved) return false;
     const result = await operate(
       {
         action: "transitionWorkItem",
         id: item.id,
         nextStatus: next,
         boardMove: true,
-        version: version + 1,
+        version,
         confirmed: true,
         reason,
       },
       "Etapa atualizada com sucesso.",
     );
-    // Só atualiza o card aberto: um arraste no kanban não deve abrir a ficha.
     if (result)
       setSelected((open) =>
         open?.id === item.id
-          ? {
-              ...item,
-              status: next,
-              description: JSON.stringify({ ...current, history }),
-              version: version + 2,
-            }
+          ? { ...open, status: next, version: version + 1 }
           : open,
       );
     return Boolean(result);
@@ -712,38 +687,18 @@ export function LiaJourneyModule(props: CommonProps) {
   );
   const canDrag = (item: Item) =>
     item.status === "Validacao" ? canValidate : canEdit;
-  // O arraste faz o mesmo que "Avançar etapa": só a próxima etapa, com as
-  // mesmas travas. Passos que pedem dados ou decisão continuam na ficha.
-  function dropBlockReason(item: Item, target: LiaStage) {
-    const next = nextStatus[item.status];
-    if (next && liaStageForStatus(next, liaStages).key === target.key) {
-      if (
-        next === "ConferenciaFinal" &&
-        liaFinalFollowupDays(
-          parseDetail(item.description).finalFollowupStartedAt,
-        ) < LIA_FINAL_FOLLOWUP_DAYS
-      )
-        return `O envio para conferência libera após ${LIA_FINAL_FOLLOWUP_DAYS} dias de Acompanhamento Final.`;
-      return "";
-    }
-    if (item.status === "Validacao")
-      return "Na validação, gere o formulário, confira os dados e defina o responsável pela ficha do cliente.";
-    if (item.status === "AguardandoKickoff")
-      return "Agende o Kick off pela ficha do cliente antes de avançar.";
-    if (item.status === "AguardandoAprovacao")
-      return "A aprovação ou reprovação da coordenação é feita pela ficha do cliente.";
-    if (item.status === "ConferenciaFinal")
-      return "A conferência é decidida pela coordenação na ficha do cliente.";
-    if (!next) return "Este cliente não avança de etapa pelo kanban.";
-    return `Arraste somente para a próxima etapa: ${liaStageForStatus(next, liaStages).label}.`;
-  }
   async function moveDropped(item: Item, target: LiaStage) {
     setDropStage("");
     if (!canDrag(item)) return;
-    if (liaStageForStatus(item.status, liaStages).key === target.key) return;
-    const blocked = dropBlockReason(item, target);
-    setDragNotice(blocked);
-    if (!blocked) await status(item, nextStatus[item.status]);
+    const move = liaKanbanMove(
+      item.status,
+      target,
+      liaFinalFollowupDays(
+        parseDetail(item.description).finalFollowupStartedAt,
+      ),
+    );
+    setDragNotice(move.reason ?? "");
+    if (move.status) await status(item, move.status);
   }
   async function changeOwner(owner: string) {
     if (!selected || !canReassign) return false;
@@ -963,10 +918,10 @@ export function LiaJourneyModule(props: CommonProps) {
             </select>
           </label>
           <label>
-            <span>Kick Off</span>
+            <span>Início no cliente</span>
             <input
               type="date"
-              aria-label="Kick Off a partir de"
+              aria-label="Início no cliente a partir de"
               aria-invalid={Boolean(dateError)}
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
@@ -976,7 +931,7 @@ export function LiaJourneyModule(props: CommonProps) {
             <span>Até</span>
             <input
               type="date"
-              aria-label="Kick Off até"
+              aria-label="Início no cliente até"
               aria-invalid={Boolean(dateError)}
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
@@ -1057,10 +1012,14 @@ export function LiaJourneyModule(props: CommonProps) {
                 <th>Etapa</th>
                 <th>Início</th>
                 <th>Valor</th>
-                <th>Formulário</th>
-                <th>WhatsApp</th>
-                <th>Origem</th>
-                <th>Atualização</th>
+                {!allTab && (
+                  <>
+                    <th>Formulário</th>
+                    <th>WhatsApp</th>
+                    <th>Origem</th>
+                    <th>Atualização</th>
+                  </>
+                )}
                 <th>Dados e histórico</th>
               </tr>
             </thead>
@@ -1107,18 +1066,27 @@ export function LiaJourneyModule(props: CommonProps) {
                           currency: "BRL",
                         })}
                       </td>
-                      <td>
-                        <LiaFormStatus requests={requestsFor(item.id)} />
-                      </td>
-                      <td>
-                        <PhoneLink phone={detail.whatsapp || "Não informado"} />
-                      </td>
-                      <td>{detail.sector || item.team || "Não informado"}</td>
-                      <td>
-                        {new Date(item.updated_at).toLocaleString("pt-BR", {
-                          timeZone: "America/Sao_Paulo",
-                        })}
-                      </td>
+                      {!allTab && (
+                        <>
+                          <td>
+                            <LiaFormStatus requests={requestsFor(item.id)} />
+                          </td>
+                          <td>
+                            <PhoneLink
+                              phone={detail.whatsapp || "Não informado"}
+                            />
+                          </td>
+                          <td>
+                            {detail.sector || item.team || "Não informado"}
+                          </td>
+                          <td>
+                            {new Date(item.updated_at).toLocaleString(
+                              "pt-BR",
+                              { timeZone: "America/Sao_Paulo" },
+                            )}
+                          </td>
+                        </>
+                      )}
                       <td>
                         <details className="lia-row-details">
                           <summary>Ver todos os dados</summary>
@@ -1669,7 +1637,9 @@ export function LiaJourneyModule(props: CommonProps) {
               )}
               {selectedCanEdit &&
               (selected.status === "AguardandoKickoff" ||
-                selected.status === "KickoffAgendado") ? (
+                selected.status === "KickoffAgendado" ||
+                liaStageForStatus(selected.status, liaStages).target ===
+                  "KickoffAgendado") ? (
                 <LiaKickoff
                   item={selected}
                   detail={parseDetail(selected.description)}

@@ -269,6 +269,14 @@
   color: #e2efff;
   margin: 0;
 }
+.app-shell .content .unified-cs-drawer > .cs-drawer-head .cs-head-whatsapp {
+  margin-top: 6px;
+}
+.app-shell .content .unified-cs-drawer > .cs-drawer-head .cs-head-whatsapp .phone-link,
+.app-shell .content .unified-cs-drawer > .cs-drawer-head .cs-head-whatsapp .phone-link > span {
+  color: #fff;
+  font-weight: 700;
+}
 .app-shell
   .content
   .unified-cs-drawer.cs-pipeline-drawer

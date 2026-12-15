@@ -903,13 +903,18 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
         var includeInactive = actor.HasPermission("catalogs", "manage") || actor.HasPermission("customers", "manage") || actor.HasPermission("commercial", "manage") || actor.HasPermission("cs", "manage") || actor.HasPermission("lia", "manage") || actor.HasPermission("support", "manage") || actor.HasPermission("cancellations", "manage") || actor.HasPermission("hr", "manage");
         var manageCommissions = actor.HasPermission("commissions", "manage") || actor.HasPermission("commissions", "approve");
         var manageReferrals = actor.HasPermission("referrals", "manage") || actor.HasPermission("referrals", "approve");
+        var viewCancellations = actor.HasPermission("cancellations", "view");
         var entries = await db.CustomerCatalogOptions.AsNoTracking()
             // Inactive CRM overrides suppress inherited reasons and must also reach regular viewers.
             .Where(entry => includeInactive || entry.Active || entry.Catalog.StartsWith("commercialLossReason_") || manageCommissions && entry.Catalog == "commissionRule" ||
-                manageReferrals && (entry.Catalog == "referralCommission" || entry.Catalog == "referralModule" || entry.Catalog == "referralUsageStatus"))
+                manageReferrals && (entry.Catalog == "referralCommission" || entry.Catalog == "referralModule" || entry.Catalog == "referralUsageStatus") ||
+                viewCancellations && entry.Catalog == CancellationReasonCatalog.Key)
             .OrderBy(entry => entry.Catalog).ThenBy(entry => entry.Name)
             .Select(entry => new CustomerCatalogOptionDto(entry.Id, entry.Catalog, entry.Name, entry.Description, entry.Active))
             .ToListAsync(cancellationToken);
+        if (viewCancellations)
+            await CancellationReasonCatalog.AddPreviousNamesAsync(db, entries, cancellationToken);
+
         var userId = await db.Users.AsNoTracking().Where(user => user.Email == actor.Email)
             .Select(user => (Guid?)user.Id).SingleOrDefaultAsync(cancellationToken);
         entries = entries.Where(entry => entry.Catalog switch
@@ -1085,12 +1090,22 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
             : new CustomerCatalogOption { Catalog = catalogKey, Name = name.Trim() };
         if (id.HasValue && !string.Equals(entry.Catalog, catalogKey, StringComparison.OrdinalIgnoreCase))
             throw new DomainException("Não é permitido mover um cadastro entre funcionalidades. Edite-o na configuração original.", 409);
-        if (await db.CustomerCatalogOptions.AnyAsync(item => item.Id != entry.Id && item.Catalog == catalogKey && item.Name.ToUpper() == name.Trim().ToUpper(), cancellationToken))
+        name = name.Trim();
+        var previousName = id.HasValue ? entry.Name : null;
+        var conflictingOptions = db.CustomerCatalogOptions.AsNoTracking().Where(item => item.Id != entry.Id && item.Catalog == catalogKey);
+        var isCancellationReason = catalogKey == CancellationReasonCatalog.Key;
+        var duplicate = isCancellationReason
+            ? previousName != name && await CancellationReasonCatalog.IsDuplicateAsync(db, conflictingOptions, name, cancellationToken)
+            : await conflictingOptions.AnyAsync(item => item.Name.ToUpper() == name.ToUpper(), cancellationToken);
+        if (duplicate)
             throw new DomainException("Já existe uma opção com este nome. Edite ou reative o cadastro existente.", 409);
         ValidateCustomerCatalogConfiguration(catalogKey, description);
-        entry.Catalog = catalogKey; entry.Name = name.Trim(); entry.Description = description?.Trim() ?? ""; entry.Active = active; entry.UpdatedAt = DateTimeOffset.UtcNow;
+        entry.Catalog = catalogKey; entry.Name = name; entry.Description = description?.Trim() ?? ""; entry.Active = active; entry.UpdatedAt = DateTimeOffset.UtcNow;
         if (!id.HasValue) db.CustomerCatalogOptions.Add(entry);
-        AddAudit(actor, id.HasValue ? "Update" : "Create", "customerCatalog", entry.Id.ToString(), "catalogs", new { entry.Catalog, entry.Name, entry.Active });
+        object audit = isCancellationReason && previousName is not null && previousName != name
+            ? new { entry.Catalog, entry.Name, entry.Active, PreviousName = previousName }
+            : new { entry.Catalog, entry.Name, entry.Active };
+        AddAudit(actor, id.HasValue ? "Update" : "Create", "customerCatalog", entry.Id.ToString(), "catalogs", audit);
         await db.SaveChangesAsync(cancellationToken); return entry.Id;
     }
 
@@ -1744,7 +1759,10 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
         if (!CanEditCustomerEngagement(item, actor)) actor.RequirePermission(item.Module, "edit");
         RequirePersonalRecordScope(item, actor, deleting: true);
         await RequireCommissionScopeAsync(item, actor, true, cancellationToken);
-        var forms = await db.LiaFormRequests.Where(entry => entry.WorkItemId == id).ToListAsync(cancellationToken);
+        if (item.Module == "ti" && item.Description.Contains("developmentRelease")
+            && await db.CorporateTasks.AnyAsync(task => task.DevelopmentVersionId == id, cancellationToken))
+            throw new DomainException("Esta versão tem tarefas no dev board. Mova ou remova as tarefas antes de excluí-la.");
+        var forms =await db.LiaFormRequests.Where(entry => entry.WorkItemId == id).ToListAsync(cancellationToken);
         if (forms.Any(entry => entry.SubmittedAt.HasValue) && !actor.HasPermission("lia", "approve") && !actor.HasPermission("lia", "manage"))
             throw new DomainException("Somente coordenadores com permissão de aprovação ou administração da LIA podem excluir cards com formulário preenchido.", 403);
         db.LiaFormRequests.RemoveRange(forms);
@@ -1818,6 +1836,8 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
                 && !await LiaClientFormLinks.HasRequestAsync(db, item.Id, cancellationToken))
                 throw new DomainException("Gere e envie o formulário antes de encaminhar o cliente.", 409);
             item.Description = LiaJourneyTimeline.Normalize(item.Description, command.NextStatus, item, actor, command.Reason);
+            if (command.BoardMove && item.Status != command.NextStatus)
+                item.Description = LiaJourneyTimeline.RecordBoardMove(item.Description, item.Status, command.NextStatus, actor.DisplayName);
         }
         var previousCommercialDescription = item.Description;
         var saleFunnels = item.Module == "commercial" ? await db.CustomerCatalogOptions.AsNoTracking().Where(entry => entry.Catalog == "funnelStage").ToListAsync(cancellationToken) : [];

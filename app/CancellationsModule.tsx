@@ -65,6 +65,20 @@ import {
 } from "react";
 import MediaUploadField from "@/app/MediaUploadField";
 import CancellationIndicators from "@/app/CancellationIndicators";
+import {
+  cancellationReasonLabel,
+  cancellationReasonOptions,
+  findCancellationReason,
+} from "@/lib/cancellation-reasons";
+import {
+  CANCELLATION_MAX_DATE,
+  CANCELLATION_MIN_DATE,
+  cancellationDate,
+  cancellationDateError,
+  cancellationDateTime,
+  cancellationMonthLabel,
+  cancellationPhoneError,
+} from "@/lib/cancellation-dates";
 import { cancellationReversalOwner } from "@/lib/cancellation-responsibility";
 
 type WorkItem = {
@@ -103,6 +117,7 @@ type Catalog = {
   name: string;
   description?: string;
   active: boolean;
+  previousNames?: string[] | null;
 };
 type Employee = {
   id: string;
@@ -140,6 +155,7 @@ export type CancellationDetail = {
   reversalOwner: string;
   requesterPhone: string;
   reason: string;
+  reasonId?: string;
   notes: string;
   sourceModule?: string;
   sourceItemId?: string;
@@ -177,23 +193,9 @@ const ROUTE_LABELS: Record<CancellationRoute, string> = {
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
-const monthLabel = (value: string) =>
-  new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(
-    new Date(`${value}-02T12:00:00`),
-  );
-const date = (value?: string) =>
-  value
-    ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" }).format(
-        new Date(`${value.slice(0, 10)}T12:00:00`),
-      )
-    : "—";
-const dateTime = (value?: string) =>
-  value
-    ? new Intl.DateTimeFormat("pt-BR", {
-        dateStyle: "short",
-        timeStyle: "short",
-      }).format(new Date(value))
-    : "—";
+const monthLabel = cancellationMonthLabel;
+const date = cancellationDate;
+const dateTime = cancellationDateTime;
 const money = (cents: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
     cents / 100,
@@ -973,6 +975,7 @@ export default function CancellationsModule({
     return (
       <CancellationIndicators
         records={records}
+        reasonCatalog={catalogs}
         employees={employees}
         month={month}
         sector={sector}
@@ -1771,6 +1774,13 @@ export function CancellationEntryModal({
   );
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState("");
+  const reasonOptions = cancellationReasonOptions(catalogs);
+  const savedReason = findCancellationReason(base, catalogs);
+  const selectedReason =
+    reasonOptions.find((option) => option.id === savedReason?.id) ??
+    findCancellationReason({ reason: savedReason?.name }, reasonOptions);
+  const historicalReason =
+    !selectedReason && (savedReason?.name || base.reason);
   const options = (catalog: string) =>
     catalogs
       .filter((entry) => entry.active && entry.catalog === catalog)
@@ -1797,11 +1807,22 @@ export function CancellationEntryModal({
       setFileError("Informe o responsável pela reversão do cancelamento.");
       return;
     }
+    const requestDateValue = String(form.get("requestDate") || "");
+    const adhesionDateValue = String(form.get("adhesionDate") || "");
+    const dateError =
+      cancellationDateError(requestDateValue, "data da solicitação", true) ||
+      cancellationDateError(adhesionDateValue, "data de adesão") ||
+      (adhesionDateValue && adhesionDateValue > requestDateValue
+        ? "A data de adesão não pode ser posterior à data da solicitação."
+        : "");
+    if (dateError) {
+      setFileError(dateError);
+      return;
+    }
     const requesterPhone = String(form.get("requesterPhone") || "").trim();
-    if (requesterPhone.replace(/\D/g, "").length < 10) {
-      setFileError(
-        "Informe um telefone válido para o responsável pela solicitação.",
-      );
+    const phoneError = cancellationPhoneError(requesterPhone);
+    if (phoneError) {
+      setFileError(phoneError);
       return;
     }
     let attachments: CancellationDetail["attachments"];
@@ -1823,7 +1844,12 @@ export function CancellationEntryModal({
       setFileError("Informe um valor mensal válido.");
       return;
     }
-    const requestDate = String(form.get("requestDate") || today());
+    const requestDate = requestDateValue;
+    const reasonChoice = String(form.get("reason") || "");
+    const reasonOption = reasonOptions.find(
+      (option) => option.id === reasonChoice,
+    );
+    const keepHistoricalReason = reasonChoice === "historical";
     const detail: CancellationDetail = {
       kind: "cancellationJourney",
       protocol: base.protocol,
@@ -1831,7 +1857,7 @@ export function CancellationEntryModal({
       requestMonth: requestDate.slice(0, 7),
       clientId,
       customerName: customerName.trim(),
-      adhesionDate: String(form.get("adhesionDate") || ""),
+      adhesionDate: adhesionDateValue,
       stayRange: String(form.get("stayRange") || ""),
       plan: String(form.get("plan") || ""),
       monthlyValueCents,
@@ -1839,7 +1865,10 @@ export function CancellationEntryModal({
       csOwner: String(form.get("csOwner") || currentUser.displayName),
       reversalOwner,
       requesterPhone,
-      reason: String(form.get("reason") || ""),
+      reason:
+        reasonOption?.name ?? (keepHistoricalReason ? base.reason || "" : ""),
+      reasonId:
+        reasonOption?.id ?? (keepHistoricalReason ? base.reasonId : undefined),
       notes: String(form.get("notes") || ""),
       sourceModule: base.sourceModule,
       sourceItemId: base.sourceItemId,
@@ -1909,6 +1938,8 @@ export function CancellationEntryModal({
               name="requestDate"
               type="date"
               required
+              min={CANCELLATION_MIN_DATE}
+              max={CANCELLATION_MAX_DATE}
               defaultValue={base.requestDate || today()}
             />
           </label>
@@ -1957,6 +1988,8 @@ export function CancellationEntryModal({
             <input
               name="adhesionDate"
               type="date"
+              min={CANCELLATION_MIN_DATE}
+              max={CANCELLATION_MAX_DATE}
               defaultValue={base.adhesionDate}
             />
           </label>
@@ -2049,16 +2082,29 @@ export function CancellationEntryModal({
               required
               minLength={10}
               maxLength={20}
+              pattern="[0-9()+\-\s]{10,20}"
+              title="Telefone com DDD, por exemplo (11) 91234-5678"
               defaultValue={base.requesterPhone}
               placeholder="(00) 00000-0000"
             />
           </label>
           <label>
             Motivo *
-            <select name="reason" required defaultValue={base.reason}>
+            <select
+              name="reason"
+              required
+              defaultValue={
+                selectedReason?.id ?? (historicalReason ? "historical" : "")
+              }
+            >
               <option value="">Selecionar</option>
-              {options("cancellationReason").map((value) => (
-                <option key={value}>{value}</option>
+              {historicalReason && (
+                <option value="historical">{historicalReason}</option>
+              )}
+              {reasonOptions.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name}
+                </option>
               ))}
             </select>
           </label>
@@ -2246,7 +2292,9 @@ function CancellationDrawer({
               )}
             </div>
             <p>
-              {detail.reason} · {money(detail.monthlyValueCents)}/mês
+              {cancellationReasonLabel(detail, catalogs) ||
+                "Motivo não informado"}{" "}
+              · {money(detail.monthlyValueCents)}/mês
             </p>
             <span className="eyebrow cancellation-client-code">
               Cancelamento · ID {detail.clientId}
