@@ -41110,7 +41110,7 @@ html[data-theme="dark"] .standard-card {
 }
 .cancellation-column > div {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(255px, 310px));
+  grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
   align-content: start;
   gap: 9px;
 }
