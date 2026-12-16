@@ -1847,11 +1847,14 @@ html:has(.app-shell .task-reference-overlay.task-detail-overlay) {
   grid-row: 1;
   min-width: 0;
 }
+/* Grows with the text (as in the task detail composer) instead of scrolling inside a fixed 40px box. */
 .comment-input-field.is-chat-composer .comment-editor > textarea {
   display: block;
-  height: 40px;
+  height: auto;
   min-height: 40px !important;
   max-height: 160px;
+  field-sizing: content;
+  overflow-y: auto;
   width: 100%;
   padding: 10px 76px 10px 12px !important;
   border: 1px solid var(--line);
@@ -1860,7 +1863,7 @@ html:has(.app-shell .task-reference-overlay.task-detail-overlay) {
   color: var(--ink);
   font-size: 13px !important;
   line-height: 18px;
-  resize: vertical;
+  resize: none;
 }
 .comment-input-field.is-chat-composer .comment-bold-button {
   top: auto;
