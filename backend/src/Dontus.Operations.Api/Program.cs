@@ -31,6 +31,7 @@ builder.Services.AddAuthorization();
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = null);
 builder.Services.AddHealthChecks();
 builder.Services.AddScoped<WorkspaceFileStorage>();
+builder.Services.AddSingleton<ImageThumbnails>();
 builder.Services.AddScoped<PublicRecruitmentService>();
 builder.Services.AddScoped<RecordPages>();
 builder.Services.AddScoped<OperationsService>();
@@ -982,36 +983,62 @@ internalChatFiles.MapGet("", async (
 });
 
 internalChatFiles.MapGet("/photos/{kind}/{id:guid}", async (
-    string kind, Guid id, ClaimsPrincipal principal, OperationsDbContext db,
-    IAccessControlService accessControl, HttpContext context, CancellationToken cancellationToken) =>
+    string kind, Guid id, int? w, ClaimsPrincipal principal, OperationsDbContext db, ImageThumbnails thumbnails,
+    WorkspaceFileStorage storage, IAccessControlService accessControl, HttpContext context, CancellationToken cancellationToken) =>
 {
     var actor = await accessControl.ResolveActorAsync(principal.ToIdentity(), cancellationToken);
-    string? photo = null;
+    IQueryable<PhotoSource>? source = null;
     if (kind == "user")
     {
         var canSeeProfiles = new[] { "internalChat", "tasks", "catalogs", "notices", "suggestions", "admin", "hr" }
             .Any(screen => actor.HasPermission(screen, "view"));
-        photo = await db.Users.AsNoTracking().Where(user => user.Id == id && (user.Active || actor.HasPermission("admin", "manage"))
+        source = db.Users.AsNoTracking().Where(user => user.Id == id && (user.Active || actor.HasPermission("admin", "manage"))
                 && (canSeeProfiles || user.Email == actor.Email))
-            .Select(user => user.PhotoDataUrl).SingleOrDefaultAsync(cancellationToken);
+            .Select(user => new PhotoSource { Photo = user.PhotoDataUrl, UpdatedAt = user.UpdatedAt });
     }
     else if (kind == "room")
     {
         actor.RequirePermission("internalChat", "view");
-        photo = await db.InternalChatRooms.AsNoTracking().Where(room => room.Id == id
+        source = db.InternalChatRooms.AsNoTracking().Where(room => room.Id == id
             && db.InternalChatRoomMembers.Any(member => member.RoomId == room.Id
                 && db.Users.Any(user => user.Id == member.UserId && user.Email == actor.Email)))
-            .Select(room => room.PhotoDataUrl).SingleOrDefaultAsync(cancellationToken);
+            .Select(room => new PhotoSource { Photo = room.PhotoDataUrl, UpdatedAt = room.UpdatedAt });
     }
-    if (photo?.StartsWith("/api/workspace-files/", StringComparison.Ordinal) == true) return Results.Redirect(photo);
-    if (string.IsNullOrEmpty(photo) || !photo.StartsWith("data:image/", StringComparison.Ordinal)) return Results.NotFound();
+    if (source is null) return Results.NotFound();
+    // Only the start of the column: old photos are base64 of hundreds of KB, and the thumbnail is usually on disk already.
+    var meta = await source.Select(entry => new { entry.UpdatedAt, Head = entry.Photo.Substring(0, 80) }).SingleOrDefaultAsync(cancellationToken);
+    if (meta is null || string.IsNullOrEmpty(meta.Head)) return Results.NotFound();
+    var width = ImageThumbnails.Normalize(w) ?? ImageThumbnails.ProfileWidth;
+    // The URL carries ?v=<updatedAt>, so a changed photo always arrives under a new address.
+    context.Response.Headers.CacheControl = context.Request.Query.ContainsKey("v") ? "private, max-age=31536000, immutable" : "private, max-age=300";
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    const string workspacePrefix = "/api/workspace-files/";
+    if (meta.Head.StartsWith(workspacePrefix, StringComparison.Ordinal))
+    {
+        if (meta.Head.Length < workspacePrefix.Length + 36 || !Guid.TryParse(meta.Head.AsSpan(workspacePrefix.Length, 36), out var fileId)) return Results.NotFound();
+        var fileKey = $"workspace-file:{fileId}";
+        if (thumbnails.Cached(fileKey, width) is { } cachedFile) return Results.File(cachedFile, ImageThumbnails.ContentType);
+        var (file, path) = await storage.DownloadAsync(fileId, actor, cancellationToken);
+        if (!file.ContentType.StartsWith("image/", StringComparison.Ordinal)) return Results.NotFound();
+        if (ImageThumbnails.Supports(file.ContentType) && await thumbnails.FromFileAsync(fileKey, path, width, cancellationToken) is { } fileThumbnail)
+            return Results.File(fileThumbnail, ImageThumbnails.ContentType);
+        return Results.File(path, file.ContentType);
+    }
+    if (!meta.Head.StartsWith("data:image/", StringComparison.Ordinal)) return Results.NotFound();
+    var photoKey = $"{kind}-photo:{id}:{meta.UpdatedAt.ToUnixTimeMilliseconds()}";
+    if (thumbnails.Cached(photoKey, width) is { } cachedPhoto) return Results.File(cachedPhoto, ImageThumbnails.ContentType);
+    var photo = await source.Select(entry => entry.Photo).SingleOrDefaultAsync(cancellationToken);
+    if (string.IsNullOrEmpty(photo)) return Results.NotFound();
     var separator = photo.IndexOf(";base64,", StringComparison.Ordinal);
     if (separator < 0) return Results.NotFound();
     var contentType = photo[5..separator];
     if (contentType is not ("image/png" or "image/jpeg" or "image/webp" or "image/gif")) return Results.NotFound();
-    context.Response.Headers.CacheControl = "private, max-age=300";
-    try { return Results.File(Convert.FromBase64String(photo[(separator + 8)..]), contentType); }
+    byte[] bytes;
+    try { bytes = Convert.FromBase64String(photo[(separator + 8)..]); }
     catch (FormatException) { return Results.NotFound(); }
+    if (ImageThumbnails.Supports(contentType) && await thumbnails.FromBytesAsync(photoKey, bytes, width, cancellationToken) is { } photoThumbnail)
+        return Results.File(photoThumbnail, ImageThumbnails.ContentType);
+    return Results.File(bytes, contentType);
 });
 
 internalChatFiles.MapPost("/{roomId:guid}/attachments", async (
@@ -1045,15 +1072,22 @@ internalChatFiles.MapPost("/{roomId:guid}/attachments", async (
 
 internalChatFiles.MapGet("/attachments/{messageId:guid}", async (
     Guid messageId,
+    int? w,
     ClaimsPrincipal principal,
     HttpResponse response,
     IInternalChatService internalChatService,
     IAccessControlService accessControl,
+    ImageThumbnails thumbnails,
     CancellationToken cancellationToken) =>
 {
     var actor = await accessControl.ResolveActorAsync(principal.ToIdentity(), cancellationToken);
     var attachment = await internalChatService.GetAttachmentAsync(messageId, actor, cancellationToken);
     response.Headers.XContentTypeOptions = "nosniff";
+    // A message's file never changes after upload; revisiting the room should not download it again.
+    response.Headers.CacheControl = "private, max-age=86400";
+    if (ImageThumbnails.Normalize(w) is { } width && ImageThumbnails.Supports(attachment.ContentType)
+        && await thumbnails.FromFileAsync($"internal-chat:{messageId}", attachment.FullPath, width, cancellationToken) is { } thumbnail)
+        return Results.File(thumbnail, ImageThumbnails.ContentType);
     var inline = attachment.ContentType is "image/png" or "image/jpeg" or "image/gif" or "image/webp" or "image/avif"
         or "video/mp4" or "video/webm" or "video/ogg" or "video/quicktime"
         or "audio/mpeg" or "audio/wav" or "audio/ogg" or "audio/webm" or "audio/mp4" or "application/pdf";
@@ -1739,6 +1773,12 @@ operations.MapPost("", async (
                 actor, cancellationToken);
             break;
 
+        case "completeDevelopmentVersion":
+            await taskService.CompleteDevelopmentVersionAsync(new CompleteDevelopmentVersionCommand(
+                request.DevelopmentVersionId ?? throw new DomainException("Selecione a versão.")),
+                actor, cancellationToken);
+            break;
+
         case "moveTaskDevelopment":
             await taskService.MoveDevelopmentAsync(new MoveTaskDevelopmentCommand(
                 request.TaskId ?? throw new DomainException("Tarefa obrigatória."),
@@ -2081,7 +2121,7 @@ operations.MapPost("", async (
         });
     }
 
-    if ((request.Action is "createTask" or "updateTask" or "updateTaskDetails" or "moveTaskDevelopment" or "sendTaskToDevelopment" or "changeTaskDevelopmentVersion" or "removeTaskFromDevelopment" or "moveDevelopmentTasks" or "deleteTask" or "changeTaskStatus" or "requestTaskApproval"
+    if ((request.Action is "createTask" or "updateTask" or "updateTaskDetails" or "moveTaskDevelopment" or "sendTaskToDevelopment" or "changeTaskDevelopmentVersion" or "removeTaskFromDevelopment" or "moveDevelopmentTasks" or "completeDevelopmentVersion" or "deleteTask" or "changeTaskStatus" or "requestTaskApproval"
         or "generateTaskPriority" or "changeTaskPriority" or "changeTaskSla" or "transferTask" or "assignTask"
         or "addTaskComment" or "publishTaskComment" or "updateTaskComment" or "communicateWithClient" or "markTaskNotificationRead")
         && actor.HasPermission("tasks", "view"))
@@ -2821,6 +2861,13 @@ internal sealed class LocalAuthenticationHandler(
         var encoded = Request.Headers[name].FirstOrDefault();
         return string.IsNullOrWhiteSpace(encoded) ? fallback : Uri.UnescapeDataString(encoded);
     }
+}
+
+/// <summary>User or room photo column plus the timestamp that versions its URL.</summary>
+internal sealed class PhotoSource
+{
+    public string Photo { get; set; } = "";
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 public partial class Program;

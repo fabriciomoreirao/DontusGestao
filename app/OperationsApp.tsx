@@ -2405,6 +2405,7 @@ export default function OperationsApp() {
       const {
         requireConfirmation: _requireConfirmation,
         skipConfirmation: _skipConfirmation,
+        confirmationMessage: _confirmationMessage,
         ...requestPayload
       } = payload;
       const response = await fetch("/api/operations", {
@@ -5559,6 +5560,11 @@ export default function OperationsApp() {
             {confirmation && (
               <ConfirmationModal
                 action={confirmation.payload.action as string | undefined}
+                message={
+                  typeof confirmation.payload.confirmationMessage === "string"
+                    ? confirmation.payload.confirmationMessage
+                    : undefined
+                }
                 successMessage={confirmation.success}
                 busy={busy}
                 onCancel={cancelOperation}
@@ -29189,12 +29195,15 @@ function BackgroundImageModal({
 
 function ConfirmationModal({
   action,
+  message,
   successMessage,
   busy,
   onCancel,
   onConfirm,
 }: {
   action?: string;
+  /** Texto próprio da confirmação, quando a ação precisa explicar o que acontece. */
+  message?: string;
   successMessage: string;
   busy: boolean;
   onCancel: () => void;
@@ -29244,6 +29253,7 @@ function ConfirmationModal({
     saveNotice: "publicar ou atualizar este aviso",
     deleteNotice: "excluir este aviso",
     markNoticeRead: "confirmar a leitura deste aviso",
+    completeDevelopmentVersion: "concluir esta versão",
   };
   const isDelete = (action ?? "").toLowerCase().startsWith("delete");
   const heading = isDelete ? "Confirmar exclusão?" : "Confirmar ação?";
@@ -29271,7 +29281,7 @@ function ConfirmationModal({
           {isDelete ? "EXCLUSÃO DE REGISTRO" : "CONFIRMAÇÃO NECESSÁRIA"}
         </span>
         <h2 id="confirmation-title">{heading}</h2>
-        <p>Deseja {description}?</p>
+        <p>{message ?? `Deseja ${description}?`}</p>
         <small>{helper}</small>
         <div className="form-actions confirm-actions">
           <button type="button" onClick={onCancel} disabled={busy}>

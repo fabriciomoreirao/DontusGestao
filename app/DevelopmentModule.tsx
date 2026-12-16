@@ -121,7 +121,8 @@ type DevelopmentRelease = {
     | "Em validação"
     | "Liberada"
     | "Em produção"
-    | "Suspensa";
+    | "Suspensa"
+    | "Concluída";
   testedBy?: string;
   testedAt?: string;
   bugReports: Array<{ text: string; author: string; at: string }>;
@@ -224,6 +225,9 @@ function withLiveSource(
       }
     : detail;
 }
+// Versão concluída sai do dev board; continua em Configurações > Versões.
+const isConcludedRelease = (release: WorkItem) =>
+  readRelease(release.description)?.status === "Concluída";
 function readRelease(raw: string): DevelopmentRelease | null {
   try {
     const parsed = JSON.parse(raw) as Partial<DevelopmentRelease>;
@@ -375,6 +379,14 @@ export default function DevelopmentModule({
       ),
     [items],
   );
+  const activeReleases = useMemo(
+    () => releases.filter((release) => !isConcludedRelease(release)),
+    [releases],
+  );
+  const concludedReleases = useMemo(
+    () => releases.filter(isConcludedRelease),
+    [releases],
+  );
   const taskItems = useMemo(
     () => developmentTaskItems(taskModule, releases),
     [taskModule, releases],
@@ -409,6 +421,7 @@ export default function DevelopmentModule({
     null,
   );
   const [movingPending, setMovingPending] = useState(false);
+  const [viewingRelease, setViewingRelease] = useState<WorkItem | null>(null);
   const canEditBoard = taskModule?.canEditDevelopment ?? false;
   const reminderFilter = useReminderFilter("ti");
   const [query, setQuery] = useState("");
@@ -421,13 +434,24 @@ export default function DevelopmentModule({
       ),
     [boardItems],
   );
-  const selectedRelease = releases.find(
+  const selectedRelease = activeReleases.find(
     (release) => release.id === versionFilter,
   );
+  // A versão escolhida foi concluída: volta para todas as versões.
+  useEffect(() => {
+    if (!selectedRelease && !["all", "none"].includes(versionFilter))
+      setVersionFilter("all");
+  }, [selectedRelease, versionFilter]);
   const filteredRecords = useMemo(
     () =>
       records.filter((item) => {
         const detail = readDevelopment(item.description)!;
+        const inConcludedRelease = concludedReleases.some((release) =>
+          detail.versionId
+            ? detail.versionId === release.id
+            : detail.versionName === release.title,
+        );
+        if (inConcludedRelease) return false;
         const needle = query.trim().toLocaleLowerCase("pt-BR");
         // Cada versão tem seu dev board: tarefas pela versão escolhida no envio,
         // itens antigos de TI pelo nome da versão.
@@ -455,6 +479,7 @@ export default function DevelopmentModule({
       reminderFilter.matches,
       versionFilter,
       selectedRelease,
+      concludedReleases,
       period,
     ],
   );
@@ -564,6 +589,26 @@ export default function DevelopmentModule({
       );
       return;
     }
+    // Demanda antiga (sem tarefa) arrastada para uma versão, inclusive vinda de "Sem versão".
+    if (versionId) {
+      const release = activeReleases.find((entry) => entry.id === versionId);
+      if (!release) return;
+      await save(
+        item,
+        stamp(
+          {
+            ...detail,
+            processStage: target as DevelopmentData["processStage"],
+            versionId: release.id,
+            versionName: release.title,
+          },
+          `Movida para a versão ${release.title} pelo kanban.`,
+          user.displayName,
+        ),
+        `Demanda movida para a versão ${release.title}.`,
+      );
+      return;
+    }
     if (detail.processStage === target) return;
     const next = {
       ...detail,
@@ -604,6 +649,24 @@ export default function DevelopmentModule({
     return result;
   };
   const canDelete = canEdit;
+  // Tarefas da versão que ainda não foram concluídas nem canceladas em Tarefas.
+  const pendingTaskCount = (versionId: string) =>
+    (taskModule?.tasks ?? []).filter(
+      (task) =>
+        task.isDevelopment &&
+        task.developmentStage &&
+        task.developmentVersionId === versionId &&
+        !task.completedAt &&
+        !task.cancelled,
+    ).length;
+  // Todas as demandas de uma versão, inclusive de versões concluídas (que saem do board).
+  const releaseItems = (release: WorkItem) =>
+    records.filter((item) => {
+      const detail = readDevelopment(item.description)!;
+      return detail.versionId
+        ? detail.versionId === release.id
+        : detail.versionName === release.title;
+    });
   const saveRelease = async (
     title: string,
     plannedAt: string,
@@ -620,6 +683,15 @@ export default function DevelopmentModule({
       bugReports: [],
     };
     const current = editingRelease !== "new" ? editingRelease : null;
+    // Marcar a versão como Concluída pelo status faz a mesma conclusão do botão (tarefas incluídas).
+    if (
+      current &&
+      status === "Concluída" &&
+      readRelease(current.description)?.status !== "Concluída"
+    ) {
+      await concludeRelease(current, { title, plannedAt, notes, color });
+      return;
+    }
     const result = current
       ? await operate(
           {
@@ -654,6 +726,82 @@ export default function DevelopmentModule({
           "Versão cadastrada com sucesso.",
         );
     if (result) setEditingRelease(null);
+  };
+  // Concluir a versão: conclui as tarefas ainda abertas e marca a versão como Concluída, o que a
+  // tira do dev board. `form` traz os campos editados no modal de edição, quando houver.
+  const concludeRelease = async (
+    release: WorkItem,
+    form?: { title: string; plannedAt: string; notes: string; color: string },
+  ) => {
+    const lastStage = stages[stages.length - 1] ?? "Em produção";
+    // Demandas antigas de TI não são tarefas: vão para a última coluna ao concluir a versão.
+    const legacyPending = releaseItems(release).filter((item) => {
+      const stage = readDevelopment(item.description)?.processStage;
+      return !isTaskItem(item) && stage !== lastStage && stage !== "Finalizada";
+    });
+    const pending = pendingTaskCount(release.id) + legacyPending.length;
+    // Confirmação padrão do sistema; com tarefas abertas, avisa que elas também serão concluídas.
+    const done = await operate(
+      {
+        action: "completeDevelopmentVersion",
+        developmentVersionId: release.id,
+        requireConfirmation: true,
+        confirmationMessage:
+          pending > 0
+            ? `Esta versão ainda tem ${pending} ${pending === 1 ? "tarefa em aberto" : "tarefas em aberto"}. Concluir versão e tarefas? Elas vão para a última coluna e são concluídas em Tarefas, e a versão sai do dev board.`
+            : "Deseja concluir esta versão? Ela sai do dev board e fica como Concluída.",
+      },
+      pending === 1 ? "1 tarefa concluída." : `${pending} tarefas concluídas.`,
+    );
+    if (!done) return;
+    for (const item of legacyPending) {
+      const detail = readDevelopment(item.description);
+      if (!detail) continue;
+      const moved = await save(
+        item,
+        stamp(
+          { ...detail, processStage: lastStage },
+          `Movida para ${lastStage} na conclusão da versão.`,
+          user.displayName,
+        ),
+        "Demanda concluída com a versão.",
+      );
+      if (!moved) return;
+    }
+    const current = readRelease(release.description);
+    const result = await operate(
+      {
+        action: "updateWorkItem",
+        id: release.id,
+        title: form?.title ?? release.title,
+        owner: release.owner,
+        customerName: release.customer_name,
+        amountCents: release.amount_cents,
+        version: release.version,
+        description: JSON.stringify({
+          ...current,
+          ...(form
+            ? {
+                plannedAt: form.plannedAt,
+                notes: form.notes,
+                color: form.color,
+              }
+            : {}),
+          kind: "developmentRelease",
+          status: "Concluída",
+          bugReports: current?.bugReports ?? [],
+        }),
+      },
+      pending === 0
+        ? "Versão concluída."
+        : pending === 1
+          ? "Versão e 1 tarefa concluídas."
+          : `Versão e ${pending} tarefas concluídas.`,
+    );
+    if (result) {
+      setEditingRelease(null);
+      setViewingRelease(null);
+    }
   };
 
   const saveColumns = async (columns: DevelopmentColumnOption[]) => {
@@ -717,6 +865,8 @@ export default function DevelopmentModule({
           busy={busy}
           onNewVersion={() => setEditingRelease("new")}
           onEditVersion={setEditingRelease}
+          taskCount={(release) => releaseItems(release).length}
+          onViewTasks={setViewingRelease}
         />
       ) : (
         <>
@@ -806,7 +956,7 @@ export default function DevelopmentModule({
                     onChange={(event) => setVersionFilter(event.target.value)}
                   >
                     <option value="all">Todas as versões</option>
-                    {releases.map((release) => (
+                    {activeReleases.map((release) => (
                       <option key={release.id} value={release.id}>
                         {release.title}
                         {readRelease(release.description)?.status
@@ -882,7 +1032,7 @@ export default function DevelopmentModule({
             colors={configured.processColors}
             releases={
               versionFilter === "all"
-                ? releases
+                ? activeReleases
                 : selectedRelease
                   ? [selectedRelease]
                   : []
@@ -897,6 +1047,12 @@ export default function DevelopmentModule({
             onMove={(item, stage, versionId) =>
               void moveCard(item, stage, versionId)
             }
+            onOpenRelease={(releaseId) =>
+              setViewingRelease(
+                activeReleases.find((release) => release.id === releaseId) ??
+                  null,
+              )
+            }
           />
           {selected && selectedDetail && (
             <DevelopmentDrawerV2
@@ -904,7 +1060,7 @@ export default function DevelopmentModule({
               stages={stages}
               item={selected}
               detail={withLiveSource(selectedDetail, taskModule)}
-              releases={releases}
+              releases={activeReleases}
               employees={employees}
               canEdit={canEdit}
               canDelete={canDelete}
@@ -923,12 +1079,48 @@ export default function DevelopmentModule({
           busy={busy}
           onClose={() => setEditingRelease(null)}
           onCreate={saveRelease}
+          pendingTasks={
+            editingRelease === "new" ? 0 : pendingTaskCount(editingRelease.id)
+          }
+          onConclude={(title, plannedAt, notes, color) =>
+            editingRelease === "new"
+              ? Promise.resolve()
+              : concludeRelease(editingRelease, {
+                  title,
+                  plannedAt,
+                  notes,
+                  color,
+                })
+          }
+        />
+      )}
+      {viewingRelease && (
+        <DevelopmentReleaseTasksModal
+          release={viewingRelease}
+          stages={stages}
+          items={releaseItems(viewingRelease)}
+          tasks={taskModule?.tasks ?? []}
+          pendingTasks={pendingTaskCount(viewingRelease.id)}
+          canManage={canManage}
+          busy={busy}
+          onClose={() => setViewingRelease(null)}
+          onOpen={(item) => {
+            setViewingRelease(null);
+            // A gaveta da demanda fica no board: sai das configurações para abri-la.
+            setSettingsTab(null);
+            open(item);
+          }}
+          onEdit={() => {
+            setEditingRelease(viewingRelease);
+            setViewingRelease(null);
+          }}
+          onConclude={() => void concludeRelease(viewingRelease)}
         />
       )}
       {movingPending && selectedRelease && (
         <MovePendingModal
           from={selectedRelease}
-          releases={releases}
+          releases={activeReleases}
           busy={busy}
           onClose={() => setMovingPending(false)}
           onMove={async (targetId) => {
@@ -967,6 +1159,8 @@ function DevelopmentSettings({
   busy,
   onNewVersion,
   onEditVersion,
+  taskCount,
+  onViewTasks,
 }: {
   tab: DevelopmentSettingsTab;
   onTab: (tab: DevelopmentSettingsTab) => void;
@@ -981,6 +1175,8 @@ function DevelopmentSettings({
   busy: boolean;
   onNewVersion: () => void;
   onEditVersion: (release: WorkItem) => void;
+  taskCount: (release: WorkItem) => number;
+  onViewTasks: (release: WorkItem) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -991,6 +1187,15 @@ function DevelopmentSettings({
     <section aria-labelledby="development-settings-title">
       <header className="page-header module-page-header">
         <div className="module-page-title">
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onBack}
+            aria-label="Voltar para Desenvolvimento"
+            title="Voltar para Desenvolvimento"
+          >
+            <ArrowLeft size={18} aria-hidden="true" />
+          </button>
           <span className="module-page-title-icon">
             <Settings size={21} aria-hidden="true" />
           </span>
@@ -999,11 +1204,6 @@ function DevelopmentSettings({
               Configurações de Desenvolvimento
             </h1>
           </div>
-        </div>
-        <div className="module-page-actions">
-          <button type="button" className="secondary-button" onClick={onBack}>
-            <ArrowLeft size={16} aria-hidden="true" /> Voltar
-          </button>
         </div>
       </header>
       <nav
@@ -1099,9 +1299,21 @@ function DevelopmentSettings({
                             : "Sem previsão definida"}
                         </small>
                       </span>
-                      <b className="status-pill">
+                      <b
+                        className={`status-pill ${detail?.status === "Concluída" ? "development-status-concluded" : ""}`}
+                      >
                         {detail?.status ?? "Planejada"}
                       </b>
+                      <button
+                        type="button"
+                        className="secondary-button development-view-tasks"
+                        onClick={() => onViewTasks(release)}
+                        aria-label={`Ver tarefas da versão ${release.title}`}
+                      >
+                        <ClipboardList size={15} aria-hidden="true" /> Ver
+                        tarefas
+                        <b>{taskCount(release)}</b>
+                      </button>
                       <button
                         type="button"
                         className="catalog-icon-button"
@@ -1503,6 +1715,7 @@ function ProcessView({
   onOpen,
   onDelete,
   onMove,
+  onOpenRelease,
 }: {
   columns: string[];
   colors?: Record<string, string>;
@@ -1515,6 +1728,7 @@ function ProcessView({
   onOpen: (item: WorkItem) => void;
   onDelete: (item: WorkItem) => void;
   onMove: (item: WorkItem, stage: string, versionId?: string) => void;
+  onOpenRelease?: (releaseId: string) => void;
 }) {
   const dragged = useRef<{ id: string; row: string; stage: string } | null>(
     null,
@@ -1646,15 +1860,48 @@ function ProcessView({
                 } as CSSProperties
               }
             >
-              <span className="development-version-dot" aria-hidden="true" />
-              <div>
-                <strong>
-                  {/^\d/.test(row.title) ? "Versão " + row.title : row.title}
-                </strong>
-                <small>
-                  {row.total} {row.total === 1 ? "demanda" : "demandas"}
-                </small>
-              </div>
+              {row.key.startsWith("release:") && onOpenRelease ? (
+                <button
+                  type="button"
+                  className="development-version-open"
+                  onClick={() =>
+                    onOpenRelease(row.key.slice("release:".length))
+                  }
+                  title="Ver tarefas da versão"
+                >
+                  <span
+                    className="development-version-dot"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong>
+                      {/^\d/.test(row.title)
+                        ? "Versão " + row.title
+                        : row.title}
+                    </strong>
+                    <small>
+                      {row.total} {row.total === 1 ? "demanda" : "demandas"}
+                    </small>
+                  </span>
+                </button>
+              ) : (
+                <>
+                  <span
+                    className="development-version-dot"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <strong>
+                      {/^\d/.test(row.title)
+                        ? "Versão " + row.title
+                        : row.title}
+                    </strong>
+                    <small>
+                      {row.total} {row.total === 1 ? "demanda" : "demandas"}
+                    </small>
+                  </div>
+                </>
+              )}
             </div>
             {columns.map((stage, index) => (
               <div
@@ -2264,6 +2511,194 @@ function DevelopmentDrawer({
   );
 }
 
+function DevelopmentReleaseTasksModal({
+  release,
+  stages,
+  items,
+  tasks,
+  pendingTasks,
+  canManage,
+  busy,
+  onClose,
+  onOpen,
+  onEdit,
+  onConclude,
+}: {
+  release: WorkItem;
+  stages: string[];
+  items: WorkItem[];
+  tasks: TaskModuleData["tasks"];
+  pendingTasks: number;
+  canManage: boolean;
+  busy: boolean;
+  onClose: () => void;
+  onOpen: (item: WorkItem) => void;
+  onEdit: () => void;
+  onConclude: () => void;
+}) {
+  const detail = readRelease(release.description);
+  const stageIndex = (item: WorkItem) => {
+    const index = stages.indexOf(
+      readDevelopment(item.description)?.processStage ?? "",
+    );
+    return index < 0 ? stages.length : index;
+  };
+  const sorted = [...items].sort(
+    (a, b) => stageIndex(a) - stageIndex(b) || a.title.localeCompare(b.title),
+  );
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(event) => event.currentTarget === event.target && onClose()}
+    >
+      <section
+        className="modal development-release-modal development-release-tasks"
+        role="dialog"
+        aria-modal="true"
+        aria-label={"Tarefas da versão " + release.title}
+      >
+        <div className="modal-head">
+          <div>
+            <span className="eyebrow">VERSÃO</span>
+            <h2>{release.title}</h2>
+            <p>
+              {detail?.plannedAt
+                ? "Previsão " + displayDate(detail.plannedAt)
+                : "Sem previsão definida"}
+              {" · "}
+              {detail?.status ?? "Planejada"}
+              {" · "}
+              {items.length} {items.length === 1 ? "demanda" : "demandas"}
+              {pendingTasks > 0 && ` · ${pendingTasks} em aberto`}
+            </p>
+          </div>
+          <button type="button" className="icon-button" onClick={onClose}>
+            <X size={19} />
+          </button>
+        </div>
+        <div className="form-grid">
+          {sorted.length === 0 ? (
+            <div className="wide development-release-empty">
+              <Empty text="Nenhuma demanda nesta versão." />
+            </div>
+          ) : (
+            <div className="wide development-release-task-table">
+              <div className="development-release-task-head" aria-hidden="true">
+                <span>Demanda</span>
+                <span>Entrega</span>
+                <span>Coluna</span>
+                <span>Status</span>
+              </div>
+              <ul className="development-release-task-list">
+                {sorted.map((item) => {
+                  const info = readDevelopment(item.description);
+                  const task = tasks.find((entry) => entry.id === item.id);
+                  const finished =
+                    Boolean(task?.completedAt) && !task?.cancelled;
+                  // Entrega: prazo do SLA quando existe, senão a data de entrega da tarefa.
+                  const dueRaw = task?.slaDueAt ?? task?.dueAt ?? null;
+                  const due = dueRaw ? new Date(dueRaw) : null;
+                  const overdue = Boolean(
+                    due &&
+                    !Number.isNaN(due.getTime()) &&
+                    !task?.completedAt &&
+                    !task?.cancelled &&
+                    due.getTime() < Date.now(),
+                  );
+                  const meta = [
+                    {
+                      label: "Responsável",
+                      value: task?.assigneeName ?? item.owner,
+                    },
+                    { label: "Criada por", value: task?.creatorName },
+                    {
+                      label: "Cliente",
+                      value: task?.customerName ?? item.customer_name,
+                    },
+                  ].filter((entry) => entry.value);
+                  return (
+                    <li key={item.id}>
+                      <button type="button" onClick={() => onOpen(item)}>
+                        <span className="development-release-task-main">
+                          <small>
+                            {info?.sourceProtocol}
+                            {task?.priorityName && (
+                              <em
+                                style={{
+                                  color: task.priorityColor || undefined,
+                                }}
+                              >
+                                {task.priorityName}
+                              </em>
+                            )}
+                          </small>
+                          <strong>{item.title}</strong>
+                          <span className="development-release-task-meta">
+                            {meta.length === 0
+                              ? "Sem responsável"
+                              : meta.map((entry) => (
+                                  <span key={entry.label}>
+                                    {entry.label}: <b>{entry.value}</b>
+                                  </span>
+                                ))}
+                          </span>
+                        </span>
+                        <span
+                          className={`development-release-task-due ${overdue ? "is-overdue" : ""}`}
+                        >
+                          <b>
+                            {due && !Number.isNaN(due.getTime())
+                              ? new Intl.DateTimeFormat("pt-BR", {
+                                  dateStyle: "short",
+                                }).format(due)
+                              : "Sem data"}
+                          </b>
+                          {overdue && <em>Atrasada</em>}
+                        </span>
+                        <span className="development-release-task-stage">
+                          {info?.processStage}
+                        </span>
+                        <span
+                          className={`status-pill ${finished ? "development-status-concluded" : ""}`}
+                        >
+                          {finished ? "Concluída" : item.status || "Em aberto"}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+          <div className="form-actions wide">
+            <button type="button" onClick={onClose}>
+              Fechar
+            </button>
+            {canManage && (
+              <>
+                <button type="button" onClick={onEdit} disabled={busy}>
+                  <Pencil size={15} /> Editar versão
+                </button>
+                {/* Versão já concluída só pode ser consultada ou editada. */}
+                {detail?.status !== "Concluída" && (
+                  <button
+                    type="button"
+                    className="development-conclude-button"
+                    onClick={onConclude}
+                    disabled={busy}
+                  >
+                    <CheckCircle2 size={16} /> Concluir versão
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function MovePendingModal({
   from,
   releases,
@@ -2350,6 +2785,8 @@ function DevelopmentReleaseModal({
   busy,
   onClose,
   onCreate,
+  pendingTasks,
+  onConclude,
 }: {
   release?: WorkItem;
   busy: boolean;
@@ -2359,6 +2796,13 @@ function DevelopmentReleaseModal({
     plannedAt: string,
     notes: string,
     status: DevelopmentRelease["status"],
+    color: string,
+  ) => Promise<void>;
+  pendingTasks: number;
+  onConclude: (
+    title: string,
+    plannedAt: string,
+    notes: string,
     color: string,
   ) => Promise<void>;
 }) {
@@ -2427,6 +2871,9 @@ function DevelopmentReleaseModal({
             Status da versão
             <select
               value={status}
+              className={
+                status === "Concluída" ? "development-status-concluded" : ""
+              }
               onChange={(event) =>
                 setStatus(event.target.value as DevelopmentRelease["status"])
               }
@@ -2436,6 +2883,7 @@ function DevelopmentReleaseModal({
               <option>Liberada</option>
               <option>Em produção</option>
               <option>Suspensa</option>
+              <option>Concluída</option>
             </select>
           </label>
           <fieldset className="wide development-release-color">
@@ -2460,6 +2908,16 @@ function DevelopmentReleaseModal({
             <button type="button" onClick={onClose}>
               Cancelar
             </button>
+            {release && !(status === "Concluída" && pendingTasks === 0) && (
+              <button
+                type="button"
+                className="development-conclude-button"
+                disabled={busy || !title.trim() || !plannedAt}
+                onClick={() => void onConclude(title, plannedAt, notes, color)}
+              >
+                <CheckCircle2 size={16} /> Concluir versão
+              </button>
+            )}
             <button
               className="primary-button compact-save"
               disabled={busy || !title.trim() || !plannedAt}
@@ -2516,7 +2974,6 @@ function DevelopmentDrawerV2({
   const [points, setPoints] = useState(detail.releaseNotes ?? "");
   const [comment, setComment] = useState("");
   const [evidenceText, setEvidenceText] = useState("");
-  const [showVersionPicker, setShowVersionPicker] = useState(false);
   const editSectionRef = useRef<HTMLElement | null>(null);
   const save = (next: DevelopmentData, message: string) =>
     void onSave(item, stamp(next, message, user.displayName), message);
@@ -2726,15 +3183,53 @@ function DevelopmentDrawerV2({
             </section>
           )}
           {canEdit && detail.processStage !== "Aguardando triagem" && (
-            <section ref={editSectionRef} className="development-actions">
+            <section
+              ref={editSectionRef}
+              className="development-actions development-publication"
+            >
               <h3>Publicação</h3>
-              <div className="lead-control-grid">
+              <div className="development-publication-fields">
                 <label>
                   Versão vinculada
-                  <input
-                    readOnly
-                    value={version || "Nenhuma versão selecionada"}
-                  />
+                  <select
+                    value={
+                      releases.find((release) =>
+                        detail.versionId
+                          ? release.id === detail.versionId
+                          : release.title === detail.versionName,
+                      )?.id ?? ""
+                    }
+                    disabled={busy}
+                    onChange={(event) => {
+                      // Só vincula a versão: a demanda continua na coluna em que está.
+                      const release = releases.find(
+                        (entry) => entry.id === event.target.value,
+                      );
+                      setVersion(release?.title ?? "");
+                      save(
+                        {
+                          ...detail,
+                          versionId: release?.id,
+                          versionName: release?.title ?? "",
+                          documentationUrl: doc,
+                          releaseNotes: points,
+                        },
+                        release
+                          ? `Versão ${release.title} vinculada à demanda.`
+                          : "Versão removida da demanda.",
+                      );
+                    }}
+                  >
+                    <option value="">Sem versão</option>
+                    {releases.map((release) => (
+                      <option value={release.id} key={release.id}>
+                        {release.title}
+                        {readRelease(release.description)?.status
+                          ? ` · ${readRelease(release.description)?.status}`
+                          : ""}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label>
                   Documentação
@@ -2744,7 +3239,7 @@ function DevelopmentDrawerV2({
                     placeholder="https://..."
                   />
                 </label>
-                <label className="wide">
+                <label className="development-publication-wide">
                   Pontos da versão
                   <textarea
                     value={points}
@@ -2754,14 +3249,35 @@ function DevelopmentDrawerV2({
                   />
                 </label>
               </div>
-              <div className="drawer-actions">
-                <button
-                  className="secondary-button"
-                  disabled={busy || releases.length === 0}
-                  onClick={() => setShowVersionPicker(true)}
-                >
-                  <Tag size={15} /> Subir versão
-                </button>
+              {releases.length === 0 && (
+                <small>
+                  Cadastre uma versão na etapa Versão antes de publicar.
+                </small>
+              )}
+              <footer className="development-publication-footer">
+                {detail.versionName ? (
+                  <label className="checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={detail.tested ?? false}
+                      onChange={(event) =>
+                        save(
+                          {
+                            ...detail,
+                            tested: event.target.checked,
+                            testComment: detail.testComment ?? "",
+                          },
+                          event.target.checked
+                            ? `Versão testada por ${user.displayName}.`
+                            : "Teste da versão reaberto.",
+                        )
+                      }
+                    />{" "}
+                    Marcar como testada por {user.displayName}
+                  </label>
+                ) : (
+                  <span />
+                )}
                 <button
                   className="primary-button"
                   disabled={busy || !detail.versionName}
@@ -2778,33 +3294,7 @@ function DevelopmentDrawerV2({
                 >
                   <Rocket size={15} /> Já em produção
                 </button>
-              </div>
-              {releases.length === 0 && (
-                <small>
-                  Cadastre uma versão na etapa Versão antes de publicar.
-                </small>
-              )}
-              {detail.versionName && (
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={detail.tested ?? false}
-                    onChange={(event) =>
-                      save(
-                        {
-                          ...detail,
-                          tested: event.target.checked,
-                          testComment: detail.testComment ?? "",
-                        },
-                        event.target.checked
-                          ? `Versão testada por ${user.displayName}.`
-                          : "Teste da versão reaberto.",
-                      )
-                    }
-                  />{" "}
-                  Marcar como testada por {user.displayName}
-                </label>
-              )}
+              </footer>
             </section>
           )}
           {detail.processStage !== "Aguardando triagem" && (
@@ -2923,29 +3413,6 @@ function DevelopmentDrawerV2({
           deleteAttachment={async () => false}
         />
       )}{" "}
-      {showVersionPicker && (
-        <DevelopmentVersionPicker
-          releases={releases}
-          selected={version}
-          busy={busy}
-          onClose={() => setShowVersionPicker(false)}
-          onPublish={(selectedVersion) => {
-            setVersion(selectedVersion);
-            save(
-              {
-                ...detail,
-                processStage: "Em validação",
-                versionName: selectedVersion,
-                documentationUrl: doc,
-                releaseNotes: points,
-                versionState: "Em validação",
-              },
-              `Versão ${selectedVersion} enviada para teste.`,
-            );
-            setShowVersionPicker(false);
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -3111,80 +3578,6 @@ function DevelopmentEvidenceChecklist({
         )}
       </div>
     </section>
-  );
-}
-
-function DevelopmentVersionPicker({
-  releases,
-  selected,
-  busy,
-  onClose,
-  onPublish,
-}: {
-  releases: WorkItem[];
-  selected: string;
-  busy: boolean;
-  onClose: () => void;
-  onPublish: (version: string) => void;
-}) {
-  const [value, setValue] = useState(selected);
-  return (
-    <div
-      className="modal-backdrop nested-modal development-version-picker"
-      onMouseDown={(event) => event.currentTarget === event.target && onClose()}
-    >
-      <section className="modal development-release-modal">
-        <div className="modal-head">
-          <div>
-            <span className="eyebrow">PUBLICAÇÃO</span>
-            <h2>Selecionar versão</h2>
-            <p>
-              Escolha em qual versão cadastrada esta entrega será
-              disponibilizada para testes.
-            </p>
-          </div>
-          <button type="button" className="icon-button" onClick={onClose}>
-            <X size={19} />
-          </button>
-        </div>
-        <div className="form-grid">
-          <label className="wide">
-            Versão cadastrada *
-            <select
-              value={value}
-              onChange={(event) => setValue(event.target.value)}
-              autoFocus
-            >
-              <option value="">Selecionar versão...</option>
-              {releases
-                .filter((release) =>
-                  ["Planejada", "Em validação"].includes(
-                    readRelease(release.description)?.status || "Planejada",
-                  ),
-                )
-                .map((release) => (
-                  <option value={release.title} key={release.id}>
-                    {release.title}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <div className="form-actions wide">
-            <button type="button" onClick={onClose}>
-              Cancelar
-            </button>
-            <button
-              type="button"
-              className="primary-button"
-              disabled={busy || !value}
-              onClick={() => onPublish(value)}
-            >
-              <Tag size={15} /> Confirmar e subir versão
-            </button>
-          </div>
-        </div>
-      </section>
-    </div>
   );
 }
 

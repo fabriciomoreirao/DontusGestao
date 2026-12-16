@@ -97,7 +97,6 @@ import TaskTransferModal from "@/app/TaskTransferModal";
 import {
   availableTaskDepartments,
   taskAssigneesForDepartment,
-  taskBoardDefaultDepartment,
   taskViewingDepartments,
   initialTaskStatuses,
   taskInitialSelection,
@@ -136,11 +135,13 @@ const developmentStageLabel = (task: { developmentStage?: string }) =>
   `Desenvolvimento · ${task.developmentStage}`;
 
 // Versões cadastradas em Desenvolvimento (itens de TI marcados como developmentRelease).
+// As concluídas não recebem mais tarefas.
 const developmentReleasesOf = (items: LinkedDevelopmentItem[]) =>
   items.filter((item) => {
     try {
+      const detail = JSON.parse(item.description || "{}");
       return (
-        JSON.parse(item.description || "{}")?.kind === "developmentRelease"
+        detail?.kind === "developmentRelease" && detail.status !== "Concluída"
       );
     } catch {
       return false;
@@ -531,13 +532,8 @@ export default function TasksModule({
       )
       .map((task) => task.currentDepartmentId),
   );
-  const selectedDepartment =
-    department ??
-    taskBoardDefaultDepartment(
-      availableDepartments,
-      user.department,
-      currentCollaborator?.active ? currentCollaborator.departmentIds : [],
-    );
+  // Only the assignee comes pre-selected: a default sector hid the user's tasks from other sectors.
+  const selectedDepartment = department ?? "";
   const departmentFilter = availableDepartments.some(
     (item) => item.id === selectedDepartment,
   )

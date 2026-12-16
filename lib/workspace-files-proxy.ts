@@ -52,7 +52,12 @@ export async function workspaceFilesProxy(
       } as RequestInit,
     );
     const outgoing = new Headers(response.headers);
-    outgoing.set("cache-control", "private, no-store");
+    // The API decides: images may stay in the browser cache, documents stay no-store.
+    const cacheControl = response.headers.get("cache-control");
+    outgoing.set(
+      "cache-control",
+      response.ok && cacheControl?.startsWith("private") ? cacheControl : "private, no-store",
+    );
     outgoing.delete("content-encoding");
     return new Response(response.body, {
       status: response.status,
