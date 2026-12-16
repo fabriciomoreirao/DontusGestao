@@ -1278,6 +1278,17 @@ public sealed class TaskServiceTests
 
         // Já não há tarefas abertas: não conclui nada de novo.
         Assert.Equal(0, await s.Service.CompleteDevelopmentVersionAsync(new(s.Release.Id), s.Admin));
+
+        // Versão concluída não recebe mais tarefas.
+        s.Release.Description = "{\"kind\":\"developmentRelease\",\"status\":\"Concluída\"}";
+        await db.SaveChangesAsync();
+        var department = await db.TaskDepartments.SingleAsync(x => x.Name == TaskService.DevelopmentDepartmentName);
+        var created = await s.Service.CreateAsync(NewTask("Outra entrega", (await db.TaskTypes.SingleAsync()).Id, department.Id), s.Admin);
+        var other = await db.CorporateTasks.SingleAsync(x => x.Id == created.Id);
+        var error = await Assert.ThrowsAsync<DomainException>(() => s.Service.SendToDevelopmentAsync(
+            new(other.Id, s.Release.Id, null, null, other.Version), s.CoordinatorActor));
+        Assert.Contains("concluída", error.Message);
+        Assert.Equal(0, await s.Service.CompleteDevelopmentVersionAsync(new(s.Release.Id), s.Admin));
     }
 
     private static CreateCorporateTaskCommand NewTask(string title, Guid typeId, Guid departmentId) =>
