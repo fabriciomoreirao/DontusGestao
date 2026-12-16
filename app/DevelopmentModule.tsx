@@ -604,6 +604,16 @@ export default function DevelopmentModule({
     return result;
   };
   const canDelete = canEdit;
+  // Tarefas da versão que ainda não foram concluídas nem canceladas em Tarefas.
+  const pendingTaskCount = (versionId: string) =>
+    (taskModule?.tasks ?? []).filter(
+      (task) =>
+        task.isDevelopment &&
+        task.developmentStage &&
+        task.developmentVersionId === versionId &&
+        !task.completedAt &&
+        !task.cancelled,
+    ).length;
   const saveRelease = async (
     title: string,
     plannedAt: string,
@@ -654,6 +664,29 @@ export default function DevelopmentModule({
           "Versão cadastrada com sucesso.",
         );
     if (result) setEditingRelease(null);
+  };
+  // Concluir a versão: conclui as tarefas que ainda estão abertas nela e marca a versão em produção.
+  const concludeRelease = async (
+    title: string,
+    plannedAt: string,
+    notes: string,
+    color: string,
+  ) => {
+    if (!editingRelease || editingRelease === "new") return;
+    const pending = pendingTaskCount(editingRelease.id);
+    if (pending > 0) {
+      const done = await operate(
+        {
+          action: "completeDevelopmentVersion",
+          developmentVersionId: editingRelease.id,
+        },
+        pending === 1
+          ? "1 tarefa concluída com a versão."
+          : `${pending} tarefas concluídas com a versão.`,
+      );
+      if (!done) return;
+    }
+    await saveRelease(title, plannedAt, notes, "Em produção", color);
   };
 
   const saveColumns = async (columns: DevelopmentColumnOption[]) => {
@@ -923,6 +956,10 @@ export default function DevelopmentModule({
           busy={busy}
           onClose={() => setEditingRelease(null)}
           onCreate={saveRelease}
+          pendingTasks={
+            editingRelease === "new" ? 0 : pendingTaskCount(editingRelease.id)
+          }
+          onConclude={concludeRelease}
         />
       )}
       {movingPending && selectedRelease && (
@@ -2350,6 +2387,8 @@ function DevelopmentReleaseModal({
   busy,
   onClose,
   onCreate,
+  pendingTasks,
+  onConclude,
 }: {
   release?: WorkItem;
   busy: boolean;
@@ -2361,7 +2400,15 @@ function DevelopmentReleaseModal({
     status: DevelopmentRelease["status"],
     color: string,
   ) => Promise<void>;
+  pendingTasks: number;
+  onConclude: (
+    title: string,
+    plannedAt: string,
+    notes: string,
+    color: string,
+  ) => Promise<void>;
 }) {
+  const [confirmingConclude, setConfirmingConclude] = useState(false);
   const initial = release ? readRelease(release.description) : null;
   const [title, setTitle] = useState(release?.title ?? "");
   const [plannedAt, setPlannedAt] = useState(
@@ -2456,10 +2503,55 @@ function DevelopmentReleaseModal({
               placeholder="Resumo da versão e pontos previstos."
             />
           </label>
+          {confirmingConclude && pendingTasks > 0 && (
+            <div className="wide development-conclude-warning" role="alert">
+              <b>
+                Esta versão ainda tem {pendingTasks}{" "}
+                {pendingTasks === 1 ? "tarefa em aberto" : "tarefas em aberto"}.
+              </b>
+              <p>
+                Concluir versão e tarefas? As tarefas vão para a última coluna e
+                são concluídas em Tarefas, e quem abriu cada uma é avisado.
+              </p>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingConclude(false)}
+                  disabled={busy}
+                >
+                  Voltar
+                </button>
+                <button
+                  type="button"
+                  className="primary-button compact-save"
+                  disabled={busy}
+                  onClick={() =>
+                    void onConclude(title, plannedAt, notes, color)
+                  }
+                >
+                  <CheckCircle2 size={16} /> Concluir versão e tarefas
+                </button>
+              </div>
+            </div>
+          )}
           <div className="form-actions wide">
             <button type="button" onClick={onClose}>
               Cancelar
             </button>
+            {release && !(status === "Em produção" && pendingTasks === 0) && (
+              <button
+                type="button"
+                className="development-conclude-button"
+                disabled={busy || !title.trim() || !plannedAt}
+                onClick={() =>
+                  pendingTasks > 0
+                    ? setConfirmingConclude(true)
+                    : void onConclude(title, plannedAt, notes, color)
+                }
+              >
+                <CheckCircle2 size={16} /> Concluir versão
+              </button>
+            )}
             <button
               className="primary-button compact-save"
               disabled={busy || !title.trim() || !plannedAt}

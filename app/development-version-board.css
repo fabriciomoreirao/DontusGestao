@@ -410,3 +410,32 @@
     flex-basis: 100%;
   }
 }
+
+.development-conclude-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  border-color: #16a34a;
+  color: #15803d;
+}
+
+.development-conclude-warning {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid #f59e0b;
+  border-radius: 12px;
+  background: #fffbeb;
+  color: #78350f;
+}
+
+.development-conclude-warning p {
+  margin: 0;
+}
+
+.development-conclude-warning > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}

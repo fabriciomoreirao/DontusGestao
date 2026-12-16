@@ -898,6 +898,59 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
     }
 
     /// <summary>
+    /// Conclusão da versão: leva à última coluna as tarefas ainda abertas dela e conclui cada uma em Tarefas
+    /// (status final do setor), avisando quem abriu e os demais interessados. Como a conclusão em lote dispensa
+    /// a aprovação, só quem gerencia tarefas pode fazer. Devolve quantas tarefas foram concluídas.
+    /// </summary>
+    public async Task<int> CompleteDevelopmentVersionAsync(CompleteDevelopmentVersionCommand command, ActorContext actor, CancellationToken cancellationToken = default)
+    {
+        var user = await GetActorUserAsync(actor, cancellationToken);
+        if (!actor.HasPermission("tasks", "manage"))
+            throw new DomainException("Somente quem gerencia tarefas pode concluir as tarefas de uma versão.", 403);
+        await RequireReleaseNameAsync(command.VersionId, cancellationToken);
+        var tasks = await db.CorporateTasks.Where(task => task.DevelopmentVersionId == command.VersionId
+            && task.DevelopmentStage != "" && task.CompletedAt == null && !task.Cancelled).ToListAsync(cancellationToken);
+        if (tasks.Count == 0) return 0;
+        var finals = (await db.TaskStatuses.AsNoTracking().Where(x => x.Active && x.IsFinal).ToListAsync(cancellationToken))
+            .Where(x => !x.Name.Contains("cancel", StringComparison.OrdinalIgnoreCase) && !x.RequiresJustification)
+            .OrderBy(x => x.DisplayOrder).ToList();
+        var plan = new List<(CorporateTask Task, TaskStatusEntity Status)>();
+        foreach (var task in tasks)
+        {
+            var status = finals.FirstOrDefault(x => x.DepartmentId == task.CurrentDepartmentId)
+                ?? finals.FirstOrDefault(x => x.DepartmentId == null)
+                ?? throw new DomainException($"Não há um status de conclusão configurado para a tarefa #{task.Number}.");
+            if (string.IsNullOrWhiteSpace(task.Description))
+                throw new DomainException($"A tarefa #{task.Number} não pode ser concluída sem descrição.");
+            plan.Add((task, status));
+        }
+        var lastStage = await DevelopmentLastStageAsync(cancellationToken);
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (task, status) in plan)
+        {
+            var previousStage = task.DevelopmentStage;
+            var previousStatus = task.StatusId;
+            if (!string.Equals(previousStage, lastStage, StringComparison.Ordinal))
+            {
+                task.DevelopmentStage = lastStage;
+                AddHistory(task.Id, user.Id, "development_moved", $"Desenvolvimento movido para {lastStage} na conclusão da versão",
+                    new { DevelopmentStage = previousStage }, new { task.DevelopmentStage });
+            }
+            task.StatusId = status.Id;
+            task.CompletedAt = now;
+            task.UpdatedAt = now;
+            task.Version++;
+            await UpdatePauseStateAsync(task, status.Id, cancellationToken);
+            AddHistory(task.Id, user.Id, "completed", $"Status alterado para {status.Name} na conclusão da versão",
+                new { StatusId = previousStatus }, new { StatusId = status.Id });
+            await NotifyInterestedAsync(task, user.Id, "status_changed", $"A tarefa #{task.Number} mudou para {status.Name}.", cancellationToken);
+            await NotifyCompletedAsync(task, user.Id, cancellationToken);
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        return plan.Count;
+    }
+
+    /// <summary>
     /// O coordenador de TI, depois de validar a tarefa, envia a própria tarefa para o dev board da versão
     /// escolhida, na primeira coluna. O responsável do desenvolvimento é opcional. A tarefa não é copiada
     /// nem concluída e continua em Tarefas.
