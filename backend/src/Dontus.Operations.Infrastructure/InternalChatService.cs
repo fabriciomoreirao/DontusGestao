@@ -133,7 +133,7 @@ public sealed class InternalChatService(
                 ? room.Name
                 : directPartner?.DisplayName ?? "Conversa privada";
             var displayPhoto = room.IsGroup
-                ? (string.IsNullOrEmpty(room.PhotoDataUrl) ? "" : $"/api/internal-chat-photos/room/{room.Id}?v={room.UpdatedAt.ToUnixTimeMilliseconds()}")
+                ? (string.IsNullOrEmpty(room.PhotoDataUrl) ? "" : $"/api/internal-chat-photos/room/{room.Id}?v={room.UpdatedAt.ToUnixTimeMilliseconds()}&t={ImageThumbnails.Revision}")
                 : (directPartner is null ? "" : userPhotos.GetValueOrDefault(directPartner.Id, ""));
             var allRoomMessages = messagesByRoom[room.Id]
                 .OrderBy(message => message.CreatedAt)

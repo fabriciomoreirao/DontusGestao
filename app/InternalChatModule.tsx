@@ -2701,9 +2701,9 @@ const MessageBubble = memo(function MessageBubble({
                 })
               }
             >
-              {/* Thumbnail in the history (bubble is at most 360px); the preview opens the original. */}
+              {/* Thumbnail in the history (bubble is at most 360px, 768 keeps it sharp on 2x screens); the preview opens the original. */}
               <img
-                src={`${fileUrl}?w=640`}
+                src={`${fileUrl}?w=768&t=2`}
                 alt={message.fileName || "Imagem enviada"}
                 loading="lazy"
                 decoding="async"

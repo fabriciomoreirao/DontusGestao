@@ -25,10 +25,11 @@ export async function GET(
     .get("cookie")
     ?.match(/(?:^|;\s*)dontus_session=([^;]+)/)?.[1];
   if (session) headers.set("x-local-session", decodeURIComponent(session));
-  // ?v= versions the photo (the API caches it for a year when present); ?w= picks the thumbnail size.
+  // ?v= versions the photo (the API caches it for a year when present); ?w= picks the thumbnail size;
+  // ?t= is the thumbnail revision, so browsers refetch when the generator changes.
   const query = new URLSearchParams();
   const incoming = new URL(request.url).searchParams;
-  for (const name of ["v", "w"]) {
+  for (const name of ["v", "w", "t"]) {
     const value = incoming.get(name);
     if (value && /^\d{1,16}$/.test(value)) query.set(name, value);
   }
