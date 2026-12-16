@@ -1252,6 +1252,45 @@ public sealed class TaskServiceTests
         Assert.False(await db.WorkItems.AnyAsync(x => x.Id == s.Release.Id));
     }
 
+    [Fact]
+    public async Task Completing_a_version_moves_open_tasks_to_the_last_column_and_completes_them()
+    {
+        await using var db = CreateContext(); var s = await DevelopmentScenarioAsync(db);
+        await s.Service.SendToDevelopmentAsync(new(s.Task.Id, s.Release.Id, null, null, s.Task.Version), s.CoordinatorActor);
+
+        // Concluir em lote dispensa a aprovação: só quem gerencia tarefas pode.
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() =>
+            s.Service.CompleteDevelopmentVersionAsync(new(s.Release.Id), s.DeveloperActor))).StatusCode);
+        await Assert.ThrowsAsync<DomainException>(() =>
+            s.Service.CompleteDevelopmentVersionAsync(new(Guid.NewGuid()), s.Admin));
+        Assert.Null(s.Task.CompletedAt);
+
+        Assert.Equal(1, await s.Service.CompleteDevelopmentVersionAsync(new(s.Release.Id), s.Admin));
+
+        Assert.NotNull(s.Task.CompletedAt);
+        Assert.False(s.Task.Cancelled);
+        Assert.Equal("Em produção", s.Task.DevelopmentStage);
+        var status = await db.TaskStatuses.SingleAsync(x => x.Id == s.Task.StatusId);
+        Assert.True(status.IsFinal);
+        var history = await db.TaskHistory.Where(x => x.TaskId == s.Task.Id).ToArrayAsync();
+        Assert.Contains(history, x => x.EventType == "development_moved");
+        Assert.Contains(history, x => x.EventType == "completed");
+
+        // Já não há tarefas abertas: não conclui nada de novo.
+        Assert.Equal(0, await s.Service.CompleteDevelopmentVersionAsync(new(s.Release.Id), s.Admin));
+
+        // Versão concluída não recebe mais tarefas.
+        s.Release.Description = "{\"kind\":\"developmentRelease\",\"status\":\"Concluída\"}";
+        await db.SaveChangesAsync();
+        var department = await db.TaskDepartments.SingleAsync(x => x.Name == TaskService.DevelopmentDepartmentName);
+        var created = await s.Service.CreateAsync(NewTask("Outra entrega", (await db.TaskTypes.SingleAsync()).Id, department.Id), s.Admin);
+        var other = await db.CorporateTasks.SingleAsync(x => x.Id == created.Id);
+        var error = await Assert.ThrowsAsync<DomainException>(() => s.Service.SendToDevelopmentAsync(
+            new(other.Id, s.Release.Id, null, null, other.Version), s.CoordinatorActor));
+        Assert.Contains("concluída", error.Message);
+        Assert.Equal(0, await s.Service.CompleteDevelopmentVersionAsync(new(s.Release.Id), s.Admin));
+    }
+
     private static CreateCorporateTaskCommand NewTask(string title, Guid typeId, Guid departmentId) =>
         new(title, "Descrição", typeId, null, null, departmentId, departmentId, null, null, null, null, "5511999990000", null, null, null, null, false, [], []);
 

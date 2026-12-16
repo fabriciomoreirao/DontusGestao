@@ -116,6 +116,7 @@ public sealed record SendTaskToDevelopmentCommand(Guid TaskId, Guid VersionId, G
 public sealed record ChangeTaskDevelopmentVersionCommand(Guid TaskId, Guid VersionId, long Version);
 public sealed record RemoveTaskFromDevelopmentCommand(Guid TaskId, long Version);
 public sealed record MoveDevelopmentTasksCommand(Guid FromVersionId, Guid ToVersionId);
+public sealed record CompleteDevelopmentVersionCommand(Guid VersionId);
 
 public sealed record UpdateCorporateTaskCommand(
     Guid TaskId, string Title, string Description, Guid TypeId, Guid? CustomerId,
@@ -200,6 +201,8 @@ public interface ITaskService
     Task ChangeDevelopmentVersionAsync(ChangeTaskDevelopmentVersionCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task RemoveFromDevelopmentAsync(RemoveTaskFromDevelopmentCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task MoveDevelopmentTasksAsync(MoveDevelopmentTasksCommand command, ActorContext actor, CancellationToken cancellationToken = default);
+    /// <summary>Conclui as tarefas ainda abertas da versão e devolve quantas foram concluídas.</summary>
+    Task<int> CompleteDevelopmentVersionAsync(CompleteDevelopmentVersionCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task DeleteAsync(DeleteCorporateTaskCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task<Guid> AddCommentAsync(AddTaskCommentCommand command, ActorContext actor, CancellationToken cancellationToken = default);
     Task PublishCommentAsync(Guid taskId, Guid commentId, ActorContext actor, CancellationToken cancellationToken = default);

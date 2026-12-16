@@ -832,11 +832,27 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         throw new DomainException("Você não tem permissão para alterar o dev board.", 403);
     }
 
-    private async Task<string> RequireReleaseNameAsync(Guid versionId, CancellationToken cancellationToken) =>
-        await db.WorkItems.Where(item => item.Id == versionId && item.Module == "ti"
+    /// <summary>Nome da versão do dev board. Versão concluída não recebe tarefas, salvo quando permitido.</summary>
+    private async Task<string> RequireReleaseNameAsync(Guid versionId, CancellationToken cancellationToken, bool allowConcluded = false)
+    {
+        var release = await db.WorkItems.Where(item => item.Id == versionId && item.Module == "ti"
                 && item.Description.Contains("developmentRelease"))
-            .Select(item => item.Title).SingleOrDefaultAsync(cancellationToken)
-        ?? throw new DomainException("Selecione uma versão de desenvolvimento válida.");
+            .Select(item => new { item.Title, item.Description }).SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("Selecione uma versão de desenvolvimento válida.");
+        if (!allowConcluded && IsConcludedRelease(release.Description))
+            throw new DomainException($"A versão {release.Title} já foi concluída. Escolha outra versão.");
+        return release.Title;
+    }
+
+    private static bool IsConcludedRelease(string description)
+    {
+        try
+        {
+            return System.Text.Json.JsonDocument.Parse(description).RootElement.TryGetProperty("status", out var status)
+                && status.ValueKind == System.Text.Json.JsonValueKind.String && status.GetString() == "Concluída";
+        }
+        catch (System.Text.Json.JsonException) { return false; }
+    }
 
     public async Task ChangeDevelopmentVersionAsync(ChangeTaskDevelopmentVersionCommand command, ActorContext actor, CancellationToken cancellationToken = default)
     {
@@ -881,7 +897,7 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         await RequireDevelopmentTeamAsync(user, actor, cancellationToken);
         if (command.FromVersionId == command.ToVersionId)
             throw new DomainException("Selecione uma versão de destino diferente da origem.");
-        await RequireReleaseNameAsync(command.FromVersionId, cancellationToken);
+        await RequireReleaseNameAsync(command.FromVersionId, cancellationToken, allowConcluded: true);
         var targetName = await RequireReleaseNameAsync(command.ToVersionId, cancellationToken);
         var tasks = await db.CorporateTasks.Where(task => task.DevelopmentVersionId == command.FromVersionId
             && task.DevelopmentStage != "" && task.CompletedAt == null && !task.Cancelled).ToListAsync(cancellationToken);
@@ -895,6 +911,61 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
                 new { DevelopmentVersionId = command.FromVersionId }, new { DevelopmentVersionId = command.ToVersionId });
         }
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Conclusão da versão: leva à última coluna as tarefas ainda abertas dela e conclui cada uma em Tarefas
+    /// (status final do setor), avisando quem abriu e os demais interessados. Como a conclusão em lote dispensa
+    /// a aprovação, só quem gerencia tarefas pode fazer. Devolve quantas tarefas foram concluídas.
+    /// </summary>
+    public async Task<int> CompleteDevelopmentVersionAsync(CompleteDevelopmentVersionCommand command, ActorContext actor, CancellationToken cancellationToken = default)
+    {
+        var user = await GetActorUserAsync(actor, cancellationToken);
+        await RequireDevelopmentTeamAsync(user, actor, cancellationToken);
+        await RequireReleaseNameAsync(command.VersionId, cancellationToken, allowConcluded: true);
+        var tasks = await db.CorporateTasks.Where(task => task.DevelopmentVersionId == command.VersionId
+            && task.DevelopmentStage != "" && task.CompletedAt == null && !task.Cancelled).ToListAsync(cancellationToken);
+        // Versão sem tarefas abertas: só a versão é concluída, sem exigir gerência de tarefas.
+        if (tasks.Count == 0) return 0;
+        if (!actor.HasPermission("tasks", "manage"))
+            throw new DomainException("Somente quem gerencia tarefas pode concluir as tarefas de uma versão.", 403);
+        var finals = (await db.TaskStatuses.AsNoTracking().Where(x => x.Active && x.IsFinal).ToListAsync(cancellationToken))
+            .Where(x => !x.Name.Contains("cancel", StringComparison.OrdinalIgnoreCase) && !x.RequiresJustification)
+            .OrderBy(x => x.DisplayOrder).ToList();
+        var plan = new List<(CorporateTask Task, TaskStatusEntity Status)>();
+        foreach (var task in tasks)
+        {
+            var status = finals.FirstOrDefault(x => x.DepartmentId == task.CurrentDepartmentId)
+                ?? finals.FirstOrDefault(x => x.DepartmentId == null)
+                ?? throw new DomainException($"Não há um status de conclusão configurado para a tarefa #{task.Number}.");
+            if (string.IsNullOrWhiteSpace(task.Description))
+                throw new DomainException($"A tarefa #{task.Number} não pode ser concluída sem descrição.");
+            plan.Add((task, status));
+        }
+        var lastStage = await DevelopmentLastStageAsync(cancellationToken);
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (task, status) in plan)
+        {
+            var previousStage = task.DevelopmentStage;
+            var previousStatus = task.StatusId;
+            if (!string.Equals(previousStage, lastStage, StringComparison.Ordinal))
+            {
+                task.DevelopmentStage = lastStage;
+                AddHistory(task.Id, user.Id, "development_moved", $"Desenvolvimento movido para {lastStage} na conclusão da versão",
+                    new { DevelopmentStage = previousStage }, new { task.DevelopmentStage });
+            }
+            task.StatusId = status.Id;
+            task.CompletedAt = now;
+            task.UpdatedAt = now;
+            task.Version++;
+            await UpdatePauseStateAsync(task, status.Id, cancellationToken);
+            AddHistory(task.Id, user.Id, "completed", $"Status alterado para {status.Name} na conclusão da versão",
+                new { StatusId = previousStatus }, new { StatusId = status.Id });
+            await NotifyInterestedAsync(task, user.Id, "status_changed", $"A tarefa #{task.Number} mudou para {status.Name}.", cancellationToken);
+            await NotifyCompletedAsync(task, user.Id, cancellationToken);
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        return plan.Count;
     }
 
     /// <summary>
@@ -917,10 +988,7 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
             throw new DomainException("Tarefas concluídas ou canceladas não podem ser enviadas para Desenvolvimento.");
         if (task.DevelopmentStage.Length > 0)
             throw new DomainException("Esta tarefa já está no dev board.");
-        var versionName = await db.WorkItems.Where(item => item.Id == command.VersionId && item.Module == "ti"
-                && item.Description.Contains("developmentRelease"))
-            .Select(item => item.Title).SingleOrDefaultAsync(cancellationToken)
-            ?? throw new DomainException("Selecione uma versão de desenvolvimento válida.");
+        var versionName = await RequireReleaseNameAsync(command.VersionId, cancellationToken);
         string? assigneeName = null;
         if (command.AssigneeUserId.HasValue)
         {

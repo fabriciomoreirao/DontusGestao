@@ -135,11 +135,13 @@ const developmentStageLabel = (task: { developmentStage?: string }) =>
   `Desenvolvimento · ${task.developmentStage}`;
 
 // Versões cadastradas em Desenvolvimento (itens de TI marcados como developmentRelease).
+// As concluídas não recebem mais tarefas.
 const developmentReleasesOf = (items: LinkedDevelopmentItem[]) =>
   items.filter((item) => {
     try {
+      const detail = JSON.parse(item.description || "{}");
       return (
-        JSON.parse(item.description || "{}")?.kind === "developmentRelease"
+        detail?.kind === "developmentRelease" && detail.status !== "Concluída"
       );
     } catch {
       return false;

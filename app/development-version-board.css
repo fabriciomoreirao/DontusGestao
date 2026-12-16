@@ -410,3 +410,298 @@
     flex-basis: 100%;
   }
 }
+
+.form-actions .development-conclude-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  border: 1px solid #16a34a;
+  background: #16a34a;
+  color: #fff;
+  font-weight: 700;
+}
+
+.form-actions .development-conclude-button:hover:not(:disabled) {
+  border-color: #15803d;
+  background: #15803d;
+}
+
+.form-actions .development-conclude-button:disabled {
+  opacity: 0.6;
+}
+
+.status-pill.development-status-concluded,
+.development-release-modal select.development-status-concluded {
+  border-color: #16a34a;
+  background: #dcfce7;
+  color: #15803d;
+  font-weight: 700;
+}
+
+/* Cabeçalho da versão no board: abre o modal com as tarefas da versão. */
+.development-version-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 100%;
+  padding: 6px;
+  margin: -6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.development-version-open:hover,
+.development-version-open:focus-visible {
+  background: color-mix(in srgb, var(--panel) 60%, transparent);
+}
+
+.development-version-open .development-version-dot {
+  flex: none;
+}
+
+.development-release-tasks {
+  width: min(760px, calc(100vw - 32px));
+}
+
+/* Lista de demandas da versão: linhas com divisória, sem cards com borda. */
+.development-release-task-list {
+  max-height: min(52vh, 480px);
+  /* A tabela sai 8px para os lados: o texto alinha com o título e só o hover avança. */
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.development-release-task-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.development-release-task-list button {
+  display: grid;
+  grid-template-columns: var(--task-cols);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.development-release-task-list button:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.development-release-task-list button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.development-release-task-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.development-release-task-main small {
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.development-release-task-main strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.development-release-task-main small em {
+  margin-inline-start: 8px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.development-release-task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+
+.development-release-task-meta b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.development-release-task-due {
+  display: grid;
+  gap: 1px;
+  justify-items: start;
+}
+
+.development-release-task-list .development-release-task-due b {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.development-release-task-list .development-release-task-due em {
+  color: #dc2626;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.development-release-task-list .development-release-task-due.is-overdue b {
+  color: #dc2626;
+}
+
+.development-release-task-list .development-release-task-stage {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.development-release-task-list .status-pill {
+  justify-self: end;
+}
+
+/* Mesmas colunas no cabeçalho e nas linhas, para tudo alinhar. */
+.development-release-task-table {
+  --task-cols: minmax(0, 1fr) 104px 132px 92px;
+  margin: 0 -8px;
+}
+
+.development-release-task-table .development-release-task-list {
+  margin: 0;
+}
+
+.development-release-task-head {
+  display: grid;
+  grid-template-columns: var(--task-cols);
+  gap: 12px;
+  padding: 0 8px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.development-release-task-head span:last-child {
+  justify-self: end;
+}
+
+.development-release-task-main > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.development-release-task-stage {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Publicação da demanda: campos sem caixas aninhadas e ação principal no rodapé. */
+.development-publication {
+  gap: 16px;
+}
+
+.development-publication-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.development-publication-fields > label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.development-publication-fields > .development-publication-wide {
+  grid-column: 1 / -1;
+}
+
+.development-publication-fields :is(input, select, textarea) {
+  width: 100%;
+  min-height: 42px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.development-publication-fields textarea {
+  min-height: 84px;
+  resize: none;
+}
+
+.development-publication-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.development-publication-footer .checkbox-label {
+  margin: 0;
+  font-size: 13px;
+}
+
+.development-publication-footer .primary-button {
+  flex: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .development-publication-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .development-publication-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}
+
+/* Botão "Ver tarefas" na lista de versões das configurações. */
+.development-release-settings .development-view-tasks {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+
+.development-release-settings .development-view-tasks b {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  text-align: center;
+}

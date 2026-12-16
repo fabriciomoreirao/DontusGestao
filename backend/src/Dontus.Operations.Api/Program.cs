@@ -1773,6 +1773,12 @@ operations.MapPost("", async (
                 actor, cancellationToken);
             break;
 
+        case "completeDevelopmentVersion":
+            await taskService.CompleteDevelopmentVersionAsync(new CompleteDevelopmentVersionCommand(
+                request.DevelopmentVersionId ?? throw new DomainException("Selecione a versão.")),
+                actor, cancellationToken);
+            break;
+
         case "moveTaskDevelopment":
             await taskService.MoveDevelopmentAsync(new MoveTaskDevelopmentCommand(
                 request.TaskId ?? throw new DomainException("Tarefa obrigatória."),
@@ -2115,7 +2121,7 @@ operations.MapPost("", async (
         });
     }
 
-    if ((request.Action is "createTask" or "updateTask" or "updateTaskDetails" or "moveTaskDevelopment" or "sendTaskToDevelopment" or "changeTaskDevelopmentVersion" or "removeTaskFromDevelopment" or "moveDevelopmentTasks" or "deleteTask" or "changeTaskStatus" or "requestTaskApproval"
+    if ((request.Action is "createTask" or "updateTask" or "updateTaskDetails" or "moveTaskDevelopment" or "sendTaskToDevelopment" or "changeTaskDevelopmentVersion" or "removeTaskFromDevelopment" or "moveDevelopmentTasks" or "completeDevelopmentVersion" or "deleteTask" or "changeTaskStatus" or "requestTaskApproval"
         or "generateTaskPriority" or "changeTaskPriority" or "changeTaskSla" or "transferTask" or "assignTask"
         or "addTaskComment" or "publishTaskComment" or "updateTaskComment" or "communicateWithClient" or "markTaskNotificationRead")
         && actor.HasPermission("tasks", "view"))

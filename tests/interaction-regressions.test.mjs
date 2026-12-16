@@ -1097,7 +1097,12 @@ test("sincroniza etapas das versões", async () => {
     development,
     /ref=\{editSectionRef\} className="development-actions"/,
   );
+  // Escolher a versão só vincula a demanda; ela continua na coluna em que está.
   assertCode.match(
+    development,
+    /versionId: release\?\.id, versionName: release\?\.title \?\? "", documentationUrl: doc/,
+  );
+  assertCode.doesNotMatch(
     development,
     /processStage:"Em validação", versionName:selectedVersion/,
   );
