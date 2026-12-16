@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { crmInactivityDays, isClosedCrmLead } from "../lib/crm-activity.ts";
+import {
+  crmInactivityDays,
+  isClosedCrmLead,
+  showsLastInteractionDate,
+} from "../lib/crm-activity.ts";
 import {
   brasiliaDateKey,
   isReminderForToday,
@@ -141,6 +145,27 @@ test("etapas finais de ganho e perda zeram e interrompem a contagem", () => {
   );
   assert.equal(
     isClosedCrmLead(item, { ...lead, retentionStatus: "Utilizando" }, stages),
+    false,
+  );
+});
+
+test("Retenção antiga: Sem sucesso sem marca de perda mostra a data da última interação", () => {
+  // Etapas como estão salvas no funil de Retenção: nenhuma com won/lost.
+  const retention = [
+    { name: "Em espera" },
+    { name: "Enviado para onboarding" },
+    { name: "Sem sucesso" },
+    { name: "Concluído com sucesso" },
+  ];
+  for (const stage of ["Sem sucesso", "Concluído com sucesso"]) {
+    assert.equal(isClosedCrmLead(item, { ...lead, stage }, retention), true);
+    assert.equal(
+      showsLastInteractionDate(item, { ...lead, stage }, retention),
+      true,
+    );
+  }
+  assert.equal(
+    showsLastInteractionDate(item, { ...lead, stage: "Em espera" }, retention),
     false,
   );
 });

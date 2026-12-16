@@ -5,7 +5,6 @@ import {
   initialTaskStatuses,
   taskInitialSelection,
   taskAssigneesForDepartment,
-  taskBoardDefaultDepartment,
   taskTypesForDepartment,
 } from "../lib/task-catalogs.ts";
 
@@ -120,27 +119,6 @@ test("a etapa inicial desativada é substituída na edição somente quando há 
     ).length,
     0,
   );
-});
-
-test("o setor inicial prefere o setor do perfil quando o usuário tem vários vínculos", () => {
-  const sectors = [
-    { id: "support", name: "Suporte", active: true },
-    { id: "sales", name: "Comercial", active: true },
-    { id: "inactive", name: "Antigo", active: false },
-  ];
-  assert.equal(
-    taskBoardDefaultDepartment(sectors, " comercial ", [
-      "inactive",
-      "support",
-      "sales",
-    ]),
-    "sales",
-  );
-  assert.equal(
-    taskBoardDefaultDepartment(sectors, "Antigo", ["inactive", "support"]),
-    "support",
-  );
-  assert.equal(taskBoardDefaultDepartment(sectors, "Comercial", []), "");
 });
 
 test("o responsável precisa ter vínculo ativo com o setor selecionado", () => {

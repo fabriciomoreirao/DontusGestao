@@ -32,7 +32,13 @@ export async function GET(
       },
     );
     const location = response.headers.get("location");
-    if (location) return Response.redirect(location, 302);
+    // The API reuses each signed S3 URL for 5 minutes (valid for 10), so the browser may
+    // keep this redirect for 4 and then hit its own cache of the image itself.
+    if (location)
+      return new Response(null, {
+        status: 302,
+        headers: { location, "cache-control": "private, max-age=240" },
+      });
     return new Response(response.body, {
       status: response.status,
       headers: {

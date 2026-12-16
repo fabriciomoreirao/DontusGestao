@@ -15,8 +15,10 @@ const normalize = (value?: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .trim()
     .toLocaleLowerCase("pt-BR");
+// Funnels saved before won/lost were inferred on save (e.g. Retenção) keep "Sem sucesso" and
+// "Concluído com sucesso" with both flags off, so the name alone must also close the card.
 const terminalName = (value?: string) =>
-  /^(ganh[oa]|perdid[oa]|finalizad[oa]|concluid[oa]|cancelad[oa]|encerrad[oa]|sucesso|insucesso|desqualificad[oa]|qualificado)$/.test(
+  /^(ganh[oa]|perdid[oa]|finalizad[oa]|concluid[oa]|cancelad[oa]|encerrad[oa]|sucesso|insucesso|sem sucesso|concluid[oa] com sucesso|desqualificad[oa]|qualificado)$/.test(
     normalize(value),
   );
 const timestamp = (value?: string) => {

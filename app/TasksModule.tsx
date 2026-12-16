@@ -97,7 +97,6 @@ import TaskTransferModal from "@/app/TaskTransferModal";
 import {
   availableTaskDepartments,
   taskAssigneesForDepartment,
-  taskBoardDefaultDepartment,
   taskViewingDepartments,
   initialTaskStatuses,
   taskInitialSelection,
@@ -531,13 +530,8 @@ export default function TasksModule({
       )
       .map((task) => task.currentDepartmentId),
   );
-  const selectedDepartment =
-    department ??
-    taskBoardDefaultDepartment(
-      availableDepartments,
-      user.department,
-      currentCollaborator?.active ? currentCollaborator.departmentIds : [],
-    );
+  // Only the assignee comes pre-selected: a default sector hid the user's tasks from other sectors.
+  const selectedDepartment = department ?? "";
   const departmentFilter = availableDepartments.some(
     (item) => item.id === selectedDepartment,
   )
