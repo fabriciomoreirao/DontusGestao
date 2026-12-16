@@ -2578,7 +2578,9 @@ function DevelopmentReleaseTasksModal({
         </div>
         <div className="form-grid">
           {sorted.length === 0 ? (
-            <Empty text="Nenhuma demanda nesta versão." />
+            <div className="wide development-release-empty">
+              <Empty text="Nenhuma demanda nesta versão." />
+            </div>
           ) : (
             <div className="wide development-release-task-table">
               <div className="development-release-task-head" aria-hidden="true">
