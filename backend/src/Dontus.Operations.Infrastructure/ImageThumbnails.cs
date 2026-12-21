@@ -14,7 +14,9 @@ public sealed class ImageThumbnails(IConfiguration configuration, ILogger<ImageT
 {
     public const string ContentType = "image/webp";
     public const int ProfileWidth = 384;
-    private static readonly int[] Widths = [96, 192, 384, 640, 1280];
+    /// <summary>Bump when the output changes: old files on disk are ignored and photo URLs change, so browsers refetch.</summary>
+    public const int Revision = 3;
+    private static readonly int[] Widths = [96, 192, 384, 640, 768, 1280];
     private const long MaxSourcePixels = 80_000_000;
     private readonly string root = configuration["ImageThumbnails:Path"] is { Length: > 0 } configured
         ? configured
@@ -71,6 +73,9 @@ public sealed class ImageThumbnails(IConfiguration configuration, ILogger<ImageT
         if (codec is null) return null;
         var info = codec.Info;
         if ((long)info.Width * info.Height > MaxSourcePixels) return null;
+        // PNG is where screenshots, logos and printed text arrive: lossy WebP smears their edges and
+        // colours (chroma subsampling), so those keep every pixel. Photos (JPEG/WebP) stay lossy.
+        var lossless = codec.EncodedFormat == SKEncodedImageFormat.Png;
         var origin = codec.EncodedOrigin;
         var rotated = origin is SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop
             or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom;
@@ -81,25 +86,58 @@ public sealed class ImageThumbnails(IConfiguration configuration, ILogger<ImageT
         var outWidth = Math.Max(1, (int)Math.Round(shownWidth * scale));
         var outHeight = Math.Max(1, (int)Math.Round(shownHeight * scale));
 
-        // Let the codec decode JPEGs at a reduced scale first; it is much cheaper than full decode + resize.
-        var decodeSize = codec.GetScaledDimensions(scale);
+        var (drawWidth, drawHeight) = rotated ? (outHeight, outWidth) : (outWidth, outHeight);
+
+        // JPEGs can be decoded at n/8 of their size, which is much cheaper. The codec rounds to the
+        // nearest n/8, which may be smaller than the output and would then be upscaled (blurry),
+        // so take the smallest n/8 that still covers the output.
+        var decodeSize = info.Size;
+        for (var eighths = 1; eighths < 8; eighths++)
+        {
+            var candidate = codec.GetScaledDimensions(eighths / 8f);
+            if (candidate.Width >= drawWidth && candidate.Height >= drawHeight) { decodeSize = candidate; break; }
+        }
         var decodeInfo = new SKImageInfo(decodeSize.Width, decodeSize.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
         using var decoded = new SKBitmap(decodeInfo);
         var result = codec.GetPixels(decodeInfo, decoded.GetPixels());
         if (result is not (SKCodecResult.Success or SKCodecResult.IncompleteInput)) return null;
 
-        var (drawWidth, drawHeight) = rotated ? (outHeight, outWidth) : (outWidth, outHeight);
-        using var image = SKImage.FromBitmap(decoded);
-        using var surface = SKSurface.Create(new SKImageInfo(outWidth, outHeight, SKColorType.Rgba8888, SKAlphaType.Premul));
-        var canvas = surface.Canvas;
-        canvas.Clear(SKColors.Transparent);
-        canvas.SetMatrix(OriginMatrix(origin, outWidth, outHeight));
-        canvas.DrawImage(image, new SKRect(0, 0, drawWidth, drawHeight),
-            new SKSamplingOptions(SKCubicResampler.Mitchell));
-        canvas.Flush();
-        using var snapshot = surface.Snapshot();
-        using var webp = snapshot.Encode(SKEncodedImageFormat.Webp, 80);
-        return webp?.ToArray();
+        // A cubic filter only looks at a 4x4 neighbourhood: shrinking more than 2x in one step
+        // skips pixels and leaves jagged edges. Halve with a linear filter first, then finish with Catmull-Rom,
+        // which keeps text and edges crisper than Mitchell.
+        var image = SKImage.FromBitmap(decoded);
+        try
+        {
+            while (image.Width >= drawWidth * 2 && image.Height >= drawHeight * 2)
+            {
+                using var half = SKSurface.Create(new SKImageInfo(image.Width / 2, image.Height / 2, SKColorType.Rgba8888, SKAlphaType.Premul));
+                half.Canvas.Clear(SKColors.Transparent);
+                half.Canvas.DrawImage(image, new SKRect(0, 0, image.Width / 2, image.Height / 2),
+                    new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+                var next = half.Snapshot();
+                image.Dispose();
+                image = next;
+            }
+            using var surface = SKSurface.Create(new SKImageInfo(outWidth, outHeight, SKColorType.Rgba8888, SKAlphaType.Premul));
+            var canvas = surface.Canvas;
+            canvas.Clear(SKColors.Transparent);
+            canvas.SetMatrix(OriginMatrix(origin, outWidth, outHeight));
+            canvas.DrawImage(image, new SKRect(0, 0, drawWidth, drawHeight),
+                new SKSamplingOptions(SKCubicResampler.CatmullRom));
+            canvas.Flush();
+            using var snapshot = surface.Snapshot();
+            using var pixels = snapshot.PeekPixels();
+            if (pixels is null) return null;
+            // Lossy photos at 92 have no visible artefacts and are still a fraction of the original.
+            using var webp = pixels.Encode(lossless
+                ? new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossless, 70)
+                : new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossy, 92));
+            return webp?.ToArray();
+        }
+        finally
+        {
+            image.Dispose();
+        }
     }
 
     /// <summary>Maps EXIF orientation so phone photos are not shown sideways once the metadata is dropped.</summary>
@@ -117,7 +155,7 @@ public sealed class ImageThumbnails(IConfiguration configuration, ILogger<ImageT
 
     private string PathFor(string sourceKey, int width)
     {
-        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{sourceKey}|{width}")));
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{sourceKey}|{width}|r{Revision}")));
         return Path.Combine(root, hash[..2], $"{hash}.webp");
     }
 }

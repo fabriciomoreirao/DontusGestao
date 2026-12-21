@@ -719,3 +719,501 @@
   gap: 8px;
   text-align: center;
 }
+
+/* Corpo da gaveta de demanda: com altura fixa e rolagem, as linhas do grid encolhiam e o
+   bloco Tipo / Responsável / Cliente / Etapa (overflow hidden) sumia, sobrando só a borda. */
+.development-drawer-content {
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+
+/* Comentários e histórico no padrão de Tarefas: abas, avatar e balões. */
+.development-history.development-activity {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.development-activity-tabs {
+  display: flex;
+  gap: 22px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+.development-activity-tabs > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 48px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.development-activity-tabs > button:hover {
+  color: var(--ink);
+}
+.development-activity-tabs > button[aria-selected="true"] {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+.development-activity-tabs > button span {
+  padding: 2px 7px;
+  border-radius: 8px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--primary) 10%, var(--field));
+  font-size: 11px;
+}
+.development-activity-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 220px;
+}
+.development-activity-panel[hidden] {
+  display: none;
+}
+.development-comment-list,
+.development-history-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+}
+.development-comment-list > article {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.development-avatar {
+  display: grid;
+  flex: 0 0 34px;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: #fff;
+  background: color-mix(in srgb, var(--primary) 80%, #071b34);
+  font-size: 12px;
+  font-weight: 700;
+}
+.development-comment-list > article > div {
+  min-width: 0;
+  max-width: calc(100% - 48px);
+}
+.development-comment-list > article > div > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.development-comment-list > article b {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+.development-comment-list > article time {
+  color: var(--muted);
+  font-size: 12px;
+}
+.development-history .development-comment-list > article p {
+  display: table;
+  max-width: 760px;
+  margin: 4px 0 0;
+  padding: 7px 13px;
+  border-radius: 4px 16px 16px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--primary) 11%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.development-history .development-comment-list > article.own p {
+  background: color-mix(in srgb, var(--primary) 20%, transparent);
+}
+.development-history-list > article {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.development-history-list > article > i {
+  flex: 0 0 9px;
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+.development-history-list > article b {
+  display: block;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.development-history-list > article small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.development-activity-empty {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding: 28px 12px;
+  color: var(--muted);
+  text-align: center;
+}
+.development-activity-empty strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.development-activity-empty span {
+  font-size: 12px;
+}
+.development-see-more {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--primary);
+  background: transparent;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.development-see-more:hover {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+.development-activity .enterprise-comment-form {
+  padding: 14px 18px 18px;
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+}
+
+/* Duas colunas como em Tarefas: demanda e conversa à esquerda, gestão e publicação à direita. */
+.development-drawer {
+  width: min(97vw, 1560px);
+}
+.development-drawer-content {
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+  align-items: start;
+  grid-auto-rows: max-content;
+  gap: 18px;
+  overflow: hidden auto;
+}
+.development-drawer-main,
+.development-drawer-side {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  gap: 18px;
+  align-content: start;
+  overflow: visible;
+}
+.development-drawer-side > *,
+.development-drawer-main > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.development-drawer-side :is(input, select, textarea) {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+/* A conversa ocupa o resto da coluna: o campo de mensagem fica no fim, alinhado à coluna da direita. */
+.development-drawer-main {
+  grid-template-rows: none;
+}
+.development-activity-panel:not([hidden]) {
+  flex: 1;
+}
+.development-drawer-side .development-info-grid {
+  grid-template-columns: 1fr;
+}
+.development-drawer-side .development-info-grid > div {
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+}
+.development-drawer-side .development-info-grid > div:last-child {
+  border-bottom: 0;
+}
+.development-drawer-side .development-publication-fields {
+  grid-template-columns: 1fr;
+}
+.development-drawer-side .development-publication-footer {
+  display: grid;
+  gap: 12px;
+}
+@media (max-width: 1100px) {
+  .development-drawer-content {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    overflow-y: auto;
+  }
+  .development-drawer-main,
+  .development-drawer-side {
+    overflow: visible;
+    padding-right: 0;
+  }
+  .development-drawer-main {
+    grid-template-rows: none;
+  }
+}
+
+.development-evidence-entry {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.development-evidence-entry input,
+.development-evidence-list > label {
+  min-width: 0;
+}
+
+/* Coluna da direita: Publicação e checklist mais compactos e sem estouro. */
+.development-drawer-side .development-publication {
+  gap: 14px;
+  padding: 16px;
+}
+.development-drawer-side .development-publication > h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.development-drawer-side .development-publication-fields {
+  gap: 12px;
+}
+.development-drawer-side .development-publication-fields > label {
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.development-drawer-side .development-publication-fields :is(input, select, textarea) {
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.development-drawer-side .development-publication-fields :is(input, select) {
+  min-height: 40px;
+}
+.development-drawer-side .development-publication-fields textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+.development-drawer-side .development-publication-footer {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+}
+.development-drawer-side .development-publication-footer .checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.development-drawer-side .development-publication-footer .primary-button {
+  width: 100%;
+  min-height: 40px;
+  justify-content: center;
+  box-shadow: none;
+}
+.development-drawer-side .development-test-evidence {
+  padding: 16px;
+}
+.development-drawer-side .development-evidence-list > label {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  padding: 10px 12px;
+}
+.development-drawer-side .development-evidence-list > label span {
+  min-width: 0;
+}
+.development-drawer-side .development-evidence-list > label strong {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.development-drawer-side .development-evidence-list > label span small {
+  width: auto;
+  max-width: 100%;
+  padding: 0;
+  border-radius: 0;
+  color: var(--muted);
+  background: transparent;
+  font-size: 11px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.development-drawer-side .development-evidence-list .delete {
+  align-self: start;
+  flex: none;
+}
+.development-drawer-side .development-evidence-entry {
+  grid-template-columns: minmax(0, 1fr);
+}
+.development-drawer-side .development-evidence-entry .secondary-button {
+  width: 100%;
+  justify-content: center;
+}
+
+/* ===== Cabeçalho compacto da demanda: título à esquerda; Copiar link, Opções e Fechar
+   numa linha só à direita (mesmo padrão do detalhe da tarefa). A onda azul não muda. ===== */
+@layer modal-polish {
+  .app-shell .development-drawer > header.standard-record-header {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 16px !important;
+    min-height: 0 !important;
+    padding: 14px 18px 14px 24px !important;
+  }
+  .app-shell
+    .development-drawer
+    > header.standard-record-header
+    [data-header-heading] {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    min-width: 0;
+  }
+  .app-shell .development-drawer > header.standard-record-header .eyebrow {
+    font-size: 11.5px;
+    letter-spacing: 0.06em;
+    opacity: 0.9;
+  }
+  .app-shell .development-drawer > header.standard-record-header h2 {
+    margin: 2px 0 0 !important;
+    font-size: 24px !important;
+    line-height: 1.25 !important;
+  }
+  .app-shell .development-drawer > header.standard-record-header p {
+    margin: 3px 0 0 !important;
+    font-size: 13.5px !important;
+    opacity: 0.92;
+  }
+  .app-shell
+    .development-drawer
+    > header.standard-record-header
+    :is(.development-drawer-head-actions, .detail-header-actions) {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .app-shell
+    .development-drawer
+    > header.standard-record-header
+    [data-header-control] {
+    position: relative !important;
+    inset: auto !important;
+    transform: none !important;
+    margin: 0 !important;
+    width: max-content !important;
+    max-width: none !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    box-sizing: border-box;
+  }
+  .app-shell
+    .development-drawer
+    > header.standard-record-header
+    [data-header-control="copy"] {
+    order: 1;
+  }
+  .app-shell
+    .development-drawer
+    > header.standard-record-header
+    [data-header-control="options"] {
+    order: 2;
+  }
+  .app-shell
+    .development-drawer
+    > header.standard-record-header
+    [data-header-control="close"] {
+    order: 3;
+    width: 40px !important;
+  }
+  .app-shell
+    .development-drawer
+    > header.standard-record-header
+    :is(
+      [data-header-control="copy"],
+      [data-header-control="options"].unified-modal-options-trigger,
+      [data-header-control="options"] > summary
+    ) {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 8px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 14px !important;
+    font-size: 13px !important;
+    font-weight: 650;
+    color: white !important;
+    background: #ffffff1c !important;
+    border: 1px solid #ffffff55 !important;
+    border-radius: 10px !important;
+    box-shadow: none !important;
+  }
+  .app-shell
+    .development-drawer
+    > header.standard-record-header
+    :is(
+      [data-header-control="copy"],
+      [data-header-control="options"].unified-modal-options-trigger,
+      [data-header-control="options"] > summary
+    ):hover {
+    background: #ffffff33 !important;
+  }
+  .app-shell
+    .development-drawer
+    > header.standard-record-header
+    :is([data-header-control="copy"], [data-header-control="options"])
+    :is(span, b, svg) {
+    color: white !important;
+  }
+  @media (max-width: 900px) {
+    .app-shell
+      .development-drawer
+      > header.standard-record-header
+      [data-header-control="copy"] {
+      width: 40px !important;
+      padding: 0 !important;
+      font-size: 0 !important;
+      gap: 0 !important;
+    }
+  }
+  @media (max-width: 700px) {
+    .app-shell .development-drawer > header.standard-record-header {
+      padding: 12px 14px !important;
+      gap: 10px !important;
+    }
+    .app-shell .development-drawer > header.standard-record-header h2 {
+      font-size: 19px !important;
+    }
+  }
+}

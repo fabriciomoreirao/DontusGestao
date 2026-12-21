@@ -8,8 +8,10 @@ public static class PublicRecruitmentEndpoints
         var group = app.MapGroup("/api/public-recruitment").AddEndpointFilter(async (context, next) =>
         {
             var expected = context.HttpContext.RequestServices.GetRequiredService<IConfiguration>()["PublicServiceRequests:ApiKey"];
+
             if (string.IsNullOrWhiteSpace(expected) || context.HttpContext.Request.Headers["X-API-Key"] != expected)
                 throw new DomainException("Integração não autorizada.", 401);
+
             context.HttpContext.Response.Headers.CacheControl = "no-store";
             return await next(context);
         });

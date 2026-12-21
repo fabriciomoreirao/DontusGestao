@@ -85,7 +85,7 @@ public sealed class CancellationTaskTests
     public async Task Invalid_tasks_and_foreign_departments_do_not_append_history()
     {
         await using var db = Context(); var (service, source, draft) = await Setup(db);
-        await Assert.ThrowsAsync<DomainException>(() => service.CreateAsync(source.Id, source.Version, Guid.NewGuid(), draft with { ClientWhatsApp = "" }, Actor));
+        await Assert.ThrowsAsync<DomainException>(() => service.CreateAsync(source.Id, source.Version, Guid.NewGuid(), draft with { ClientWhatsApp = "119" }, Actor));
         var other = await db.TaskDepartments.SingleAsync(entry => entry.Name == "Desenvolvimento");
         db.UserDepartments.RemoveRange(await db.UserDepartments.Where(entry => entry.DepartmentId == other.Id).ToArrayAsync()); await db.SaveChangesAsync();
         Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.CreateAsync(source.Id, source.Version, Guid.NewGuid(), draft with { CurrentDepartmentId = other.Id }, Actor))).StatusCode);

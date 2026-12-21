@@ -527,7 +527,12 @@ function SurveyBuilder({
               exclusivo.
             </p>
           </div>
-          <button type="button" className="icon-button" onClick={onClose}>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+            aria-label="Fechar"
+          >
             <X />
           </button>
         </header>
@@ -753,7 +758,12 @@ function SurveyDetail({
   if (!assignment)
     return (
       <div className="drawer-backdrop survey-workspace-backdrop">
-        <aside className="drawer survey-detail">
+        <aside
+          className="drawer survey-detail"
+          role="dialog"
+          aria-modal="true"
+          aria-label={survey.name}
+        >
           <header className="drawer-head">
             <div>
               <span className="eyebrow">PESQUISA · {survey.sectorName}</span>
@@ -763,7 +773,12 @@ function SurveyDetail({
                 {activeAssignments.length} link(s) individual(is)
               </p>
             </div>
-            <button type="button" className="icon-button" onClick={onClose}>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={onClose}
+              aria-label="Fechar"
+            >
               <X />
             </button>
           </header>
@@ -929,7 +944,12 @@ function SurveyDetail({
     );
   return (
     <div className="drawer-backdrop survey-workspace-backdrop">
-      <aside className="drawer survey-results">
+      <aside
+        className="drawer survey-results"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Resultados de ${assignment.employeeName}`}
+      >
         <header className="drawer-head">
           <div>
             <button
@@ -947,7 +967,12 @@ function SurveyDetail({
               </p>
             </span>
           </div>
-          <button type="button" className="icon-button" onClick={onClose}>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+            aria-label="Fechar"
+          >
             <X />
           </button>
         </header>

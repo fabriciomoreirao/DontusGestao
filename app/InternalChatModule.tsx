@@ -8,6 +8,7 @@ import useVoiceRecorder from "@/app/useVoiceRecorder";
 import CheckboxMultiSelect from "@/app/CheckboxMultiSelect";
 import MessageText from "@/app/MessageText";
 import InternalChatDraftComposer from "@/app/InternalChatDraftComposer";
+import ChatMediaViewer from "@/app/ChatMediaViewer";
 
 import { chatDayKey, chatDayLabel } from "@/lib/chat-days";
 import { chatUnreadTotals } from "@/lib/internal-chat-state";
@@ -2297,39 +2298,10 @@ export default function InternalChatModule({
         />
       )}
       {mediaPreview && (
-        <div
-          className="internal-chat-media-backdrop"
-          onMouseDown={(event) =>
-            event.currentTarget === event.target && setMediaPreview(null)
-          }
-        >
-          <section
-            className="internal-chat-media-preview"
-            role="dialog"
-            aria-modal="true"
-          >
-            <header>
-              <strong>{mediaPreview.name}</strong>
-              <button
-                type="button"
-                onClick={() => setMediaPreview(null)}
-                aria-label="Fechar"
-              >
-                <X size={18} />
-              </button>
-            </header>
-            {mediaPreview.video ? (
-              <video controls autoPlay>
-                <source src={mediaPreview.url} />
-              </video>
-            ) : (
-              <img src={mediaPreview.url} alt={mediaPreview.name} />
-            )}
-            <a href={mediaPreview.url} target="_blank" rel="noreferrer">
-              Abrir em nova guia
-            </a>
-          </section>
-        </div>
+        <ChatMediaViewer
+          media={mediaPreview}
+          onClose={() => setMediaPreview(null)}
+        />
       )}
     </div>
   );
@@ -2693,6 +2665,7 @@ const MessageBubble = memo(function MessageBubble({
             <button
               type="button"
               className="internal-chat-media-message"
+              data-file-preview-owned
               onClick={() =>
                 onPreview({
                   url: fileUrl,
@@ -2701,9 +2674,9 @@ const MessageBubble = memo(function MessageBubble({
                 })
               }
             >
-              {/* Thumbnail in the history (bubble is at most 360px); the preview opens the original. */}
+              {/* Thumbnail in the history (bubble is at most 360px, 768 keeps it sharp on 2x screens); the preview opens the original. */}
               <img
-                src={`${fileUrl}?w=640`}
+                src={`${fileUrl}?w=768&t=3`}
                 alt={message.fileName || "Imagem enviada"}
                 loading="lazy"
                 decoding="async"

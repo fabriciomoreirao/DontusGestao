@@ -1,3 +1,4 @@
+using System.Text;
 using Dontus.Operations.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -40,6 +41,56 @@ public sealed class ImageThumbnailsTests : IDisposable
         Assert.Null(thumbnails.Cached("user-photo:a:2", 384));
     }
 
+    private const int MinStripeContrast = 225;
+
+    [Fact]
+    public async Task A_large_jpeg_is_never_decoded_smaller_than_the_output_and_keeps_fine_detail()
+    {
+        // 1254 -> 384 is where the codec's nearest n/8 (2/8 = 314px) used to be upscaled, washing out detail.
+        using var surface = SKSurface.Create(new SKImageInfo(1254, 1254));
+        surface.Canvas.Clear(SKColors.White);
+        using (var black = new SKPaint { Color = SKColors.Black })
+            for (var x = 0; x < 1254; x += 14) surface.Canvas.DrawRect(x, 0, 7, 1254, black);
+        using var source = surface.Snapshot();
+        var jpeg = source.Encode(SKEncodedImageFormat.Jpeg, 95).ToArray();
+
+        var path = await Thumbnails.FromBytesAsync("detail", jpeg, 384, CancellationToken.None);
+
+        Assert.NotNull(path);
+        using var bitmap = SKBitmap.Decode(path);
+        Assert.Equal(384, bitmap.Width);
+        // Average swing between neighbouring stripes along one row: washed-out detail gives a low value.
+        var row = Enumerable.Range(100, 180).Select(x => (int)bitmap.GetPixel(x, 192).Red).ToArray();
+        var contrast = Enumerable.Range(0, row.Length - 4)
+            .Average(i => row.Skip(i).Take(4).Max() - row.Skip(i).Take(4).Min());
+        Assert.True(contrast >= MinStripeContrast, $"contraste das listras: {contrast:F0}");
+    }
+
+    [Theory]
+    [InlineData(SKEncodedImageFormat.Png, "VP8L")]
+    [InlineData(SKEncodedImageFormat.Jpeg, "VP8 ")]
+    public async Task Screenshots_keep_every_pixel_and_photos_stay_lossy(SKEncodedImageFormat format, string chunk)
+    {
+        // Screenshots and logos arrive as PNG: lossy WebP smears text, so they must come out lossless (VP8L).
+        using var surface = SKSurface.Create(new SKImageInfo(1600, 900));
+        surface.Canvas.Clear(SKColors.White);
+        var random = new Random(3);
+        using (var ink = new SKPaint())
+            for (var i = 0; i < 4000; i++)
+            {
+                ink.Color = new SKColor((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256));
+                surface.Canvas.DrawRect(random.Next(1600), random.Next(900), 3, 9, ink);
+            }
+        using var source = surface.Snapshot();
+        var bytes = source.Encode(format, 95).ToArray();
+
+        var path = await Thumbnails.FromBytesAsync($"format-{format}", bytes, 768, CancellationToken.None);
+
+        Assert.NotNull(path);
+        var header = File.ReadAllBytes(path).AsSpan(12, 4);
+        Assert.Equal(chunk, Encoding.ASCII.GetString(header));
+    }
+
     [Fact]
     public async Task A_small_image_is_served_as_the_original()
     {
@@ -70,7 +121,7 @@ public sealed class ImageThumbnailsTests : IDisposable
         Assert.True(bottom.Blue > 200 && bottom.Red < 60, $"base deveria ser azul, veio {bottom}");
     }
 
-    private static byte[] Jpeg(int width, int height, int quality)
+    private static byte[] Jpeg(int width, int height, int quality, bool noise = true)
     {
         using var surface = SKSurface.Create(new SKImageInfo(width, height));
         surface.Canvas.Clear(SKColors.Blue);
@@ -79,7 +130,7 @@ public sealed class ImageThumbnailsTests : IDisposable
         // Noise keeps the JPEG from being trivially small, like a real photo.
         var random = new Random(7);
         using (var dot = new SKPaint())
-            for (var i = 0; i < width * height / 200; i++)
+            for (var i = 0; noise && i < width * height / 200; i++)
             {
                 var x = random.Next(width);
                 dot.Color = x < width / 2 ? new SKColor(255, (byte)random.Next(40), 0) : new SKColor(0, (byte)random.Next(40), 255);

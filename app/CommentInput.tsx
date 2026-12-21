@@ -128,6 +128,7 @@ export default forwardRef<HTMLTextAreaElement, Props>(function CommentInput(
   const editor = (
     <CommentEditor
       {...props}
+      autoGrow={isComposer}
       required={props.required && !files.length}
       ref={input}
       data-comment-has-files={files.length > 0 || undefined}

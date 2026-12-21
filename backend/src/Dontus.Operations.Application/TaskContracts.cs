@@ -48,6 +48,7 @@ public sealed record TaskHistoryDto(
 public sealed record TaskAttachmentDto(Guid Id, Guid? CommentId, string FileName, string Url, DateTimeOffset CreatedAt)
 {
     public long SizeBytes { get; init; }
+    public Guid UploadedByUserId { get; init; }
 }
 
 public sealed record TaskNotificationDto(

@@ -1,0 +1,1021 @@
+/* Detalhe da tarefa: corpo mais compacto, sem caixas aninhadas e com rolagem única.
+   O cabeçalho azul com ondas (record-modal-wave) permanece como está. */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-modal-body {
+  overflow-y: auto;
+}
+
+/* Coluna principal: resumo, descrição, anexos e conversa fluem em sequência. */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-detail-layout {
+  height: auto;
+  min-height: 100%;
+  align-items: start;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-detail-main-column {
+  grid-template-rows: none;
+  grid-auto-rows: max-content;
+  gap: 14px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-detail-side-column {
+  grid-template-rows: none;
+  grid-auto-rows: max-content;
+  position: sticky;
+  top: 0;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-content-card {
+  gap: 14px;
+}
+
+/* Resumo em uma linha, sem o bloco com degradê. */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-overview-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 26px;
+  padding: 2px 2px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-overview-strip
+  > div {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-overview-strip
+  dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--task-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-overview-strip
+  dt
+  svg {
+  width: 15px;
+  height: 15px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-overview-strip
+  dd {
+  margin: 0;
+  color: var(--task-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-overview-strip
+  input {
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
+/* Descrição: sem cartão, o campo só ganha borda ao passar o mouse ou editar. */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-detail-layout
+  .task-description-card {
+  padding: 0;
+  max-height: none;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-description-surface {
+  min-height: 0;
+  padding: 0;
+  gap: 6px;
+  background: transparent;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  :is(.task-description-card, .task-files-panel)
+  h3 {
+  gap: 6px;
+  color: var(--task-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  :is(.task-description-card, .task-files-panel)
+  h3
+  > svg {
+  width: 15px;
+  height: 15px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-description-surface
+  textarea {
+  min-height: 72px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--task-ink);
+  font-size: 15px;
+  line-height: 1.55;
+  resize: vertical;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-description-surface
+  textarea:is(:hover, :focus) {
+  border-color: var(--task-line);
+  background: var(--task-panel);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-description-card
+  p {
+  font-size: 15px !important;
+}
+
+/* Anexos em fichas lado a lado, sem rolagem interna. */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-detail-layout
+  .task-files-panel {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-files-panel
+  > header {
+  justify-content: flex-start;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-files-panel
+  > header
+  .task-attachment-trigger {
+  margin-left: auto;
+  color: var(--task-blue);
+  font-size: 13px;
+  font-weight: 600;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: none;
+  overflow: visible;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-link {
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-height: 36px;
+  border-radius: 9px;
+  background: var(--task-panel);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-link
+  b {
+  display: block;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-size: 13px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-link
+  > :is(a, button):first-child {
+  min-height: 34px;
+  padding: 5px 10px;
+  gap: 8px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachments-more {
+  align-self: center;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--task-blue);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Lateral: gestão com título discreto e atalhos como linhas simples. */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-actions-panel
+  > header
+  h3 {
+  font-size: 15px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-secondary-card {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--task-panel);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-secondary-card
+  :is(h3, .task-actions-label, summary > span) {
+  font-size: 14px;
+  font-weight: 650;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-secondary-card
+  :is(h3 > svg, summary svg) {
+  width: 18px;
+  height: 18px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-secondary-card
+  .record-options-menu
+  > summary {
+  width: 30px;
+  height: 30px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-more-info {
+  padding: 10px 14px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-more-info
+  > summary {
+  min-height: 30px;
+}
+
+/* ===== Revisão: resumo, descrição e anexos num único cartão bem separado ===== */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-detail-layout
+  .task-content-card {
+  display: grid;
+  gap: 0;
+  border: 1px solid var(--task-line);
+  border-radius: 14px;
+  background: var(--task-panel);
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgb(31 76 138 / 5%);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-overview-strip {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--task-line);
+  background: var(--task-bubble);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-detail-layout
+  .task-description-card {
+  padding: 14px 16px 16px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-detail-layout
+  .task-files-panel {
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--task-line);
+  background: color-mix(in srgb, var(--task-bubble) 45%, var(--task-panel));
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  :is(.task-description-card, .task-files-panel)
+  h3 {
+  color: var(--task-ink);
+  font-size: 14px;
+  font-weight: 750;
+}
+/* Campo da descrição cresce com o texto, sem alça de redimensionar. */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-description-surface
+  textarea {
+  min-height: 44px;
+  resize: none;
+  overflow: hidden;
+  border-color: var(--task-line);
+  background: var(--task-bubble);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-description-surface
+  textarea:is(:hover, :focus) {
+  border-color: var(--task-blue);
+  background: var(--task-panel);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-link {
+  border-color: var(--task-line);
+  background: var(--task-panel);
+  box-shadow: 0 1px 2px rgb(31 76 138 / 6%);
+}
+
+/* ===== Lateral: atalhos num único cartão com linhas separadas ===== */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-side-list {
+  display: grid;
+  border: 1px solid var(--task-line);
+  border-radius: 14px;
+  background: var(--task-panel);
+  overflow: visible;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-side-list
+  > .task-secondary-card {
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-side-list
+  > .task-secondary-card
+  + .task-secondary-card {
+  border-top: 1px solid var(--task-line);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-side-list
+  > .task-secondary-card
+  :is(h3 > svg, summary svg:first-child) {
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 9px;
+  background: var(--task-bubble);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-side-label {
+  display: grid;
+  gap: 1px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-side-label
+  small {
+  color: var(--task-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-side-list
+  > .task-secondary-card:hover {
+  background: color-mix(in srgb, var(--task-bubble) 55%, transparent);
+}
+
+/* ===== Conversa: mensagens anteriores no topo da lista ===== */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-older-messages {
+  align-self: center;
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  margin: 0 auto 8px;
+  padding: 0 14px;
+  border: 1px solid var(--task-line);
+  border-radius: 999px;
+  background: var(--task-panel);
+  color: var(--task-blue);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-older-messages:hover {
+  background: var(--task-bubble);
+}
+
+/* ===== Anexos: grade uniforme e cartão com ações organizadas ===== */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 8px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: auto;
+  max-width: none;
+  min-width: 0;
+  min-height: 52px;
+  padding: 4px 6px 4px 4px;
+  border: 1px solid var(--task-line);
+  border-radius: 12px;
+  background: var(--task-panel);
+  box-shadow: none;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link:hover {
+  border-color: var(--task-blue);
+  box-shadow: 0 2px 8px rgb(31 76 138 / 10%);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  > :first-child {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  :is(.file-preview-open, button:first-child) {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  .file-preview-open
+  > svg:last-child {
+  display: none;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  :is(.file-preview-open, button:first-child)
+  > span {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 1px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--task-ink);
+  font-size: 13px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  :is(b, small) {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  b {
+  color: var(--task-ink);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  :is(.file-preview-download-button, .delete) {
+  position: relative;
+  display: grid;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--task-muted);
+  box-shadow: none;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  .file-preview-download-button:hover {
+  background: var(--task-bubble);
+  color: var(--task-blue);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  .delete {
+  margin-left: 6px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  .delete::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: 7px;
+  bottom: 7px;
+  width: 1px;
+  background: var(--task-line);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  .delete:hover {
+  background: color-mix(in srgb, #dc3545 10%, transparent);
+  color: #dc3545;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachments-more {
+  grid-column: 1 / -1;
+  justify-self: start;
+  align-self: auto;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--task-line);
+  border-radius: 999px;
+  background: var(--task-panel);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachments-more:hover {
+  background: var(--task-bubble);
+}
+
+/* ===== Descrição com cores invertidas: fundo azulado, campo branco ===== */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-detail-layout
+  .task-description-card {
+  background: var(--task-bubble);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-description-surface
+  textarea {
+  background: var(--task-panel);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-description-surface
+  textarea:is(:hover, :focus) {
+  background: var(--task-panel);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-detail-layout
+  .task-files-panel {
+  background: var(--task-panel);
+}
+
+/* ===== Gestão da tarefa: título à esquerda e menu de ações (⋯) à direita ===== */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-actions-panel
+  > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-actions-panel
+  > header
+  .record-options-menu
+  > summary {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+}
+
+/* ===== Comunicação com o cliente: botões dentro do bloco expansível ===== */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-client-actions {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0 2px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-client-actions
+  > button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--task-line);
+  border-radius: 10px;
+  background: var(--task-panel);
+  color: var(--task-ink);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-client-actions
+  > button:hover:not(:disabled) {
+  border-color: var(--task-blue);
+  background: var(--task-bubble);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-client-actions
+  > button.selected {
+  border-color: var(--task-blue);
+  background: var(--task-bubble);
+  color: var(--task-blue);
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-client-actions
+  > button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ===== Resumo, descrição e anexos: mesmo fundo e sem linhas de divisão ===== */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-overview-strip {
+  border-bottom: 0;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-detail-layout
+  .task-files-panel {
+  border-top: 0;
+  background: var(--task-bubble);
+}
+
+/* ===== Menu de ações: excluir isolado no fim, com divisória ===== */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .record-options-panel
+  > button.delete {
+  margin-top: 6px !important;
+  border-top: 1px solid var(--task-line) !important;
+  border-radius: 0 0 7px 7px !important;
+}
+
+/* ===== Cabeçalho compacto: título, status, protocolo e setor/data numa faixa só;
+   "Copiar link" vira botão discreto ao lado do fechar. A onda azul não muda. ===== */
+@layer modal-polish {
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-ideal-header.standard-record-header {
+    min-height: 0 !important;
+    padding: 14px 210px 14px 22px !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-ideal-header
+    .task-ideal-title {
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 14px !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-ideal-header
+    .task-reference-title-icon {
+    flex: 0 0 52px !important;
+    width: 52px !important;
+    height: 52px !important;
+    border-radius: 14px !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-ideal-header
+    .task-ideal-title
+    > div {
+    flex: 1 1 auto !important;
+    min-width: 0;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-ideal-header
+    .eyebrow {
+    display: none !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-ideal-header
+    .task-ideal-title
+    h2 {
+    font-size: 24px !important;
+    line-height: 1.25 !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-header-meta-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-top: 6px;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-header-meta-line
+    .task-title-accessories {
+    display: inline-flex !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    flex-wrap: nowrap !important;
+    align-items: center;
+    gap: 8px !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-header-meta-line
+    :is(.task-current-status, .task-protocol-chip) {
+    min-height: 28px;
+    padding: 4px 11px !important;
+    border-radius: 999px !important;
+    font-size: 12.5px !important;
+    gap: 7px !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-header-meta-line
+    .task-protocol-chip
+    :is(small, strong) {
+    font-size: 12.5px !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-header-meta-line
+    .task-protocol-chip
+    > svg:last-child {
+    width: 14px;
+    height: 14px;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-header-meta-line
+    .task-detail-subtitle {
+    margin: 0 !important;
+    font-size: 13.5px !important;
+    opacity: 0.92;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-header-meta-line
+    .task-detail-subtitle::before {
+    content: "·";
+    margin-right: 10px;
+    opacity: 0.7;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-ideal-header
+    [data-header-control="copy"] {
+    position: absolute !important;
+    inset: 20px 66px auto auto !important;
+    transform: none !important;
+    width: max-content !important;
+    max-width: none !important;
+    min-height: 40px !important;
+    height: 40px !important;
+    padding: 0 14px !important;
+    gap: 8px !important;
+    font-size: 13px !important;
+    font-weight: 650;
+    color: white !important;
+    background: #ffffff1c !important;
+    border: 1px solid #ffffff55 !important;
+    border-radius: 10px !important;
+    box-shadow: none !important;
+    z-index: 40;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-ideal-header
+    [data-header-control="copy"]:hover {
+    background: #ffffff33 !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-ideal-header
+    [data-header-control="copy"]
+    :is(span, b, svg) {
+    color: white !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .task-ideal-header
+    [data-header-control="close"] {
+    inset: 20px 18px auto auto !important;
+  }
+  @media (max-width: 900px) {
+    .app-shell
+      .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+      .task-ideal-header.standard-record-header {
+      padding-right: 124px !important;
+    }
+    .app-shell
+      .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+      .task-ideal-header
+      [data-header-control="copy"] {
+      width: 40px !important;
+      padding: 0 !important;
+      font-size: 0 !important;
+      gap: 0 !important;
+    }
+  }
+  @media (max-width: 700px) {
+    .app-shell
+      .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+      .task-ideal-header.standard-record-header {
+      padding: 14px 118px 14px 16px !important;
+    }
+    .app-shell
+      .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+      .task-ideal-header
+      [data-header-control="copy"] {
+      inset: 14px 62px auto auto !important;
+    }
+    .app-shell
+      .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+      .task-ideal-header
+      [data-header-control="close"] {
+      inset: 14px 14px auto auto !important;
+    }
+    .app-shell
+      .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+      .task-ideal-header
+      .task-ideal-title
+      h2 {
+      font-size: 19px !important;
+    }
+  }
+}
+
+/* Nova tarefa: anexos colados no resumo detalhado, como parte do mesmo campo. */
+.task-create-form label.wide:has(textarea[name="description"]) + .task-create-more {
+  margin-top: -6px;
+}
+
+/* Nova tarefa: vínculo com o cliente sempre visível, acima do resumo. */
+.task-create-form .task-customer-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.task-create-form .task-customer-row:has(.task-customer-whatsapp-field)
+  .task-customer-code-field {
+  grid-column: auto;
+}
+@media (max-width: 640px) {
+  .task-create-form .task-customer-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Detalhe da tarefa: uma linha fina separa o resumo (ID, prioridade, entrega) da descrição. */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-overview-strip {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--task-line, var(--border));
+}
+
+/* Cartão de anexo: ícone, nome e tamanho, baixar e (só para quem enviou) excluir, sempre
+   na mesma linha. O FilePreview quebra linha por padrão (flex-wrap em
+   homolog-workspace-refinements.css) e jogava o botão de baixar para baixo do nome. */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  > .file-preview-field {
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  .file-preview-field
+  > .file-preview-open {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  .file-preview-field
+  > .file-preview-download-button {
+  flex: 0 0 34px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  b {
+  max-width: min(240px, 100%);
+}

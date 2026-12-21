@@ -80,6 +80,11 @@ import {
   cancellationPhoneError,
 } from "@/lib/cancellation-dates";
 import { cancellationReversalOwner } from "@/lib/cancellation-responsibility";
+import {
+  cancellationCustomer,
+  linkedCsJourneyForTrack,
+  linkedCsJourneys,
+} from "@/lib/cancellation-links";
 
 type WorkItem = {
   id: string;
@@ -430,15 +435,9 @@ export default function CancellationsModule({
         .filter(Boolean),
     ),
   ].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  // O vínculo é por ID: clientes diferentes podem ter o mesmo nome.
   const customerFor = (detail: CancellationDetail, item?: WorkItem) =>
-    customers.find(
-      (customer) =>
-        customer.id === item?.customer_id ||
-        customer.document_masked?.replace(/\D/g, "") ===
-          detail.clientId.replace(/\D/g, "") ||
-        normalize(customer.trade_name) === normalize(detail.customerName) ||
-        normalize(customer.legal_name) === normalize(detail.customerName),
-    );
+    cancellationCustomer(customers, detail, item);
   const visible = records.filter(
     ({ item, detail }) =>
       reminderFilter.matches({
@@ -479,25 +478,8 @@ export default function CancellationsModule({
       },
       message,
     );
-  const matchingJourneys = (detail: CancellationDetail, item?: WorkItem) => {
-    const customer = customerFor(detail, item);
-    return items.filter(
-      (candidate) =>
-        candidate.module === "cs" &&
-        (() => {
-          const journey = parseCs(candidate.description);
-          return Boolean(
-            journey &&
-            (journey.track === "activation" || journey.track === "retention") &&
-            (String(journey.clientId || "").replace(/\D/g, "") ===
-              detail.clientId.replace(/\D/g, "") ||
-              candidate.customer_id === customer?.id ||
-              normalize(candidate.customer_name || candidate.title) ===
-                normalize(detail.customerName)),
-          );
-        })(),
-    );
-  };
+  const matchingJourneys = (detail: CancellationDetail, item?: WorkItem) =>
+    linkedCsJourneys(items, detail, item, customerFor(detail, item));
   const sendLinkedJourneysToConference = async (
     item: WorkItem,
     detail: CancellationDetail,
@@ -629,29 +611,22 @@ export default function CancellationsModule({
   };
   const linkedJourney = (
     detail: CancellationDetail,
+    item: WorkItem,
     track?: "activation" | "retention",
   ) =>
-    items.find(
-      (candidate) =>
-        candidate.module === "cs" &&
-        (() => {
-          const journey = parseCs(candidate.description);
-          return Boolean(
-            journey &&
-            (!track || journey.track === track) &&
-            (String(journey.clientId || "") === detail.clientId ||
-              candidate.customer_id === detail.clientId ||
-              normalize(candidate.customer_name || candidate.title) ===
-                normalize(detail.customerName)),
-          );
-        })(),
+    linkedCsJourneyForTrack(
+      items,
+      detail,
+      item,
+      customerFor(detail, item),
+      track,
     );
   const syncJourney = async (
     item: WorkItem,
     detail: CancellationDetail,
     outcome: "reengage" | "cancelled",
   ) => {
-    const existing = linkedJourney(detail);
+    const existing = linkedJourney(detail, item);
     const at = new Date().toISOString();
     const text =
       outcome === "reengage"
@@ -844,7 +819,7 @@ export default function CancellationsModule({
         linkedId = result.id;
       }
     } else {
-      const existing = linkedJourney(detail, target);
+      const existing = linkedJourney(detail, item, target);
       if (existing) {
         const journey = parseCs(existing.description) ?? {};
         const follows = Array.isArray(journey.follows) ? journey.follows : [];

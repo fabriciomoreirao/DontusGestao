@@ -10001,7 +10001,7 @@ button.table-row:hover {
 }
 .development-info-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;
@@ -10115,10 +10115,6 @@ button.table-row:hover {
   color: #dc3545;
   background: color-mix(in srgb, #ef4444 7%, var(--panel));
 }
-.development-drawer .drawer-head {
-  border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--panel) 96%, var(--workspace));
-}
 .development-drawer .development-actions :is(input, select, textarea),
 .development-drawer .enterprise-comment-form textarea {
   min-height: 42px;
@@ -10182,15 +10178,6 @@ button.table-row:hover {
   .development-board,
   .development-board.process-board {
     grid-template-columns: minmax(260px, 1fr);
-  }
-  .development-info-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .development-info-grid > div:nth-child(2) {
-    border-right: 0;
-  }
-  .development-info-grid > div:nth-child(-n + 2) {
-    border-bottom: 1px solid var(--line);
   }
   .development-list {
     overflow-x: auto;
@@ -44689,13 +44676,45 @@ img[src^="data:image"] {
   color: #d97706 !important;
   font-weight: 850;
 }
-.cancellation-indicator-filters {
-  display: grid !important;
-  grid-template-columns: minmax(170px, 1fr) 150px auto;
-  gap: 8px;
+/* Filtros do cabeçalho de Cancelamentos: setor + período (De/Até/Limpar) + Voltar numa linha só. */
+.app-shell .content .module-page-actions.cancellation-indicator-filters {
+  display: flex !important;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 8px 10px;
+  width: auto;
+  min-width: 0;
+  margin-left: auto;
 }
-.cancellation-indicator-filters :is(select, input) {
-  min-height: 38px;
+.app-shell .content .module-page-actions.cancellation-indicator-filters > select {
+  flex: 1 1 200px;
+  min-width: 140px;
+  max-width: 240px;
+}
+.app-shell .content .module-page-actions.cancellation-indicator-filters > .date-range-filter {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+}
+.app-shell .content .module-page-actions.cancellation-indicator-filters > .date-range-filter input[type="date"] {
+  min-width: 128px;
+}
+.app-shell .content .module-page-actions.cancellation-indicator-filters :is(select, input, .secondary-button, .date-range-filter > button) {
+  min-height: 42px;
+}
+@media (max-width: 900px) {
+  .app-shell .content .module-page-actions.cancellation-indicator-filters {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    width: 100%;
+    margin-left: 0;
+  }
+  .app-shell .content .module-page-actions.cancellation-indicator-filters > select {
+    flex: 1 1 100%;
+    max-width: none;
+  }
 }
 
 /* Cobertura dos formulários legados que ainda usam shells próprios. */
@@ -50286,9 +50305,6 @@ form:is(.modal, .modal-shell):not(.modal-side-panel):not(.suggestion-side-panel)
   justify-content: center;
 }
 
-.development-drawer > .drawer-head.simple {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
 .development-drawer-head-actions {
   justify-content: center !important;
 }
@@ -56184,16 +56200,80 @@ form:is(.modal, .modal-shell):not(.modal-side-panel):not(.suggestion-side-panel)
 .cancellation-drawer > header .cancellation-protocol {
   margin-top: 8px;
 }
-.task-form-section-grid > .task-customer-code-field {
-  padding: 10px;
-  border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--border));
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--primary) 5%, var(--surface));
+/* Formulário de nova tarefa: campos essenciais + linhas recolhíveis */
+.task-form-section-grid.task-create-flat {
+  padding: 0;
 }
-.task-customer-code-field > small {
+.task-create-more {
+  border: 1px dashed var(--border-strong, var(--border));
+  border-radius: 10px;
+  background: transparent;
+}
+.task-create-more[open] {
+  border-style: solid;
+  background: color-mix(in srgb, var(--primary) 3%, var(--surface));
+}
+.task-create-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
   color: var(--muted);
-  font-size: 0.65rem;
-  line-height: 1.4;
+  font-size: 0.82rem;
+  cursor: pointer;
+  list-style: none;
+}
+.task-create-more > summary::-webkit-details-marker {
+  display: none;
+}
+.task-create-more > summary > span {
+  flex: 1;
+}
+.task-create-more > summary b {
+  color: var(--text);
+  font-weight: 700;
+}
+.task-create-more > summary > svg:last-child {
+  transition: transform 0.15s ease;
+}
+.task-create-more[open] > summary > svg:last-child {
+  transform: rotate(180deg);
+}
+.task-create-more > summary:hover {
+  color: var(--text);
+}
+.task-create-more-body {
+  padding: 2px 14px 14px;
+}
+.task-customer-panel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.task-customer-panel-grid > label {
+  min-width: 0;
+}
+.task-customer-whatsapp-field {
+  animation: task-customer-field-in 0.18s ease-out;
+}
+@keyframes task-customer-field-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.task-stage-hint.is-warning {
+  color: var(--danger);
+  font-weight: 700;
+}
+@media (max-width: 640px) {
+  .task-customer-panel-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .modal.survey-builder {
   max-height: calc(100dvh - 32px);

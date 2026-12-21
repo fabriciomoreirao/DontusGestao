@@ -480,7 +480,10 @@ test("organiza múltiplos anexos, documentos de cancelamento e ID público", asy
   assertCode.match(cancellations, /pattern="\\d\{6\}"/);
   assertCode.doesNotMatch(cancellations, /setClientId\(id\)/);
   assertCode.match(journey, /publicCustomerId\(customer\)/);
-  assertCode.match(tasks, /publicCustomerCode\(customer\)/);
+  assertCode.match(tasks, /publicCustomerCode\(item\)===digits/);
+  // ID e WhatsApp do cliente são opcionais; o WhatsApp só aparece com ID informado.
+  assertCode.doesNotMatch(tasks, /ID do cliente \*/);
+  assertCode.match(tasks, /showClientWhatsApp&&/);
 });
 
 test("configura clientes, vincula redes e consolida comentários por ID", async () => {
@@ -641,9 +644,18 @@ test("mantém checklist estável e sincroniza cancelamentos com acompanhamentos 
   assertCode.doesNotMatch(actions, /select autoFocus/);
   assertCode.match(actions, /onCloseRef/);
   assertCode.match(cancellations, /sendLinkedJourneysToConference/);
+  // O vínculo com os acompanhamentos é por ID, nunca por nome (clientes homônimos).
+  const links = await readFile(
+    new URL("../lib/cancellation-links.ts", import.meta.url),
+    "utf8",
+  );
+  assertCode.match(cancellations, /linkedCsJourneys\(items/);
+  assertCode.doesNotMatch(cancellations, /customer_name\|\|candidate\.title/);
+  assertCode.doesNotMatch(cancellations, /trade_name\)===normalize/);
+  assertCode.doesNotMatch(links, /normalize|trade_name|customer_name/);
   assertCode.match(
-    cancellations,
-    /journey\.track==="activation"\|\|journey\.track==="retention"/,
+    links,
+    /journey\.track\s*!==\s*"activation"\s*&&\s*journey\.track\s*!==\s*"retention"/,
   );
   assertCode.match(
     cancellations,

@@ -21,6 +21,7 @@ import { useReminderFilter } from "@/app/ReminderFilters";
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   ClipboardList,
   Clock3,
@@ -29,6 +30,7 @@ import {
   FileText,
   GitBranch,
   GripVertical,
+  History,
   Layers,
   List,
   MessageSquareText,
@@ -131,7 +133,14 @@ type DevelopmentRelease = {
 type Props = {
   taskModule?: TaskModuleData | null;
   items: WorkItem[];
-  employees: Array<{ id: string; displayName: string; department?: string }>;
+  employees: Array<{
+    id: string;
+    displayName: string;
+    department?: string;
+    departmentName?: string;
+    departmentNames?: string[];
+    active?: boolean;
+  }>;
   user: { displayName: string; role: string; isCoordinator: boolean };
   canEdit: boolean;
   canCreate: boolean;
@@ -324,6 +333,24 @@ const displayDate = (value: string) =>
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(value));
+/** Responsáveis possíveis do dev board: só quem é do setor Desenvolvimento. */
+const isDevelopmentEmployee = (employee: Props["employees"][number]) =>
+  employee.active !== false &&
+  [
+    employee.department,
+    employee.departmentName,
+    ...(employee.departmentNames ?? []),
+  ].some(
+    (name) => name?.trim().toLocaleLowerCase("pt-BR") === "desenvolvimento",
+  );
+const initialsOf = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
 const developmentAssignee = (
   item: WorkItem,
   detail = readDevelopment(item.description),
@@ -1069,6 +1096,12 @@ export default function DevelopmentModule({
               onClose={() => setSelected(null)}
               onDelete={() => void remove(selected)}
               onSave={save}
+              onChangeSla={(taskId, slaPolicyId, version) =>
+                void operate(
+                  { action: "changeTaskSla", taskId, slaPolicyId, version },
+                  "SLA recalculado.",
+                )
+              }
             />
           )}
         </>
@@ -2946,6 +2979,7 @@ function DevelopmentDrawerV2({
   onClose,
   onDelete,
   onSave,
+  onChangeSla,
 }: {
   parentModule?: TaskModuleData | null;
   stages: string[];
@@ -2964,15 +2998,23 @@ function DevelopmentDrawerV2({
     detail: DevelopmentData,
     success: string,
   ) => Promise<{ id?: string } | false>;
+  onChangeSla?: (
+    taskId: string,
+    slaPolicyId: string | null,
+    version: number,
+  ) => void;
 }) {
+  const developers = employees.filter(isDevelopmentEmployee);
   const [executor, setExecutor] = useState(detail.executor ?? "");
-  const [kind, setKind] = useState<"Bug" | "Novo desenvolvimento">(
-    detail.developmentType ?? "Bug",
-  );
   const [version, setVersion] = useState(detail.versionName ?? "");
   const [doc, setDoc] = useState(detail.documentationUrl ?? "");
   const [points, setPoints] = useState(detail.releaseNotes ?? "");
   const [comment, setComment] = useState("");
+  const [activityTab, setActivityTab] = useState<"comments" | "history">(
+    "comments",
+  );
+  const [commentLimit, setCommentLimit] = useState(6);
+  const [historyLimit, setHistoryLimit] = useState(8);
   const [evidenceText, setEvidenceText] = useState("");
   const editSectionRef = useRef<HTMLElement | null>(null);
   const save = (next: DevelopmentData, message: string) =>
@@ -2997,7 +3039,12 @@ function DevelopmentDrawerV2({
       className="drawer-backdrop"
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
-      <aside className="drawer development-drawer">
+      <aside
+        className="drawer development-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label={item.title}
+      >
         <header className="drawer-head simple">
           <div>
             <span className="eyebrow">TI · {detail.processStage}</span>
@@ -3028,363 +3075,483 @@ function DevelopmentDrawerV2({
                 <Trash2 size={15} /> Excluir
               </button>
             )}
-            <button className="icon-button" onClick={onClose}>
+            <button
+              className="icon-button"
+              onClick={onClose}
+              aria-label="Fechar"
+            >
               <X size={20} />
             </button>
           </div>
         </header>
         <div className="development-drawer-content">
-          <section className="development-info-grid">
-            <div>
-              <span>Tipo</span>
-              <strong>{detail.developmentType ?? "A definir"}</strong>
-            </div>
-            <div>
-              <span>Responsável TI</span>
-              <strong>{detail.executor ?? "A definir"}</strong>
-            </div>
-            <div>
-              <span>Cliente</span>
-              <strong>{item.customer_name || "Interno"}</strong>
-            </div>
-            <div>
-              <span>Etapa do Kanban</span>
-              {canEdit ? (
-                <select
-                  value={detail.processStage}
-                  disabled={busy}
-                  onChange={(event) =>
-                    save(
-                      {
-                        ...detail,
-                        processStage: event.target
-                          .value as DevelopmentData["processStage"],
-                        triageStage:
-                          event.target.value === "Aguardando triagem"
-                            ? "Recebida"
-                            : detail.triageStage,
-                      },
-                      `Tarefa movida para ${event.target.value}.`,
-                    )
-                  }
-                >
-                  <option>Aguardando triagem</option>
-                  {stages.map((stage) => (
-                    <option key={stage}>{stage}</option>
-                  ))}
-                  <option>Finalizada</option>
-                </select>
-              ) : (
-                <strong>{detail.processStage}</strong>
-              )}
-            </div>
-          </section>
-          <section className="development-description">
-            <span>TAREFA MATRIZ</span>
-            <p>{snapshot?.description || "Sem descrição disponível."}</p>
-            <div className="development-source-meta">
-              <span>{snapshot?.type || "Sem tipo"}</span>
-              <span>{snapshot?.status || "Sem status"}</span>
-              <span>{snapshot?.priority || "Sem prioridade"}</span>
-            </div>
-            {snapshot?.attachments?.length ? (
-              <div className="comment-attachments">
-                {snapshot.attachments.map((file, index) => (
-                  <FilePreview
-                    key={`${file.url}-${index}`}
-                    url={file.url || ""}
-                    name={file.fileName || "Evidência"}
-                  />
-                ))}
+          <div className="development-drawer-main">
+            <section className="development-description">
+              <span>TAREFA MATRIZ</span>
+              <p>{snapshot?.description || "Sem descrição disponível."}</p>
+              <div className="development-source-meta">
+                <span>{snapshot?.type || "Sem tipo"}</span>
+                <span>{snapshot?.status || "Sem status"}</span>
+                <span>{snapshot?.priority || "Sem prioridade"}</span>
               </div>
-            ) : (
-              <small>Sem fotos ou vídeos anexados.</small>
-            )}
-            {detail.sourceTaskId && (
-              <button
-                className="secondary-button"
-                type="button"
-                onClick={() => {
-                  if (parentTask) setParentOpen(true);
-                  else
-                    window.location.href = `/?mod=tasks&task=${detail.sourceTaskId}`;
-                }}
+              {snapshot?.attachments?.length ? (
+                <div className="comment-attachments">
+                  {snapshot.attachments.map((file, index) => (
+                    <FilePreview
+                      key={`${file.url}-${index}`}
+                      url={file.url || ""}
+                      name={file.fileName || "Evidência"}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <small>Sem fotos ou vídeos anexados.</small>
+              )}
+              {detail.sourceTaskId && (
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => {
+                    if (parentTask) setParentOpen(true);
+                    else
+                      window.location.href = `/?mod=tasks&task=${detail.sourceTaskId}`;
+                  }}
+                >
+                  <ClipboardList size={15} /> Acessar tarefa completa
+                </button>
+              )}
+            </section>
+            <section className="development-history development-activity">
+              <div
+                className="development-activity-tabs"
+                role="tablist"
+                aria-label="Atividade da demanda"
               >
-                <ClipboardList size={15} /> Acessar tarefa completa
-              </button>
-            )}
-          </section>
-          {canEdit && detail.processStage === "Aguardando triagem" && (
-            <section ref={editSectionRef} className="development-actions">
-              <h3>Triagem e encaminhamento</h3>
-              <div className="lead-control-grid">
-                <label>
-                  Tipo
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activityTab === "comments"}
+                  onClick={() => setActivityTab("comments")}
+                >
+                  <MessageSquareText size={16} /> Comentários{" "}
+                  <span>{(detail.comments ?? []).length}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activityTab === "history"}
+                  onClick={() => setActivityTab("history")}
+                >
+                  <History size={16} /> Histórico{" "}
+                  <span>{detail.history.length}</span>
+                </button>
+              </div>
+              <div
+                className="development-activity-panel"
+                role="tabpanel"
+                hidden={activityTab !== "comments"}
+              >
+                <div className="development-comment-list">
+                  {(detail.comments ?? []).length === 0 ? (
+                    <div className="development-activity-empty">
+                      <MessageSquareText size={32} />
+                      <strong>Nenhum comentário registrado.</strong>
+                      <span>
+                        Registre o primeiro comentário para iniciar o
+                        acompanhamento.
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      {(detail.comments ?? []).length > commentLimit && (
+                        <button
+                          type="button"
+                          className="development-see-more"
+                          onClick={() => setCommentLimit((value) => value + 6)}
+                        >
+                          <ChevronDown size={15} /> Ver comentários anteriores (
+                          {(detail.comments ?? []).length - commentLimit})
+                        </button>
+                      )}
+                      {(detail.comments ?? [])
+                        .slice(-commentLimit)
+                        .map((entry, index) => (
+                          <article
+                            key={`${entry.at}-${index}`}
+                            className={
+                              entry.author === user.displayName ? "own" : ""
+                            }
+                          >
+                            <span className="development-avatar">
+                              {initialsOf(entry.author)}
+                            </span>
+                            <div>
+                              <header>
+                                <b>{entry.author}</b>
+                                <time>{displayDate(entry.at)}</time>
+                              </header>
+                              <p>
+                                <CommentContent text={entry.text} />
+                              </p>
+                            </div>
+                          </article>
+                        ))}
+                    </>
+                  )}
+                </div>
+                <div
+                  data-comment-composer="true"
+                  className="enterprise-comment-form"
+                >
+                  <CommentInput
+                    disabled={!canEdit || busy}
+                    data-comment-input="true"
+                    value={comment}
+                    onChange={(event) => setComment(event.target.value)}
+                    placeholder="Escreva uma mensagem…"
+                    rows={2}
+                  />
+                  <button
+                    className="primary-button"
+                    disabled={!canEdit || busy || !comment.trim()}
+                    onClick={() => {
+                      save(
+                        {
+                          ...detail,
+                          comments: [
+                            ...(detail.comments ?? []),
+                            {
+                              text: comment,
+                              author: user.displayName,
+                              at: new Date().toISOString(),
+                            },
+                          ],
+                        },
+                        "Comentário registrado e disponibilizado aos participantes.",
+                      );
+                      setComment("");
+                    }}
+                  >
+                    <MessageSquareText size={15} /> Comentar
+                  </button>
+                </div>
+              </div>
+              <div
+                className="development-activity-panel"
+                role="tabpanel"
+                hidden={activityTab !== "history"}
+              >
+                <div className="development-history-list">
+                  {detail.history
+                    .slice()
+                    .reverse()
+                    .slice(0, historyLimit)
+                    .map((entry, index) => (
+                      <article key={`${entry.at}-h-${index}`}>
+                        <i />
+                        <div>
+                          <b>
+                            <CommentContent text={entry.text} />
+                          </b>
+                          <small>
+                            {entry.by || "Sistema"} · {displayDate(entry.at)}
+                          </small>
+                        </div>
+                      </article>
+                    ))}
+                  {detail.history.length > historyLimit && (
+                    <button
+                      type="button"
+                      className="development-see-more"
+                      onClick={() => setHistoryLimit((value) => value + 8)}
+                    >
+                      <ChevronDown size={15} /> Ver mais histórico (
+                      {detail.history.length - historyLimit})
+                    </button>
+                  )}
+                </div>
+              </div>
+            </section>
+          </div>
+          <div className="development-drawer-side">
+            <section className="development-info-grid">
+              <div>
+                <span>Responsável TI</span>
+                {canEdit && detail.processStage !== "Aguardando triagem" ? (
                   <select
-                    value={kind}
+                    aria-label="Responsável TI"
+                    value={detail.executor ?? ""}
+                    disabled={busy}
                     onChange={(event) =>
-                      setKind(
-                        event.target.value as "Bug" | "Novo desenvolvimento",
+                      save(
+                        { ...detail, executor: event.target.value },
+                        event.target.value
+                          ? `Responsável alterado para ${event.target.value}.`
+                          : "Responsável removido.",
                       )
                     }
                   >
-                    <option>Bug</option>
-                    <option>Novo desenvolvimento</option>
-                  </select>
-                </label>
-                <label>
-                  Responsável do TI
-                  <SearchablePeopleSelect
-                    searchLabel="Responsável do TI"
-                    value={executor}
-                    onChange={(event) => setExecutor(event.target.value)}
-                  >
-                    <option value="">Selecionar colaborador</option>
-                    {employees.map((employee) => (
+                    <option value="">A definir</option>
+                    {detail.executor &&
+                      !developers.some(
+                        (employee) => employee.displayName === detail.executor,
+                      ) && <option>{detail.executor}</option>}
+                    {developers.map((employee) => (
                       <option value={employee.displayName} key={employee.id}>
                         {employee.displayName}
                       </option>
                     ))}
-                  </SearchablePeopleSelect>
-                </label>
+                  </select>
+                ) : (
+                  <strong>{detail.executor ?? "A definir"}</strong>
+                )}
               </div>
-              <div className="drawer-actions">
-                <button
-                  className="secondary-button"
-                  disabled={busy}
-                  onClick={() =>
-                    save(
-                      { ...detail, triageStage: "Em análise" },
-                      "Triagem iniciada.",
-                    )
-                  }
-                >
-                  Iniciar análise
-                </button>
-                <button
-                  className="primary-button"
-                  disabled={busy || !executor}
-                  onClick={() =>
-                    save(
-                      {
-                        ...detail,
-                        triageStage: "Em análise",
-                        processStage: "Ajuste",
-                        developmentType: kind,
-                        executor,
-                      },
-                      `Encaminhada para ${kind.toLocaleLowerCase("pt-BR")}.`,
-                    )
-                  }
-                >
-                  <Send size={15} /> Enviar para ajuste
-                </button>
-              </div>
-            </section>
-          )}
-          {canEdit && detail.processStage !== "Aguardando triagem" && (
-            <section
-              ref={editSectionRef}
-              className="development-actions development-publication"
-            >
-              <h3>Publicação</h3>
-              <div className="development-publication-fields">
-                <label>
-                  Versão vinculada
+              <div>
+                <span>Etapa do Kanban</span>
+                {canEdit ? (
                   <select
-                    value={
-                      releases.find((release) =>
-                        detail.versionId
-                          ? release.id === detail.versionId
-                          : release.title === detail.versionName,
-                      )?.id ?? ""
-                    }
+                    value={detail.processStage}
                     disabled={busy}
-                    onChange={(event) => {
-                      // Só vincula a versão: a demanda continua na coluna em que está.
-                      const release = releases.find(
-                        (entry) => entry.id === event.target.value,
-                      );
-                      setVersion(release?.title ?? "");
+                    onChange={(event) =>
                       save(
                         {
                           ...detail,
-                          versionId: release?.id,
-                          versionName: release?.title ?? "",
-                          documentationUrl: doc,
-                          releaseNotes: points,
+                          processStage: event.target
+                            .value as DevelopmentData["processStage"],
+                          triageStage:
+                            event.target.value === "Aguardando triagem"
+                              ? "Recebida"
+                              : detail.triageStage,
                         },
-                        release
-                          ? `Versão ${release.title} vinculada à demanda.`
-                          : "Versão removida da demanda.",
-                      );
-                    }}
+                        `Tarefa movida para ${event.target.value}.`,
+                      )
+                    }
                   >
-                    <option value="">Sem versão</option>
-                    {releases.map((release) => (
-                      <option value={release.id} key={release.id}>
-                        {release.title}
-                        {readRelease(release.description)?.status
-                          ? ` · ${readRelease(release.description)?.status}`
-                          : ""}
-                      </option>
+                    <option>Aguardando triagem</option>
+                    {stages.map((stage) => (
+                      <option key={stage}>{stage}</option>
                     ))}
+                    <option>Finalizada</option>
                   </select>
-                </label>
-                <label>
-                  Documentação
-                  <input
-                    value={doc}
-                    onChange={(event) => setDoc(event.target.value)}
-                    placeholder="https://..."
-                  />
-                </label>
-                <label className="development-publication-wide">
-                  Pontos da versão
-                  <textarea
-                    value={points}
-                    onChange={(event) => setPoints(event.target.value)}
-                    rows={3}
-                    placeholder="Liste os pontos que serão liberados."
-                  />
-                </label>
+                ) : (
+                  <strong>{detail.processStage}</strong>
+                )}
               </div>
-              {releases.length === 0 && (
-                <small>
-                  Cadastre uma versão na etapa Versão antes de publicar.
-                </small>
-              )}
-              <footer className="development-publication-footer">
-                {detail.versionName ? (
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={detail.tested ?? false}
+              {parentTask && parentModule && (
+                <div>
+                  <span>Política de SLA</span>
+                  {canEdit && onChangeSla ? (
+                    <select
+                      aria-label="Política de SLA"
+                      value={parentTask.slaPolicyId ?? ""}
+                      disabled={busy}
                       onChange={(event) =>
+                        onChangeSla(
+                          parentTask.id,
+                          event.target.value || null,
+                          parentTask.version,
+                        )
+                      }
+                    >
+                      <option value="">Sem SLA</option>
+                      {parentModule.slaPolicies
+                        .filter((policy) => policy.active)
+                        .map((policy) => (
+                          <option value={policy.id} key={policy.id}>
+                            {policy.name}
+                          </option>
+                        ))}
+                    </select>
+                  ) : (
+                    <strong>
+                      {parentModule.slaPolicies.find(
+                        (policy) => policy.id === parentTask.slaPolicyId,
+                      )?.name ?? "Sem SLA"}
+                    </strong>
+                  )}
+                </div>
+              )}
+            </section>
+            {canEdit && detail.processStage === "Aguardando triagem" && (
+              <section ref={editSectionRef} className="development-actions">
+                <h3>Triagem e encaminhamento</h3>
+                <div className="lead-control-grid">
+                  <label>
+                    Responsável do TI
+                    <SearchablePeopleSelect
+                      searchLabel="Responsável do TI"
+                      value={executor}
+                      onChange={(event) => setExecutor(event.target.value)}
+                    >
+                      <option value="">Selecionar colaborador</option>
+                      {developers.map((employee) => (
+                        <option value={employee.displayName} key={employee.id}>
+                          {employee.displayName}
+                        </option>
+                      ))}
+                    </SearchablePeopleSelect>
+                  </label>
+                </div>
+                <div className="drawer-actions">
+                  <button
+                    className="secondary-button"
+                    disabled={busy}
+                    onClick={() =>
+                      save(
+                        { ...detail, triageStage: "Em análise" },
+                        "Triagem iniciada.",
+                      )
+                    }
+                  >
+                    Iniciar análise
+                  </button>
+                  <button
+                    className="primary-button"
+                    disabled={busy || !executor}
+                    onClick={() =>
+                      save(
+                        {
+                          ...detail,
+                          triageStage: "Em análise",
+                          processStage: "Ajuste",
+                          executor,
+                        },
+                        "Encaminhada para ajuste.",
+                      )
+                    }
+                  >
+                    <Send size={15} /> Enviar para ajuste
+                  </button>
+                </div>
+              </section>
+            )}
+            {canEdit && detail.processStage !== "Aguardando triagem" && (
+              <section
+                ref={editSectionRef}
+                className="development-actions development-publication"
+              >
+                <h3>Publicação</h3>
+                <div className="development-publication-fields">
+                  <label>
+                    Versão vinculada
+                    <select
+                      value={
+                        releases.find((release) =>
+                          detail.versionId
+                            ? release.id === detail.versionId
+                            : release.title === detail.versionName,
+                        )?.id ?? ""
+                      }
+                      disabled={busy}
+                      onChange={(event) => {
+                        // Só vincula a versão: a demanda continua na coluna em que está.
+                        const release = releases.find(
+                          (entry) => entry.id === event.target.value,
+                        );
+                        setVersion(release?.title ?? "");
                         save(
                           {
                             ...detail,
-                            tested: event.target.checked,
-                            testComment: detail.testComment ?? "",
+                            versionId: release?.id,
+                            versionName: release?.title ?? "",
+                            documentationUrl: doc,
+                            releaseNotes: points,
                           },
-                          event.target.checked
-                            ? `Versão testada por ${user.displayName}.`
-                            : "Teste da versão reaberto.",
-                        )
-                      }
-                    />{" "}
-                    Marcar como testada por {user.displayName}
+                          release
+                            ? `Versão ${release.title} vinculada à demanda.`
+                            : "Versão removida da demanda.",
+                        );
+                      }}
+                    >
+                      <option value="">Sem versão</option>
+                      {releases.map((release) => (
+                        <option value={release.id} key={release.id}>
+                          {release.title}
+                          {readRelease(release.description)?.status
+                            ? ` · ${readRelease(release.description)?.status}`
+                            : ""}
+                        </option>
+                      ))}
+                    </select>
                   </label>
-                ) : (
-                  <span />
+                  <label>
+                    Documentação
+                    <input
+                      value={doc}
+                      onChange={(event) => setDoc(event.target.value)}
+                      placeholder="https://..."
+                    />
+                  </label>
+                  <label className="development-publication-wide">
+                    Pontos da versão
+                    <textarea
+                      value={points}
+                      onChange={(event) => setPoints(event.target.value)}
+                      rows={4}
+                      placeholder="Liste os pontos que serão liberados nesta versão."
+                    />
+                  </label>
+                </div>
+                {releases.length === 0 && (
+                  <small>
+                    Cadastre uma versão na etapa Versão antes de publicar.
+                  </small>
                 )}
-                <button
-                  className="primary-button"
-                  disabled={busy || !detail.versionName}
-                  onClick={() =>
-                    save(
-                      {
-                        ...detail,
-                        processStage: "Em produção",
-                        versionState: "Liberada",
-                      },
-                      "Funcionalidade liberada em produção.",
-                    )
-                  }
-                >
-                  <Rocket size={15} /> Já em produção
-                </button>
-              </footer>
-            </section>
-          )}
-          {detail.processStage !== "Aguardando triagem" && (
-            <DevelopmentEvidenceChecklist
-              detail={detail}
-              busy={busy}
-              canEdit={canEdit}
-              userName={user.displayName}
-              value={evidenceText}
-              onValue={setEvidenceText}
-              onSave={save}
-            />
-          )}
-          <section className="development-history">
-            <header>
-              <span className="eyebrow">COMENTÁRIOS E HISTÓRICO</span>
-              <h3>Participantes da demanda</h3>
-            </header>
-            <div
-              data-comment-composer="true"
-              className="enterprise-comment-form"
-            >
-              <CommentInput
-                disabled={!canEdit || busy}
-                data-comment-input="true"
-                value={comment}
-                onChange={(event) => setComment(event.target.value)}
-                placeholder="Comentário, resposta ou relato de bug..."
-                rows={3}
-              />
-              <button
-                className="primary-button"
-                disabled={!canEdit || busy || !comment.trim()}
-                onClick={() => {
-                  save(
-                    {
-                      ...detail,
-                      comments: [
-                        ...(detail.comments ?? []),
+                <footer className="development-publication-footer">
+                  {detail.versionName ? (
+                    <label className="checkbox-label">
+                      <input
+                        type="checkbox"
+                        checked={detail.tested ?? false}
+                        onChange={(event) =>
+                          save(
+                            {
+                              ...detail,
+                              tested: event.target.checked,
+                              testComment: detail.testComment ?? "",
+                            },
+                            event.target.checked
+                              ? `Versão testada por ${user.displayName}.`
+                              : "Teste da versão reaberto.",
+                          )
+                        }
+                      />{" "}
+                      Marcar como testada por {user.displayName}
+                    </label>
+                  ) : (
+                    <span />
+                  )}
+                  <button
+                    className="primary-button"
+                    disabled={busy || !detail.versionName}
+                    onClick={() =>
+                      save(
                         {
-                          text: comment,
-                          author: user.displayName,
-                          at: new Date().toISOString(),
+                          ...detail,
+                          processStage: "Em produção",
+                          versionState: "Liberada",
                         },
-                      ],
-                    },
-                    "Comentário registrado e disponibilizado aos participantes.",
-                  );
-                  setComment("");
-                }}
-              >
-                <MessageSquareText size={15} /> Comentar
-              </button>
-            </div>
-            <CommentHistory>
-              {(detail.comments ?? [])
-                .slice()
-                .reverse()
-                .map((entry, index) => (
-                  <article key={`${entry.at}-${index}`}>
-                    <i />
-                    <div>
-                      <b>{entry.author}</b>
-                      <small>{displayDate(entry.at)}</small>
-                      <p>
-                        <CommentContent text={entry.text} />
-                      </p>
-                    </div>
-                  </article>
-                ))}
-            </CommentHistory>
-            <CommentHistory>
-              {detail.history
-                .slice()
-                .reverse()
-                .map((entry, index) => (
-                  <article key={`${entry.at}-h-${index}`}>
-                    <i />
-                    <div>
-                      <b>
-                        <CommentContent text={entry.text} />
-                      </b>
-                      <small>
-                        {entry.by || "Sistema"} · {displayDate(entry.at)}
-                      </small>
-                    </div>
-                  </article>
-                ))}
-            </CommentHistory>
-          </section>
+                        "Funcionalidade liberada em produção.",
+                      )
+                    }
+                  >
+                    <Rocket size={15} /> Já em produção
+                  </button>
+                </footer>
+              </section>
+            )}
+            {detail.processStage !== "Aguardando triagem" && (
+              <DevelopmentEvidenceChecklist
+                detail={detail}
+                busy={busy}
+                canEdit={canEdit}
+                userName={user.displayName}
+                value={evidenceText}
+                onValue={setEvidenceText}
+                onSave={save}
+              />
+            )}
+          </div>
         </div>
       </aside>
       {parentOpen && parentTask && parentModule && (

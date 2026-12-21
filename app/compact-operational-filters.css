@@ -771,3 +771,43 @@
     grid-column: 1;
   }
 }
+
+/* Barras de filtro com período (De/Até/Limpar): o período é um bloco largo, não uma célula de coluna
+   fixa. Em grade de colunas estreitas ele empilhava De, Até e Limpar. Com flex, os campos dividem a
+   linha e quebram para a de baixo só quando faltar espaço. */
+.app-shell .content :is(.goals-bi-filters, .lia-adjustment-filters) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+}
+.app-shell .content :is(.goals-bi-filters, .lia-adjustment-filters) > label:not(.lia-adjustment-search) {
+  flex: 1 1 170px;
+  min-width: 0;
+  width: auto;
+}
+.app-shell .content :is(.goals-bi-filters, .lia-adjustment-filters) > .date-range-filter {
+  flex: 2 1 380px;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+}
+.app-shell .content :is(.goals-bi-filters, .lia-adjustment-filters) > .date-range-filter > label {
+  flex: 1 1 0;
+}
+.app-shell .content :is(.goals-bi-filters, .lia-adjustment-filters) > .date-range-filter input[type="date"] {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--workspace-filter-height, 42px);
+}
+.app-shell .content :is(.goals-bi-filters, .lia-adjustment-filters) > .date-range-filter > button {
+  flex: 0 0 auto;
+  min-height: var(--workspace-filter-height, 42px);
+}
+.app-shell .content .lia-adjustment-filters > .lia-adjustment-search {
+  flex: 2 1 260px;
+  width: auto;
+}
+.app-shell .content :is(.goals-bi-filters, .lia-adjustment-filters) > :is(strong, .lia-adjustment-view, svg, button) {
+  flex: 0 0 auto;
+  align-self: center;
+}
