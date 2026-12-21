@@ -7,10 +7,9 @@ import { fetchRecordPage } from "@/lib/record-pages";
 import FilePreview from "@/app/FilePreview";
 import RecordOptionsMenu from "@/app/RecordOptionsMenu";
 
-import CustomerSelect from "@/app/CustomerSelect";
-
 import "./task-search-filters.css";
 import "./task-detail-workspace.css";
+import "./task-detail-compact.css";
 import {
   taskDeliveryDate,
   taskPriorityRequest,
@@ -23,7 +22,7 @@ import PhoneLink, { PhoneInput } from "@/app/PhoneLink";
 import CommentInput, { CommentContent } from "@/app/CommentInput";
 import CommentEditor from "@/app/CommentEditor";
 import FormattedText from "@/app/FormattedText";
-import ReminderAction, { openAgendaComposer } from "@/app/ReminderAction";
+import { openAgendaComposer, openReminderComposer } from "@/app/ReminderAction";
 import { BaseAccessButton } from "@/app/BaseAccess";
 import DepartmentApproverFields from "@/app/DepartmentApproverFields";
 
@@ -42,7 +41,6 @@ import { useReminderFilter } from "@/app/ReminderFilters";
 import {
   ClipboardList,
   Info,
-  Zap,
   FileSpreadsheet,
   Layers,
   Flag,
@@ -1648,9 +1646,6 @@ export function CreateTaskModal({
       !status.isFinal &&
       (!status.departmentId || status.departmentId === departmentId),
   );
-  const selectedDepartment = module.departments.find(
-    (department) => department.id === departmentId,
-  );
   const [customerId, setCustomerId] = useState(initial?.customerId ?? "");
   const [customerCode, setCustomerCode] = useState(
     initial?.customerCode ??
@@ -1668,11 +1663,9 @@ export function CreateTaskModal({
     );
     setCustomerId(customer?.id ?? "");
   };
-  const selectCustomer = (id: string) => {
-    setCustomerId(id);
-    const customer = customers.find((item) => item.id === id);
-    if (customer) setCustomerCode(publicCustomerCode(customer));
-  };
+  // O WhatsApp só faz sentido quando a tarefa está ligada a um cliente.
+  const showClientWhatsApp =
+    customerCode.replace(/\D/g, "").length > 0 || Boolean(customerId);
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     try {
@@ -1705,7 +1698,7 @@ export function CreateTaskModal({
         customerName:
           customers.find((customer) => customer.id === customerId)
             ?.trade_name ?? "",
-        clientWhatsApp: f.get("clientWhatsApp"),
+        clientWhatsApp: showClientWhatsApp ? f.get("clientWhatsApp") : "",
         internalNotes: "",
         dueAt: null,
         slaPolicyId: null,
@@ -1717,6 +1710,44 @@ export function CreateTaskModal({
         setFiles((current) => current.filter((file) => !sent.includes(file))),
     );
   };
+  const attachmentsBlock = (
+    <details
+      className="task-create-more wide"
+      open={attachmentsOnly || files.length > 0 || undefined}
+    >
+      <summary>
+        <Paperclip size={17} aria-hidden="true" />
+        <span>
+          <b>Anexos</b> · imagens, vídeos e documentos
+          {files.length ? ` (${files.length})` : ""}
+        </span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </summary>
+      <div className="task-create-more-body">
+        <MediaUploadField
+          className="wide"
+          label="Imagens, vídeos e documentos"
+          name="files"
+          disabled={busy}
+          multiple
+          selectedFiles={files}
+          onRemoveFile={(index) =>
+            setFiles((current) => current.filter((_, i) => i !== index))
+          }
+          selectedText={
+            files.length
+              ? `${files.length} arquivo(s) selecionado(s)`
+              : undefined
+          }
+          hint="Selecione vários arquivos de uma vez ou adicione outros depois. Até 10 arquivos."
+          onChange={(event) => {
+            const selectedFiles = Array.from(event.currentTarget.files ?? []);
+            setFiles((current) => mergeSelectedFiles(current, selectedFiles));
+          }}
+        />
+      </div>
+    </details>
+  );
   return (
     <Overlay
       title={attachmentsOnly ? "Enviar anexos da tarefa" : "Nova tarefa"}
@@ -1724,23 +1755,23 @@ export function CreateTaskModal({
       subtitle="Informe a solicitação. A coordenação fará a classificação após o cadastro."
       onClose={onClose}
     >
-      <form className="task-form task-create-form" onSubmit={submit}>
+      <form
+        className="task-form task-create-form"
+        onSubmit={submit}
+        onInvalidCapture={(event) =>
+          event.target instanceof Element &&
+          event.target.closest("details")?.setAttribute("open", "")
+        }
+      >
         {attachmentsOnly && (
           <p className="wide" role="alert">
             A tarefa foi criada, mas os anexos não foram enviados. Reenvie os
             arquivos para concluir.
           </p>
         )}
-        {!attachmentsOnly && (
-          <section className="task-form-section wide">
-            <header>
-              <span>01</span>
-              <div>
-                <h3>Solicitação</h3>
-                <p>Descreva de forma simples o que precisa ser analisado.</p>
-              </div>
-            </header>
-            <div className="task-form-section-grid">
+        <div className="task-form-section-grid task-create-flat wide">
+          {!attachmentsOnly && (
+            <>
               <label className="wide">
                 Título *
                 <input
@@ -1748,54 +1779,6 @@ export function CreateTaskModal({
                   required
                   defaultValue={initial?.title}
                   placeholder="Resuma a demanda em uma frase"
-                />
-              </label>
-              <label className="task-customer-code-field">
-                ID do cliente *
-                <input
-                  name="customerCode"
-                  readOnly={customerLocked}
-                  inputMode="numeric"
-                  maxLength={6}
-                  pattern="\d{6}"
-                  required
-                  value={customerCode}
-                  onChange={(event) =>
-                    resolveCustomerCode(
-                      event.target.value.replace(/\D/g, "").slice(0, 6),
-                    )
-                  }
-                  placeholder="000000"
-                />
-                <small
-                  className={customerId ? "task-customer-linked" : undefined}
-                >
-                  {customerId
-                    ? "Cliente vinculado pelo ID Dontus"
-                    : "Informe os 6 dígitos do ID Dontus do cliente."}
-                </small>
-              </label>
-              <label>
-                Cliente
-                <CustomerSelect
-                  name="customerId"
-                  disabled={customerLocked}
-                  value={customerId}
-                  onChange={(event) => selectCustomer(event.target.value)}
-                  customers={customers}
-                  emptyLabel="Sem cliente vinculado"
-                  label="tradeName"
-                />
-              </label>
-              <label>
-                WhatsApp do cliente *
-                <PhoneInput
-                  name="clientWhatsApp"
-                  type="tel"
-                  required
-                  minLength={10}
-                  defaultValue={initial?.clientWhatsApp}
-                  placeholder="(11) 99999-9999"
                 />
               </label>
               <label>
@@ -1829,20 +1812,7 @@ export function CreateTaskModal({
                   </small>
                 )}
               </label>
-              <div className="task-readonly-field">
-                <span>Aprovador</span>
-                <strong>
-                  {module.collaborators.find(
-                    (person) =>
-                      person.id === selectedDepartment?.approverUserId,
-                  )?.name || "Coordenador do setor não cadastrado"}
-                </strong>
-                <small>
-                  A tarefa atribuída ao próprio coordenador pode ser concluída
-                  diretamente. Os demais responsáveis enviam para aprovação.
-                </small>
-              </div>
-              <label className="wide">
+              <label>
                 Tipo de tarefa *
                 <select
                   name="typeId"
@@ -1863,79 +1833,81 @@ export function CreateTaskModal({
                     vínculo em Cadastros → Tipos de tarefa.
                   </small>
                 )}
+                {selectedType && !initialStatus && (
+                  <small className="task-stage-hint is-warning" role="alert">
+                    Este tipo precisa de uma etapa inicial ativa. Revise o
+                    cadastro do tipo.
+                  </small>
+                )}
               </label>
-              {selectedType && (
-                <div className="task-readonly-field wide">
-                  <span>Etapa inicial</span>
-                  <strong>
-                    {initialStatus?.name ??
-                      "Este tipo precisa de uma etapa inicial ativa. Revise o cadastro do tipo."}
-                  </strong>
-                </div>
-              )}
+              <div className="wide task-customer-row">
+                <label className="task-customer-code-field">
+                  ID do cliente
+                  <input
+                    name="customerCode"
+                    readOnly={customerLocked}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={6}
+                    pattern="\d{6}"
+                    title="Informe os 6 dígitos do ID Dontus do cliente"
+                    value={customerCode}
+                    onChange={(event) =>
+                      resolveCustomerCode(
+                        event.target.value.replace(/\D/g, "").slice(0, 6),
+                      )
+                    }
+                    placeholder="000000"
+                  />
+                </label>
+                {showClientWhatsApp && (
+                  <label className="task-customer-whatsapp-field">
+                    WhatsApp do cliente
+                    <PhoneInput
+                      name="clientWhatsApp"
+                      type="tel"
+                      minLength={10}
+                      defaultValue={initial?.clientWhatsApp}
+                      placeholder="(11) 99999-9999"
+                    />
+                  </label>
+                )}
+              </div>
               <label className="wide">
                 Resumo detalhado *
                 <textarea
                   name="description"
                   required
-                  rows={10}
+                  rows={6}
                   defaultValue={initial?.description}
                   placeholder="Explique o problema, o resultado esperado e as informações necessárias para a análise."
                 />
               </label>
-            </div>
-          </section>
-        )}
-        <section className="task-form-section wide">
-          <header>
-            <span>02</span>
-            <div>
-              <h3>Acesso e evidências</h3>
-              <p>
-                Inclua participantes e arquivos somente quando forem
-                necessários.
-              </p>
-            </div>
-          </header>
-          <div className="task-form-section-grid">
-            {!attachmentsOnly && (
-              <CheckboxMultiSelect
-                label="Colaboradores participantes"
-                name="participantUserIds"
-                options={module.collaborators
-                  .filter((item) => item.active)
-                  .map((item) => ({ id: item.id, label: item.name }))}
-                disabled={busy}
-                hint="Todos os colaboradores do setor podem consultar a tarefa. Participantes acompanham a execução."
-              />
-            )}
-            <MediaUploadField
-              className="wide"
-              label="Imagens, vídeos e documentos"
-              name="files"
-              disabled={busy}
-              multiple
-              selectedFiles={files}
-              onRemoveFile={(index) =>
-                setFiles((current) => current.filter((_, i) => i !== index))
-              }
-              selectedText={
-                files.length
-                  ? `${files.length} arquivo(s) selecionado(s)`
-                  : undefined
-              }
-              hint="Selecione vários arquivos de uma vez ou adicione outros depois. Até 10 arquivos, sem limite de tamanho no sistema."
-              onChange={(event) => {
-                const selectedFiles = Array.from(
-                  event.currentTarget.files ?? [],
-                );
-                setFiles((current) =>
-                  mergeSelectedFiles(current, selectedFiles),
-                );
-              }}
-            />
-          </div>
-        </section>
+              {attachmentsBlock}
+              <details className="task-create-more wide">
+                <summary>
+                  <UsersRound size={17} aria-hidden="true" />
+                  <span>
+                    <b>Participantes</b> · acompanham a execução
+                  </span>
+                  <ChevronDown size={16} aria-hidden="true" />
+                </summary>
+                <div className="task-create-more-body">
+                  <CheckboxMultiSelect
+                    label="Colaboradores participantes"
+                    name="participantUserIds"
+                    options={module.collaborators
+                      .filter((item) => item.active)
+                      .map((item) => ({ id: item.id, label: item.name }))}
+                    disabled={busy}
+                    hint="Todos os colaboradores do setor podem consultar a tarefa."
+                  />
+                </div>
+              </details>
+            </>
+          )}
+          {attachmentsOnly && attachmentsBlock}
+        </div>
         {fileError && (
           <p className="wide" role="alert">
             {fileError}
@@ -2118,6 +2090,8 @@ function EditTaskModal({
     );
     setCustomerId(customer?.id ?? "");
   };
+  const showClientWhatsApp =
+    customerCode.replace(/\D/g, "").length > 0 || Boolean(customerId);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -2130,7 +2104,7 @@ function EditTaskModal({
       customerName:
         customers.find((customer) => customer.id === customerId)?.trade_name ??
         "",
-      clientWhatsApp: form.get("clientWhatsApp"),
+      clientWhatsApp: showClientWhatsApp ? form.get("clientWhatsApp") : "",
       cancellationRequest: false,
       participantUserIds: form.getAll("participantUserIds"),
       version: task.version,
@@ -2148,30 +2122,14 @@ function EditTaskModal({
           Título *<input name="title" required defaultValue={task.title} />
         </label>
         <label>
-          Cliente
-          <CustomerSelect
-            name="customerId"
-            value={customerId}
-            onChange={(event) => {
-              setCustomerId(event.target.value);
-              const customer = customers.find(
-                (item) => item.id === event.target.value,
-              );
-              if (customer) setCustomerCode(publicCustomerCode(customer));
-            }}
-            customers={customers}
-            emptyLabel="Sem cliente vinculado"
-            label="tradeName"
-          />
-        </label>
-        <label>
           ID do cliente
           <input
             name="customerCode"
             inputMode="numeric"
+            autoComplete="off"
             maxLength={6}
             pattern="\d{6}"
-            required
+            title="Informe os 6 dígitos do ID Dontus do cliente"
             value={customerCode}
             onChange={(event) =>
               resolveCustomerCode(
@@ -2180,21 +2138,18 @@ function EditTaskModal({
             }
             placeholder="000000"
           />
-          {customerId && (
-            <small className="task-customer-linked">
-              Cliente vinculado automaticamente
-            </small>
-          )}
         </label>
-        <label>
-          WhatsApp do cliente *
-          <PhoneInput
-            name="clientWhatsApp"
-            required
-            minLength={10}
-            defaultValue={task.clientWhatsApp}
-          />
-        </label>
+        {showClientWhatsApp && (
+          <label>
+            WhatsApp do cliente
+            <PhoneInput
+              name="clientWhatsApp"
+              minLength={10}
+              defaultValue={task.clientWhatsApp}
+              placeholder="(11) 99999-9999"
+            />
+          </label>
+        )}
         <label>
           Tipo *
           <select name="typeId" required defaultValue={task.typeId}>
@@ -2254,6 +2209,13 @@ function TaskDirectEdit({
   const [error, setError] = useState("");
   const dirty = useRef(false);
   const saved = useRef(value);
+  const area = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const element = area.current;
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = element.scrollHeight + 2 + "px";
+  }, [draft]);
   useEffect(() => {
     saved.current = value;
     if (!dirty.current) setDraft(value);
@@ -2305,7 +2267,7 @@ function TaskDirectEdit({
   return (
     <div className="task-direct-edit">
       {multiline ? (
-        <textarea {...props} rows={3} />
+        <textarea {...props} ref={area} rows={1} />
       ) : (
         <input {...props} type="datetime-local" />
       )}
@@ -2385,6 +2347,7 @@ export function TaskDetail({
   const [transferOpen, setTransferOpen] = useState(false);
   const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
   const [fileInputKey, setFileInputKey] = useState(0);
+  const [attachmentsExpanded, setAttachmentsExpanded] = useState(false);
   const [clientNoticeOpen, setClientNoticeOpen] = useState(false);
   const [attachmentPreview, setAttachmentPreview] = useState<{
     url: string;
@@ -2556,22 +2519,27 @@ export function TaskDetail({
             {task.statusName}
           </span>
           <TaskProtocolChip protocol={task.protocol} />
-          <button
-            className="copy-task-link card-copy-link"
-            onClick={async () => {
-              const url = new URL(window.location.href);
-              url.searchParams.set("mod", "tasks");
-              url.searchParams.set("task", task.id);
-              await navigator.clipboard.writeText(url.toString());
-            }}
-          >
-            <Clipboard size={14} /> Copiar link
-          </button>
         </span>
+      }
+      headerTools={
+        <button
+          type="button"
+          className="copy-task-link card-copy-link"
+          title="Copiar link da tarefa"
+          aria-label="Copiar link da tarefa"
+          onClick={async () => {
+            const url = new URL(window.location.href);
+            url.searchParams.set("mod", "tasks");
+            url.searchParams.set("task", task.id);
+            await navigator.clipboard.writeText(url.toString());
+          }}
+        >
+          <Clipboard size={16} /> Copiar link
+        </button>
       }
 
       eyebrow="Detalhes da tarefa"
-      subtitle={task.departmentName || "Setor não informado"}
+      subtitle={`${task.departmentName || "Setor não informado"} · criada em ${dt(task.createdAt)}`}
       onClose={onClose}
       wide
       side
@@ -2587,12 +2555,6 @@ export function TaskDetail({
                   <UserRound size={18} /> ID do cliente
                 </dt>
                 <dd>{task.customerCode || "Não vinculado"}</dd>
-              </div>
-              <div>
-                <dt>
-                  <CalendarDays size={18} /> Criação
-                </dt>
-                <dd>{dt(task.createdAt)}</dd>
               </div>
               <div
                 className={
@@ -2698,16 +2660,29 @@ export function TaskDetail({
                 <div
                   className={`task-attachment-grid ${task.attachments.length > 1 ? "multiple" : "single"}`}
                 >
-                  {task.attachments.map((attachment) => (
-                    <TaskAttachmentPreview
-                      key={attachment.id}
-                      attachment={attachment}
-                      canDelete={canEdit}
-                      busy={busy}
-                      onDelete={deleteAttachment}
-                      onPreview={setAttachmentPreview}
-                    />
-                  ))}
+                  {task.attachments
+                    .slice(0, attachmentsExpanded ? undefined : 4)
+                    .map((attachment) => (
+                      <TaskAttachmentPreview
+                        key={attachment.id}
+                        attachment={attachment}
+                        canDelete={canEdit}
+                        busy={busy}
+                        onDelete={deleteAttachment}
+                        onPreview={setAttachmentPreview}
+                      />
+                    ))}
+                  {task.attachments.length > 4 && (
+                    <button
+                      type="button"
+                      className="task-attachments-more"
+                      onClick={() => setAttachmentsExpanded((value) => !value)}
+                    >
+                      {attachmentsExpanded
+                        ? "Mostrar menos"
+                        : `+${task.attachments.length - 4} arquivo(s)`}
+                    </button>
+                  )}
                 </div>
               ) : canEdit ? (
                 <button
@@ -2812,6 +2787,17 @@ export function TaskDetail({
               hidden={historyOpen}
             >
               <div className="task-comments">
+                {task.comments.length > commentLimit && (
+                  <button
+                    type="button"
+                    className="task-older-messages"
+                    onClick={() => setCommentLimit((value) => value + 10)}
+                  >
+                    <History size={15} />
+                    Ver mensagens anteriores (
+                    {task.comments.length - commentLimit})
+                  </button>
+                )}
                 {task.comments.length === 0 ? (
                   <div className="task-empty-message">
                     <MessageSquareText size={48} />
@@ -2836,7 +2822,7 @@ export function TaskDetail({
                         <header className="task-comment-head">
                           <b>{c.authorName}</b>
                           <time>{dt(c.createdAt)}</time>
-                          {canInteract &&
+                          {moduleCanEdit &&
                             currentUserId === c.authorUserId &&
                             editingCommentId !== c.id && (
                               <button
@@ -2851,7 +2837,7 @@ export function TaskDetail({
                               </button>
                             )}
                         </header>
-                        {canInteract && editingCommentId === c.id ? (
+                        {moduleCanEdit && editingCommentId === c.id ? (
                           <div
                             data-comment-composer="true"
                             className="task-comment-editor"
@@ -2933,22 +2919,24 @@ export function TaskDetail({
                                     <Paperclip size={13} /> {file.fileName}
                                   </a>
                                 )}
-                                {canEdit && (
-                                  <button
-                                    type="button"
-                                    className="task-comment-file-delete"
-                                    disabled={busy}
-                                    aria-label={
-                                      "Excluir anexo " + file.fileName
-                                    }
-                                    title="Excluir anexo"
-                                    onClick={() =>
-                                      void deleteAttachment(file.id)
-                                    }
-                                  >
-                                    <Trash2 size={14} />
-                                  </button>
-                                )}
+                                {moduleCanEdit &&
+                                  (canInteract ||
+                                    currentUserId === c.authorUserId) && (
+                                    <button
+                                      type="button"
+                                      className="task-comment-file-delete"
+                                      disabled={busy}
+                                      aria-label={
+                                        "Excluir anexo " + file.fileName
+                                      }
+                                      title="Excluir anexo"
+                                      onClick={() =>
+                                        void deleteAttachment(file.id)
+                                      }
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
+                                  )}
                               </div>
                             ))}
                           </div>
@@ -2958,17 +2946,7 @@ export function TaskDetail({
                   ))
                 )}
               </div>
-              {task.comments.length > commentLimit && (
-                <button
-                  type="button"
-                  className="task-see-more"
-                  onClick={() => setCommentLimit((value) => value + 5)}
-                >
-                  <ChevronDown size={15} />
-                  Ver mais comentários ({task.comments.length - commentLimit})
-                </button>
-              )}
-              {canEdit && (
+              {moduleCanEdit && (
                 <TaskCommentComposer
                   key={task.id}
                   taskId={task.id}
@@ -3023,6 +3001,228 @@ export function TaskDetail({
               <h3>
                 <Settings size={19} /> Gestão da tarefa
               </h3>
+              <RecordOptionsMenu label="" name="Ações da tarefa">
+                {canEdit && task.canModify && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={(event) => {
+                        event.currentTarget
+                          .closest("details")
+                          ?.removeAttribute("open");
+                        setEditing(true);
+                      }}
+                    >
+                      <Pencil size={15} /> Editar tarefa
+                    </button>
+                  </>
+                )}
+                {canForwardTask &&
+                  module.departments.some(
+                    (department) =>
+                      department.active &&
+                      department.id !== task.currentDepartmentId,
+                  ) && (
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-expanded={transferOpen}
+                      onClick={() => setTransferOpen(true)}
+                    >
+                      <Send size={15} /> Encaminhar
+                    </button>
+                  )}
+                {task.isDevelopment && task.developmentStage ? (
+                  <>
+                    <button
+                      className="task-dev-detail-action"
+                      type="button"
+                      title="Esta tarefa já está no fluxo de Desenvolvimento"
+                      onClick={() => {
+                        window.location.href = "/?mod=ti";
+                      }}
+                    >
+                      <Code2 size={15} /> {developmentStageLabel(task)}
+                    </button>
+                    {module.canEditDevelopment && (
+                      <>
+                        <button
+                          className="task-dev-detail-action"
+                          type="button"
+                          disabled={busy}
+                          onClick={(event) => {
+                            event.currentTarget
+                              .closest("details")
+                              ?.removeAttribute("open");
+                            setChangeVersionOpen(true);
+                          }}
+                        >
+                          <Rocket size={15} /> Trocar versão
+                        </button>
+                        <button
+                          className="task-dev-detail-action"
+                          type="button"
+                          disabled={busy}
+                          onClick={(event) => {
+                            event.currentTarget
+                              .closest("details")
+                              ?.removeAttribute("open");
+                            if (
+                              window.confirm(
+                                "Remover esta tarefa do dev board? Ela continua em Tarefas.",
+                              )
+                            )
+                              void operate(
+                                {
+                                  action: "removeTaskFromDevelopment",
+                                  taskId: task.id,
+                                  version: task.version,
+                                },
+                                "Tarefa removida do dev board.",
+                              );
+                          }}
+                        >
+                          <X size={15} /> Remover do dev board
+                        </button>
+                      </>
+                    )}
+                  </>
+                ) : linkedDevelopment || developmentSubtaskId ? (
+                  <button
+                    className="task-dev-detail-action"
+                    type="button"
+                    onClick={() => {
+                      if (linkedDevelopment) setLinkedDrawer(true);
+                      else
+                        window.location.href = `/?mod=ti&subtask=${developmentSubtaskId}`;
+                    }}
+                  >
+                    <Code2 size={15} /> Acessar subtarefa de TI
+                  </button>
+                ) : (
+                  module.canManageDevelopment &&
+                  !task.completedAt &&
+                  !task.cancelled && (
+                    <button
+                      className="task-dev-detail-action"
+                      type="button"
+                      disabled={busy || sentToDevelopment}
+                      title="Enviar esta tarefa para o dev board de uma versão"
+                      onClick={(event) => {
+                        event.currentTarget
+                          .closest("details")
+                          ?.removeAttribute("open");
+                        setSendDevelopmentOpen(true);
+                      }}
+                    >
+                      <Code2 size={15} />{" "}
+                      {sentToDevelopment
+                        ? "Enviada para Desenvolvimento"
+                        : "Enviar para Desenvolvimento"}
+                    </button>
+                  )
+                )}
+                {canRequestPriority && (
+                  <button
+                    type="button"
+                    className="task-priority-action"
+                    disabled={busy}
+                    onClick={() =>
+                      void operate(
+                        {
+                          action: "generateTaskPriority",
+                          taskId: task.id,
+                          version: task.version,
+                        },
+                        "Aviso de prioridade enviado ao responsável, aprovador e coordenadores do setor.",
+                      )
+                    }
+                  >
+                    <Flag size={15} /> Gerar prioridade
+                  </button>
+                )}
+                {canRemind && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openReminderComposer({
+                        module: "tasks",
+                        entityId: task.id,
+                        clientId: task.customerCode,
+                        customerName: task.customerName,
+                        title: task.title,
+                        summary: task.description,
+                      })
+                    }
+                  >
+                    <Bell size={15} /> Adicionar lembrete
+                  </button>
+                )}
+                {canSchedule && (
+                  <button
+                    type="button"
+                    className="task-agenda-action agenda-detail-action"
+                    onClick={() =>
+                      openAgendaComposer({
+                        module: "tasks",
+                        entityId: task.id,
+                        clientId: task.customerCode,
+                        customerName: task.customerName,
+                        title: task.title,
+                        summary: task.description,
+                      })
+                    }
+                  >
+                    <CalendarDays size={15} />
+                    Agendar
+                  </button>
+                )}
+                <BaseAccessButton
+                  clientId={task.customerCode}
+                  customerId={task.customerId}
+                  customerName={task.customerName}
+                  title={task.title}
+                  className="task-agenda-action"
+                />
+                <button
+                  className="whatsapp-action"
+                  disabled={!desktopWhatsappUrl(task.clientWhatsApp)}
+                  title={
+                    desktopWhatsappUrl(task.clientWhatsApp)
+                      ? "Abrir conversa no WhatsApp"
+                      : "Cliente sem WhatsApp cadastrado"
+                  }
+                  onClick={() => {
+                    const url = desktopWhatsappUrl(task.clientWhatsApp);
+                    if (url) window.location.href = url;
+                  }}
+                >
+                  <MessageSquareText size={15} /> Abrir WhatsApp
+                </button>
+                {canEdit && task.canModify && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="delete"
+                      onClick={async () => {
+                        const result = await operate(
+                          {
+                            action: "deleteTask",
+                            taskId: task.id,
+                            version: task.version,
+                          },
+                          "Tarefa excluída com sucesso.",
+                        );
+                        if (result) onClose();
+                      }}
+                    >
+                      <Trash2 size={15} /> Excluir tarefa
+                    </button>
+                  </>
+                )}
+              </RecordOptionsMenu>
             </header>
             <div className="task-action-fields">
               <div className="task-responsible-transfer">
@@ -3260,13 +3460,22 @@ export function TaskDetail({
                 )}
             </div>
           </section>
-          <section className="task-client-communication task-secondary-card">
-            <header>
-              <h3>
-                <MessageSquareText size={23} />
-                Comunicação com o cliente
-              </h3>
-              <RecordOptionsMenu label="" name="Comunicação com o cliente">
+          <div className="task-side-list">
+            <details
+              className="task-client-communication task-more-info task-secondary-card"
+              key={task.id + "-communication"}
+            >
+              <summary>
+                <span>
+                  <MessageSquareText size={23} />
+                  <span className="task-side-label">
+                    Comunicação com o cliente
+                    <small>{task.clientNotificationState || "Pendente"}</small>
+                  </span>
+                </span>
+                <ChevronDown size={18} />
+              </summary>
+              <div className="task-client-actions">
                 <button
                   className={`contact-action ${task.clientNotificationState === "Avisar Cliente" ? "selected" : ""}`}
                   type="button"
@@ -3313,278 +3522,57 @@ export function TaskDetail({
                 >
                   <Check size={15} /> Sem necessidade
                 </button>
-              </RecordOptionsMenu>
-            </header>
-          </section>
-          <details className="task-more-info task-secondary-card" key={task.id}>
-            <summary>
-              <span>
-                <Info size={23} />
-                Mais informações
-              </span>
-              <ChevronDown size={18} />
-            </summary>
-            <dl>
-              <div>
-                <dt>
-                  <CalendarDays size={19} />
-                  Última atualização
-                </dt>
-                <dd>{dt(task.updatedAt)}</dd>
               </div>
-              <div>
-                <dt>
-                  <CalendarDays size={19} />
-                  Data prazo
-                </dt>
-                <dd>
-                  {taskDeliveryDate(task)
-                    ? dt(taskDeliveryDate(task)!)
-                    : "Não definida"}
-                </dd>
-              </div>
-              <div>
-                <dt>
-                  <Layers size={19} />
-                  Tipo
-                </dt>
-                <dd>{task.typeName || "Não informado"}</dd>
-              </div>
-              <div>
-                <dt>
-                  <UserRound size={19} />
-                  Criador
-                </dt>
-                <dd className="task-creator-name">
-                  {task.creatorName || "Não informado"}
-                </dd>
-              </div>
-            </dl>
-          </details>
-          <section className="task-owner-controls task-secondary-card">
-            <header>
-              <h3>
-                <Zap size={23} />
-                <span className="task-actions-label">Ações</span>
-              </h3>
-              <RecordOptionsMenu label="" name="Ações da tarefa" upward>
-                {canRemind && (
-                  <ReminderAction
-                    context={{
-                      module: "tasks",
-                      entityId: task.id,
-                      clientId: task.customerCode,
-                      customerName: task.customerName,
-                      title: task.title,
-                      summary: task.description,
-                    }}
-                    compact={false}
-                  />
-                )}
-                {canSchedule && (
-                  <button
-                    type="button"
-                    className="task-agenda-action agenda-detail-action"
-                    onClick={() =>
-                      openAgendaComposer({
-                        module: "tasks",
-                        entityId: task.id,
-                        clientId: task.customerCode,
-                        customerName: task.customerName,
-                        title: task.title,
-                        summary: task.description,
-                      })
-                    }
-                  >
-                    <CalendarDays size={15} />
-                    Agendar
-                  </button>
-                )}
-                <BaseAccessButton
-                  clientId={task.customerCode}
-                  customerId={task.customerId}
-                  customerName={task.customerName}
-                  title={task.title}
-                  className="task-agenda-action"
-                />
-                {canRequestPriority && (
-                  <button
-                    type="button"
-                    className="task-priority-action"
-                    disabled={busy}
-                    onClick={() =>
-                      void operate(
-                        {
-                          action: "generateTaskPriority",
-                          taskId: task.id,
-                          version: task.version,
-                        },
-                        "Aviso de prioridade enviado ao responsável, aprovador e coordenadores do setor.",
-                      )
-                    }
-                  >
-                    <Flag size={15} /> Gerar prioridade
-                  </button>
-                )}
-                {task.isDevelopment && task.developmentStage ? (
-                  <>
-                    <button
-                      className="task-dev-detail-action"
-                      type="button"
-                      title="Esta tarefa já está no fluxo de Desenvolvimento"
-                      onClick={() => {
-                        window.location.href = "/?mod=ti";
-                      }}
-                    >
-                      <Code2 size={15} /> {developmentStageLabel(task)}
-                    </button>
-                    {module.canEditDevelopment && (
-                      <>
-                        <button
-                          className="task-dev-detail-action"
-                          type="button"
-                          disabled={busy}
-                          onClick={(event) => {
-                            event.currentTarget
-                              .closest("details")
-                              ?.removeAttribute("open");
-                            setChangeVersionOpen(true);
-                          }}
-                        >
-                          <Rocket size={15} /> Trocar versão
-                        </button>
-                        <button
-                          className="task-dev-detail-action"
-                          type="button"
-                          disabled={busy}
-                          onClick={(event) => {
-                            event.currentTarget
-                              .closest("details")
-                              ?.removeAttribute("open");
-                            if (
-                              window.confirm(
-                                "Remover esta tarefa do dev board? Ela continua em Tarefas.",
-                              )
-                            )
-                              void operate(
-                                {
-                                  action: "removeTaskFromDevelopment",
-                                  taskId: task.id,
-                                  version: task.version,
-                                },
-                                "Tarefa removida do dev board.",
-                              );
-                          }}
-                        >
-                          <X size={15} /> Remover do dev board
-                        </button>
-                      </>
-                    )}
-                  </>
-                ) : linkedDevelopment || developmentSubtaskId ? (
-                  <button
-                    className="task-dev-detail-action"
-                    type="button"
-                    onClick={() => {
-                      if (linkedDevelopment) setLinkedDrawer(true);
-                      else
-                        window.location.href = `/?mod=ti&subtask=${developmentSubtaskId}`;
-                    }}
-                  >
-                    <Code2 size={15} /> Acessar subtarefa de TI
-                  </button>
-                ) : (
-                  module.canManageDevelopment &&
-                  !task.completedAt &&
-                  !task.cancelled && (
-                    <button
-                      className="task-dev-detail-action"
-                      type="button"
-                      disabled={busy || sentToDevelopment}
-                      title="Enviar esta tarefa para o dev board de uma versão"
-                      onClick={(event) => {
-                        event.currentTarget
-                          .closest("details")
-                          ?.removeAttribute("open");
-                        setSendDevelopmentOpen(true);
-                      }}
-                    >
-                      <Code2 size={15} />{" "}
-                      {sentToDevelopment
-                        ? "Enviada para Desenvolvimento"
-                        : "Enviar para Desenvolvimento"}
-                    </button>
-                  )
-                )}
-                {canEdit && task.canModify && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={(event) => {
-                        event.currentTarget
-                          .closest("details")
-                          ?.removeAttribute("open");
-                        setEditing(true);
-                      }}
-                    >
-                      <Pencil size={15} /> Editar tarefa
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className="delete"
-                      onClick={async () => {
-                        const result = await operate(
-                          {
-                            action: "deleteTask",
-                            taskId: task.id,
-                            version: task.version,
-                          },
-                          "Tarefa excluída com sucesso.",
-                        );
-                        if (result) onClose();
-                      }}
-                    >
-                      <Trash2 size={15} /> Excluir tarefa
-                    </button>
-                  </>
-                )}
-                {canForwardTask &&
-                  module.departments.some(
-                    (department) =>
-                      department.active &&
-                      department.id !== task.currentDepartmentId,
-                  ) && (
-                    <button
-                      type="button"
-                      className="task-transfer-trigger"
-                      aria-haspopup="dialog"
-                      aria-expanded={transferOpen}
-                      onClick={() => setTransferOpen(true)}
-                    >
-                      Encaminhar
-                      <ChevronRight size={15} />
-                    </button>
-                  )}{" "}
-                <button
-                  className="whatsapp-action"
-                  disabled={!desktopWhatsappUrl(task.clientWhatsApp)}
-                  title={
-                    desktopWhatsappUrl(task.clientWhatsApp)
-                      ? "Abrir conversa no WhatsApp"
-                      : "Cliente sem WhatsApp cadastrado"
-                  }
-                  onClick={() => {
-                    const url = desktopWhatsappUrl(task.clientWhatsApp);
-                    if (url) window.location.href = url;
-                  }}
-                >
-                  <MessageSquareText size={15} /> Abrir WhatsApp
-                </button>
-              </RecordOptionsMenu>
-            </header>
-          </section>
+            </details>
+            <details
+              className="task-more-info task-secondary-card"
+              key={task.id}
+            >
+              <summary>
+                <span>
+                  <Info size={23} />
+                  Mais informações
+                </span>
+                <ChevronDown size={18} />
+              </summary>
+              <dl>
+                <div>
+                  <dt>
+                    <CalendarDays size={19} />
+                    Última atualização
+                  </dt>
+                  <dd>{dt(task.updatedAt)}</dd>
+                </div>
+                <div>
+                  <dt>
+                    <CalendarDays size={19} />
+                    Data prazo
+                  </dt>
+                  <dd>
+                    {taskDeliveryDate(task)
+                      ? dt(taskDeliveryDate(task)!)
+                      : "Não definida"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>
+                    <Layers size={19} />
+                    Tipo
+                  </dt>
+                  <dd>{task.typeName || "Não informado"}</dd>
+                </div>
+                <div>
+                  <dt>
+                    <UserRound size={19} />
+                    Criador
+                  </dt>
+                  <dd className="task-creator-name">
+                    {task.creatorName || "Não informado"}
+                  </dd>
+                </div>
+              </dl>
+            </details>
+          </div>
         </aside>
       </div>
       {transferOpen && canForwardTask && (
@@ -5528,6 +5516,7 @@ function Overlay({
   title,
   className = "",
   titleAccessory,
+  headerTools,
   eyebrow = "TAREFAS",
   subtitle,
   onClose,
@@ -5542,6 +5531,7 @@ function Overlay({
   title: string;
   className?: string;
   titleAccessory?: React.ReactNode;
+  headerTools?: React.ReactNode;
   eyebrow?: string;
   subtitle?: string;
   onClose: () => void;
@@ -5575,9 +5565,13 @@ function Overlay({
               <div>
                 <span className="eyebrow">{eyebrow}</span>
                 <h2 title={title}>{title}</h2>
-                {subtitle && <p className="task-detail-subtitle">{subtitle}</p>}
+                <div className="task-header-meta-line">
+                  {titleAccessory}
+                  {subtitle && (
+                    <p className="task-detail-subtitle">{subtitle}</p>
+                  )}
+                </div>
               </div>
-              {titleAccessory}
             </div>
             {(headerMeta || headerActions || headerWorkflow) && (
               <div className="task-ideal-header-bottom">
@@ -5591,6 +5585,7 @@ function Overlay({
               </div>
             )}
 
+            {headerTools}
             <button
               type="button"
               className="task-ideal-close"

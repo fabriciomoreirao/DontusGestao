@@ -928,8 +928,16 @@
   background: var(--surface);
   border-top: 1px solid var(--line);
 }
-.task-overlay:not(.task-detail-overlay) .task-modal-body:has(.task-edit-form) {
+.task-overlay:not(.task-detail-overlay)
+  .task-modal-body:has(:is(.task-edit-form, .task-create-form)) {
   padding-bottom: 0;
+}
+.task-overlay:not(.task-detail-overlay)
+  .task-modal-body
+  :is(.task-edit-form, .task-create-form)
+  > .task-form-actions {
+  margin-bottom: 0;
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
 }
 .task-edit-form {
   padding-bottom: 0;

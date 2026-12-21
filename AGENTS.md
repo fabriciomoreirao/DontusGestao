@@ -1,6 +1,5 @@
 # Versionamento
 
-- Usar GitFlow sem branches de release.
-- Criar cada alteração ou correção em `feature/<descricao>`, a partir de `origin/develop` atualizado.
-- Abrir a pull request da feature com destino à branch `develop`.
+- Usar uma única branch de feature, `feature/ajustes`, para todas as alterações e correções, sem criar uma branch por mudança.
+- Não abrir pull request por alteração; a feature é mesclada na `develop` quando o responsável decidir.
 - Não fazer alterações diretamente em `develop`, `main` ou `master`.

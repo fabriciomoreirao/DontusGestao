@@ -9,6 +9,8 @@ import {
 import {
   calculateCommission,
   customerSuccessScore,
+  isRetentionJourney,
+  retentionCommissionRule,
   findCommissionRule,
   journeyCommissionDate,
   normalizeCommissionName,
@@ -560,7 +562,13 @@ export function buildCommissionData({
     ]);
     if (!ruleCache.has(ruleKey))
       ruleCache.set(ruleKey, findCommissionRule(ruleList, { ...row, scope }));
-    const rule = ruleCache.get(ruleKey);
+    const source = itemById.get(row.sourceId);
+    // Retenção do CS é sempre 5% fixos; só a ativação varia pela faixa de score.
+    const retention =
+      row.scope === "cs" && source && isRetentionJourney(detailFor(source));
+    const rule = retention
+      ? retentionCommissionRule(ruleCache.get(ruleKey))
+      : ruleCache.get(ruleKey);
     const saleValueCents =
       row.scope === "commercial" && !row.manual
         ? row.saleValueCents
@@ -571,7 +579,6 @@ export function buildCommissionData({
           ":" +
           commissionEmployeeKey(row.employeeId, row.employeeName),
       ) || 0;
-    const source = itemById.get(row.sourceId);
     const productIndex = row.sourceKey.includes(":")
       ? Number(row.sourceKey.split(":")[1])
       : 0;

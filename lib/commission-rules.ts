@@ -32,6 +32,27 @@ export type CommissionRule = {
   salesTiers?: SalesTier[];
 };
 
+// Retenção do CS paga um percentual fixo sobre o valor base, sem faixas de score.
+export const RETENTION_COMMISSION_PERCENTAGE = 5;
+
+// Jornada de retenção: marcada como tal ou, nas antigas, na fase "evolution".
+export const isRetentionJourney = (detail: {
+  track?: unknown;
+  phase?: unknown;
+}) => detail.track === "retention" || detail.phase === "evolution";
+
+export const retentionCommissionRule = (
+  rule?: CommissionRule,
+): CommissionRule => ({
+  kind: "commissionRule",
+  scope: "cs",
+  employeeId: rule?.employeeId ?? "",
+  employeeName: rule?.employeeName ?? "",
+  product: rule?.product ?? "*",
+  type: "percentage",
+  value: RETENTION_COMMISSION_PERCENTAGE,
+});
+
 export const normalizeCommissionName = (value: string) =>
   value
     .normalize("NFD")

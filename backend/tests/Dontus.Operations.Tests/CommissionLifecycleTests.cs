@@ -42,6 +42,23 @@ public sealed class CommissionLifecycleTests
     }
 
     [Theory]
+    [InlineData("retention", "tracking", 5000)]
+    [InlineData("retention", "evolution", 5000)]
+    [InlineData("activation", "tracking", 30000)]
+    public async Task Retention_pays_a_flat_five_percent_and_activation_keeps_the_score_bands(string track, string phase, long expected)
+    {
+        await using var db = Context(); var service = new OperationsService(db); var actor = Manager();
+        await service.SaveCustomerCatalogAsync(null, "commissionRule", "Regra da Ana", JsonSerializer.Serialize(new { scope = "cs", employeeName = "Ana Ribeiro", product = "*", type = "percentage", value = 0,
+            scoreTiers = new object[] { new { min = 0, max = 50, percentage = 0 }, new { min = 50, max = 75, percentage = 5 }, new { min = 75, max = 100, percentage = 10 }, new { min = 100, max = (int?)null, percentage = 30 } } }), true, actor);
+        var source = await service.CreateWorkItemAsync(Source(JsonSerializer.Serialize(new { kind = "csJourney", phase, track, startDate = "2025-12-31", trackingStartedAt = "2025-12-31T00:00:00-03:00" })), actor);
+        var id = await service.CreateWorkItemAsync(Commission(source), actor); var item = await db.WorkItems.SingleAsync(x => x.Id == id);
+        var detail = JsonNode.Parse(item.Description)!.AsObject(); detail["score"] = 120; detail["decision"] = "approved"; detail["reason"] = "Valores conferidos";
+        await service.UpdateWorkItemAsync(new(id, item.Title, item.Owner, 0, detail.ToJsonString(), null, null, item.Version), actor);
+        Assert.Equal(expected, item.AmountCents);
+        if (track == "retention") Assert.Contains("5%", JsonNode.Parse(item.Description)!["ruleLabel"]!.ToString());
+    }
+
+    [Theory]
     [InlineData("validation")]
     [InlineData("onboarding")]
     public async Task Clients_before_tracking_cannot_generate_commission(string phase)

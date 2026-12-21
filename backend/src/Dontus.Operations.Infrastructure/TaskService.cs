@@ -352,22 +352,33 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
             && db.TaskDepartments.Any(department => department.Id == m.DepartmentId && department.Active
                 && department.Name.ToLower() == DevelopmentDepartmentName.ToLower()), cancellationToken);
 
+    // O WhatsApp do cliente é opcional: vazio é aceito (e completado com o telefone
+    // cadastrado do cliente vinculado, quando existir). Se informado, precisa ser válido.
+    private async Task<string> NormalizeClientWhatsAppAsync(string? value, Guid? customerId, CancellationToken cancellationToken)
+    {
+        static bool IsValid(string digits) => digits.Length is >= 10 and <= 15;
+        var typed = new string((value ?? "").Where(char.IsDigit).ToArray());
+        if (IsValid(typed)) return typed;
+        if (customerId.HasValue)
+        {
+            var registeredPhone = await db.Customers.AsNoTracking()
+                .Where(entry => entry.Id == customerId.Value)
+                .Select(entry => entry.Phone)
+                .SingleOrDefaultAsync(cancellationToken) ?? "";
+            var registered = new string(registeredPhone.Where(char.IsDigit).ToArray());
+            if (IsValid(registered)) return registered;
+        }
+        if (typed.Length > 0)
+            throw new DomainException("Informe um número de WhatsApp válido do cliente, com DDD.");
+        return "";
+    }
+
     public async Task<CreatedCorporateTaskDto> CreateAsync(CreateCorporateTaskCommand command, ActorContext actor, CancellationToken cancellationToken = default)
     {
         actor.RequirePermission("tasks", "create");
         if (string.IsNullOrWhiteSpace(command.Title))
             throw new DomainException("Título da tarefa é obrigatório.");
-        var whatsAppDigits = new string((command.ClientWhatsApp ?? "").Where(char.IsDigit).ToArray());
-        if ((whatsAppDigits.Length < 10 || whatsAppDigits.Length > 15) && command.CustomerId.HasValue)
-        {
-            var registeredPhone = await db.Customers.AsNoTracking()
-                .Where(entry => entry.Id == command.CustomerId.Value)
-                .Select(entry => entry.Phone)
-                .SingleOrDefaultAsync(cancellationToken) ?? "";
-            whatsAppDigits = new string(registeredPhone.Where(char.IsDigit).ToArray());
-        }
-        if (whatsAppDigits.Length < 10 || whatsAppDigits.Length > 15)
-            throw new DomainException("Informe um número de WhatsApp válido do cliente, com DDD.");
+        var whatsAppDigits = await NormalizeClientWhatsAppAsync(command.ClientWhatsApp, command.CustomerId, cancellationToken);
         var user = await GetActorUserAsync(actor, cancellationToken);
         await ValidateDepartmentAccessAsync(user.Id, command.SourceDepartmentId, actor, cancellationToken);
         await ValidateDepartmentAccessAsync(user.Id, command.CurrentDepartmentId, actor, cancellationToken);
@@ -1047,17 +1058,7 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
             throw new DomainException("Título da tarefa é obrigatório.");
         if (string.IsNullOrWhiteSpace(command.Description))
             throw new DomainException("Descrição da tarefa é obrigatória.");
-        var whatsAppDigits = new string((command.ClientWhatsApp ?? "").Where(char.IsDigit).ToArray());
-        if ((whatsAppDigits.Length < 10 || whatsAppDigits.Length > 15) && command.CustomerId.HasValue)
-        {
-            var registeredPhone = await db.Customers.AsNoTracking()
-                .Where(entry => entry.Id == command.CustomerId.Value)
-                .Select(entry => entry.Phone)
-                .SingleOrDefaultAsync(cancellationToken) ?? "";
-            whatsAppDigits = new string(registeredPhone.Where(char.IsDigit).ToArray());
-        }
-        if (whatsAppDigits.Length < 10 || whatsAppDigits.Length > 15)
-            throw new DomainException("Informe um número de WhatsApp válido do cliente, com DDD.");
+        var whatsAppDigits = await NormalizeClientWhatsAppAsync(command.ClientWhatsApp, command.CustomerId, cancellationToken);
         var user = await GetActorUserAsync(actor, cancellationToken);
         var task = await LoadVisibleTaskAsync(command.TaskId, user, actor, cancellationToken);
         RequireCreatorOrAssignee(task, user);
@@ -1136,7 +1137,6 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
             throw new DomainException("Informe a quantidade de anexos do comentário.");
         var user = await GetActorUserAsync(actor, cancellationToken);
         var task = await LoadVisibleTaskAsync(command.TaskId, user, actor, cancellationToken);
-        await RequireTaskInteractionAsync(task, user, actor, cancellationToken);
         var mentions = command.MentionedUserIds?.Distinct().ToList() ?? [];
         var comment = new TaskComment
         {
@@ -1158,7 +1158,6 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         actor.RequirePermission("tasks", "edit");
         var user = await GetActorUserAsync(actor, cancellationToken);
         var task = await LoadVisibleTaskAsync(taskId, user, actor, cancellationToken);
-        await RequireTaskInteractionAsync(task, user, actor, cancellationToken);
         var comment = await db.TaskComments.SingleOrDefaultAsync(x => x.Id == commentId && x.TaskId == taskId, cancellationToken)
             ?? throw new DomainException("Comentário não encontrado.", 404);
         if (comment.AuthorUserId != user.Id) throw new DomainException("Somente o autor pode publicar o comentário.", 403);
@@ -1190,7 +1189,6 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         var body = CommentFiles.Validate(command.Body, 4000);
         var user = await GetActorUserAsync(actor, cancellationToken);
         var task = await LoadVisibleTaskAsync(command.TaskId, user, actor, cancellationToken);
-        await RequireTaskInteractionAsync(task, user, actor, cancellationToken);
         var comment = await db.TaskComments.SingleOrDefaultAsync(entry => entry.Id == command.CommentId && entry.TaskId == task.Id, cancellationToken)
             ?? throw new DomainException("Comentário não encontrado.", 404);
         if (comment.AuthorUserId != user.Id)
@@ -1661,7 +1659,10 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
     {
         var user = await GetActorUserAsync(actor, cancellationToken);
         var task = await LoadVisibleTaskAsync(command.TaskId, user, actor, cancellationToken);
-        await RequireTaskInteractionAsync(task, user, actor, cancellationToken);
+        // Anexos de um comentário do próprio usuário dispensam a participação na tarefa.
+        var ownCommentAttachment = command.CommentId.HasValue && await db.TaskComments.AnyAsync(
+            x => x.Id == command.CommentId && x.TaskId == task.Id && x.AuthorUserId == user.Id, cancellationToken);
+        if (!ownCommentAttachment) await RequireTaskInteractionAsync(task, user, actor, cancellationToken);
         if (!actor.HasPermission("tasks", "edit") && !(actor.HasPermission("tasks", "create") && task.CreatorUserId == user.Id))
             actor.RequirePermission("tasks", "edit");
         if (command.CommentId.HasValue && !await db.TaskComments.AnyAsync(
@@ -1769,7 +1770,9 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         var attachment = await db.TaskAttachments.SingleOrDefaultAsync(x => x.Id == attachmentId, cancellationToken)
             ?? throw new DomainException("Anexo não encontrado.", 404);
         var task = await LoadVisibleTaskAsync(attachment.TaskId, user, actor, cancellationToken);
-        await RequireTaskInteractionAsync(task, user, actor, cancellationToken);
+        var ownCommentAttachment = attachment.CommentId.HasValue && await db.TaskComments.AnyAsync(
+            x => x.Id == attachment.CommentId && x.AuthorUserId == user.Id, cancellationToken);
+        if (!ownCommentAttachment) await RequireTaskInteractionAsync(task, user, actor, cancellationToken);
         var storageKey = attachment.StorageKey;
         var fileName = attachment.FileName;
         var databaseContent = await db.TaskAttachmentContents.SingleOrDefaultAsync(x => x.AttachmentId == attachmentId, cancellationToken);

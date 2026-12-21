@@ -1,27 +1,3 @@
-@layer modal-polish {
-  .app-shell .drawer[data-detail-drawer-layout="true"] {
-    display: flex !important;
-    flex-direction: column !important;
-    padding: 0 !important;
-    overflow: hidden !important;
-    min-width: 0;
-    box-sizing: border-box;
-  }
-  .app-shell
-    .drawer[data-detail-drawer-layout="true"]
-    > .standard-record-header {
-    width: 100% !important;
-    max-width: none !important;
-    margin: 0 !important;
-    flex: 0 0 auto;
-  }
-  .app-shell .drawer > [data-detail-scroll-body="true"] {
-    min-width: 0 !important;
-    min-height: 0 !important;
-    flex: 1 1 auto !important;
-    overflow-y: auto !important;
-  }
-}
 .internal-chat-bubble > button.internal-chat-quoted-message {
   display: grid;
   width: 100%;

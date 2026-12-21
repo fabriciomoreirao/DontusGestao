@@ -399,6 +399,7 @@ import {
   enterpriseHealthScore,
 } from "@/lib/enterprise-score";
 import { dashboardMessage } from "@/lib/dashboard-message";
+import ChatMediaViewer from "@/app/ChatMediaViewer";
 import {
   strategicUnitJourney,
   strategicTracking,
@@ -688,7 +689,10 @@ type TaskBoardChange = {
   notifications: TaskModuleData["notifications"];
 };
 
-function applyTaskBoardChange(data: AppData, change?: TaskBoardChange): AppData {
+function applyTaskBoardChange(
+  data: AppData,
+  change?: TaskBoardChange,
+): AppData {
   if (!change || !data.taskModule) return data;
   const { taskId, task, notifications } = change;
   const current = data.taskModule.tasks.find((entry) => entry.id === taskId);
@@ -697,7 +701,12 @@ function applyTaskBoardChange(data: AppData, change?: TaskBoardChange): AppData 
   if (task) {
     tasks.unshift(
       current && !data.taskModule.isBoardIndex
-        ? { ...task, comments: current.comments, attachments: current.attachments, history: current.history }
+        ? {
+            ...task,
+            comments: current.comments,
+            attachments: current.attachments,
+            history: current.history,
+          }
         : task,
     );
   }
@@ -708,20 +717,21 @@ function applyTaskBoardChange(data: AppData, change?: TaskBoardChange): AppData 
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .slice(0, 100);
   const customerId = task?.customerId;
-  const customers = task && customerId
-    ? data.customers.map((customer) => {
-        if (customer.id !== customerId) return customer;
-        const protocols = customer.open_task_protocols ?? [];
-        const isOpen = !task.completedAt && !task.cancelled;
-        if (protocols.includes(task.protocol) === isOpen) return customer;
-        return {
-          ...customer,
-          open_task_protocols: isOpen
-            ? [...protocols, task.protocol]
-            : protocols.filter((protocol) => protocol !== task.protocol),
-        };
-      })
-    : data.customers;
+  const customers =
+    task && customerId
+      ? data.customers.map((customer) => {
+          if (customer.id !== customerId) return customer;
+          const protocols = customer.open_task_protocols ?? [];
+          const isOpen = !task.completedAt && !task.cancelled;
+          if (protocols.includes(task.protocol) === isOpen) return customer;
+          return {
+            ...customer,
+            open_task_protocols: isOpen
+              ? [...protocols, task.protocol]
+              : protocols.filter((protocol) => protocol !== task.protocol),
+          };
+        })
+      : data.customers;
   return {
     ...data,
     customers,
@@ -1755,13 +1765,15 @@ export default function OperationsApp() {
     const revision = mutationRevision.current;
     const initialChatRevision = chatRevision.current;
     if (!background) setLoading(true);
-    const boardIndex = new URLSearchParams(window.location.search).get("mod") === "tasks";
+    const boardIndex =
+      new URLSearchParams(window.location.search).get("mod") === "tasks";
     try {
       const current = dataRef.current;
       const taskViewHeaders = {
         "x-dontus-task-view": boardIndex ? "board" : "full",
       };
-      const sameTaskView = Boolean(current?.taskModule?.isBoardIndex) === boardIndex;
+      const sameTaskView =
+        Boolean(current?.taskModule?.isBoardIndex) === boardIndex;
       const response = await fetch(
         "/api/operations",
         background && current
@@ -1769,7 +1781,9 @@ export default function OperationsApp() {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
-                "x-dontus-operations-cursor": sameTaskView ? operationsCursor.current : "",
+                "x-dontus-operations-cursor": sameTaskView
+                  ? operationsCursor.current
+                  : "",
                 ...taskViewHeaders,
               },
               cache: "no-store",
@@ -1882,7 +1896,8 @@ export default function OperationsApp() {
       loadInFlight.current = false;
       setSyncing(false);
       if (!background) setLoading(false);
-      const currentBoardIndex = new URLSearchParams(window.location.search).get("mod") === "tasks";
+      const currentBoardIndex =
+        new URLSearchParams(window.location.search).get("mod") === "tasks";
       if (currentBoardIndex !== boardIndex) void load(true);
     }
   };
@@ -2412,7 +2427,10 @@ export default function OperationsApp() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-dontus-task-view": new URLSearchParams(window.location.search).get("mod") === "tasks" ? "board" : "full",
+          "x-dontus-task-view":
+            new URLSearchParams(window.location.search).get("mod") === "tasks"
+              ? "board"
+              : "full",
         },
         body: JSON.stringify({
           ...requestPayload,
@@ -2450,10 +2468,14 @@ export default function OperationsApp() {
         setToast({ kind: "success", message: success });
         return result as { id?: string; createdProtocol?: string };
       }
-      const taskBoardChange = result.taskBoardChange as TaskBoardChange | undefined;
+      const taskBoardChange = result.taskBoardChange as
+        TaskBoardChange | undefined;
       const nextData = data
         ? applyTaskBoardChange(
-            mergeOperationsUpdate(data, result as Partial<AppData> & OperationsChanges<WorkItem>),
+            mergeOperationsUpdate(
+              data,
+              result as Partial<AppData> & OperationsChanges<WorkItem>,
+            ),
             taskBoardChange,
           )
         : (result as unknown as AppData);
@@ -2496,7 +2518,10 @@ export default function OperationsApp() {
       setData((current) => {
         const merged = current
           ? applyTaskBoardChange(
-              mergeOperationsUpdate(current, result as Partial<AppData> & OperationsChanges<WorkItem>),
+              mergeOperationsUpdate(
+                current,
+                result as Partial<AppData> & OperationsChanges<WorkItem>,
+              ),
               taskBoardChange,
             )
           : nextData;
@@ -3530,14 +3555,18 @@ export default function OperationsApp() {
     selected: AppNotification[],
   ): Array<Record<string, unknown>> => {
     return [
-      ...selected.filter((entry) => entry.category === "task").map((entry) => ({
-        action: "markTaskNotificationRead",
-        notificationId: entry.id.slice("task-".length),
-      })),
-      ...selected.filter((entry) => entry.category === "notice").map((entry) => ({
-        action: "markNoticeRead",
-        id: entry.sourceId,
-      })),
+      ...selected
+        .filter((entry) => entry.category === "task")
+        .map((entry) => ({
+          action: "markTaskNotificationRead",
+          notificationId: entry.id.slice("task-".length),
+        })),
+      ...selected
+        .filter((entry) => entry.category === "notice")
+        .map((entry) => ({
+          action: "markNoticeRead",
+          id: entry.sourceId,
+        })),
       ...(data.internalChatModule?.rooms
         .filter(
           (entry) =>
@@ -3632,7 +3661,8 @@ export default function OperationsApp() {
   const openNotificationEntry = (entry: AppNotification) => {
     if (
       entry.category !== "chat" &&
-      (entry.read === false || notificationEntries.some((current) => current.id === entry.id))
+      (entry.read === false ||
+        notificationEntries.some((current) => current.id === entry.id))
     )
       void markNotificationsRead([entry]);
     setNotificationCenterOpen(false);
@@ -3900,7 +3930,9 @@ export default function OperationsApp() {
           <div
             className={[
               "app-shell",
-              active === "internalChat" && !notificationsPageOpen ? "internal-chat-active" : "",
+              active === "internalChat" && !notificationsPageOpen
+                ? "internal-chat-active"
+                : "",
               theme === "dark" ? "theme-dark" : "theme-light",
               backgroundImage && active !== "internalChat"
                 ? "has-workspace-background"
@@ -7650,7 +7682,9 @@ function GlobalImagePreview() {
       const target = event.target instanceof Element ? event.target : null;
       if (
         !target ||
-        target.closest(".global-image-preview,[data-file-preview-owned]")
+        target.closest(
+          ".global-image-preview,.chat-media-viewer-backdrop,[data-file-preview-owned]",
+        )
       )
         return;
       // A file input inside a previewable cover must keep its native file-picker action.
@@ -7705,28 +7739,29 @@ function GlobalImagePreview() {
   }, []);
   if (!preview) return null;
   return (
-    <div
-      className="global-image-preview"
-      role="dialog"
-      aria-modal="true"
-      aria-label={preview.alt}
-      onMouseDown={(event) =>
-        event.currentTarget === event.target && setPreview(null)
-      }
-    >
-      <button
-        type="button"
-        onClick={() => setPreview(null)}
-        aria-label="Fechar imagem"
-      >
-        <X size={21} />
-      </button>
-      <figure>
-        <img src={preview.src} alt={preview.alt} />
-        <figcaption>{preview.alt}</figcaption>
-      </figure>
-    </div>
+    <ChatMediaViewer
+      media={{
+        url: originalImageUrl(preview.src),
+        name: preview.alt,
+        video: false,
+      }}
+      onClose={() => setPreview(null)}
+    />
   );
+}
+
+/** Miniaturas usam ?w= (largura) e ?t= (revisão); a visualização abre sempre o arquivo original. */
+function originalImageUrl(src: string) {
+  if (!/^https?:|^\//i.test(src)) return src;
+  try {
+    const url = new URL(src, window.location.href);
+    if (url.origin !== window.location.origin) return src;
+    url.searchParams.delete("w");
+    url.searchParams.delete("t");
+    return url.href;
+  } catch {
+    return src;
+  }
 }
 
 function LoadingScreen() {
@@ -9846,7 +9881,12 @@ function CustomerDrawer({
       className="drawer-backdrop"
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
-      <aside className="drawer customer-drawer">
+      <aside
+        className="drawer customer-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label={customer.trade_name}
+      >
         <div className="drawer-head">
           <div className="customer-avatar large">
             {customer.trade_name.slice(0, 2).toUpperCase()}
@@ -9877,132 +9917,134 @@ function CustomerDrawer({
             </button>
           </div>
         </div>
-        <div className="drawer-kpis">
-          <div>
-            <span>Receita mensal</span>
-            <strong>{formatMoney(customer.monthly_revenue_cents)}</strong>
+        <div className="drawer-body">
+          <div className="drawer-kpis">
+            <div>
+              <span>Receita mensal</span>
+              <strong>{formatMoney(customer.monthly_revenue_cents)}</strong>
+            </div>
+            <div>
+              <span>Unidades</span>
+              <strong>{customer.clinics_count}</strong>
+            </div>
+            <div>
+              <span>Jornadas</span>
+              <strong>{items.length}</strong>
+            </div>
           </div>
-          <div>
-            <span>Unidades</span>
-            <strong>{customer.clinics_count}</strong>
-          </div>
-          <div>
-            <span>Jornadas</span>
-            <strong>{items.length}</strong>
-          </div>
-        </div>
-        <div className="detail-section">
-          <h3>Assinatura e pagamento</h3>
-          <dl>
-            <div>
-              <dt>Status</dt>
-              <dd>{customer.status || "Não definido"}</dd>
-            </div>
-            <div>
-              <dt>Projeto</dt>
-              <dd>{customer.project || "—"}</dd>
-            </div>
-            <div>
-              <dt>Versão</dt>
-              <dd>{customer.product_version || "—"}</dd>
-            </div>
-            <div>
-              <dt>Produto</dt>
-              <dd>{customer.subscription || "—"}</dd>
-            </div>
-            <div>
-              <dt>Vencimento</dt>
-              <dd>{customer.due_day || "—"}</dd>
-            </div>
-            <div>
-              <dt>Pagamento</dt>
-              <dd>{customer.payment_method || "—"}</dd>
-            </div>
-          </dl>
-        </div>
-        <div className="detail-section">
-          <h3>Contato</h3>
-          <dl>
-            <div>
-              <dt>Telefone</dt>
-              <dd>
-                <PhoneLink phone={customer.phone || "—"} />
-              </dd>
-            </div>
-            <div>
-              <dt>E-mail</dt>
-              <dd>{customer.email || "—"}</dd>
-            </div>
-            <div>
-              <dt>Endereço</dt>
-              <dd>
-                {[customer.address, customer.city, customer.state]
-                  .filter(Boolean)
-                  .join(" · ") || "—"}
-              </dd>
-            </div>
-          </dl>
-        </div>
-        <div className="detail-section">
-          <h3>Responsáveis</h3>
-          <dl>
-            <div>
-              <dt>Comercial</dt>
-              <dd>{customer.owner}</dd>
-            </div>
-            <div>
-              <dt>Customer Success</dt>
-              <dd>{customer.cs_owner}</dd>
-            </div>
-            <div>
-              <dt>Suporte</dt>
-              <dd>{customer.support_owner}</dd>
-            </div>
-          </dl>
-        </div>
-        <div className="detail-section customer-observations">
-          <h3>Observações do cliente</h3>
-          {customer.open_task_protocols?.length ? (
-            <>
-              <p>Este cliente possui protocolos de tarefa em aberto:</p>
+          <div className="detail-section">
+            <h3>Assinatura e pagamento</h3>
+            <dl>
               <div>
-                {customer.open_task_protocols.map((protocol) => (
-                  <button
-                    key={protocol}
-                    onClick={() => {
-                      window.location.href = `/?mod=tasks&task=${encodeURIComponent(protocol)}`;
-                    }}
-                  >
-                    <ListTodo size={14} /> {protocol}
-                    <ChevronRight size={14} />
-                  </button>
-                ))}
+                <dt>Status</dt>
+                <dd>{customer.status || "Não definido"}</dd>
               </div>
-            </>
-          ) : (
-            <p>Nenhum protocolo de tarefa em aberto.</p>
-          )}
-        </div>
-        <div className="detail-section">
-          <h3>Jornada consolidada</h3>
-          <div className="timeline">
-            {items.length === 0 ? (
-              <EmptyState compact text="Sem processos vinculados." />
-            ) : (
-              items.map((item) => (
-                <div data-reminder-entity-id={item.id} key={item.id}>
-                  <span className={`timeline-dot ${item.module}`} />
-                  <div>
-                    <strong>{item.title}</strong>
-                    <small>
-                      {MODULES[item.module as ModuleKey]?.label} ·{" "}
-                      {statusLabel(item.status)}
-                    </small>
-                  </div>
-                  <time>{shortDate(item.updated_at)}</time>
+              <div>
+                <dt>Projeto</dt>
+                <dd>{customer.project || "—"}</dd>
+              </div>
+              <div>
+                <dt>Versão</dt>
+                <dd>{customer.product_version || "—"}</dd>
+              </div>
+              <div>
+                <dt>Produto</dt>
+                <dd>{customer.subscription || "—"}</dd>
+              </div>
+              <div>
+                <dt>Vencimento</dt>
+                <dd>{customer.due_day || "—"}</dd>
+              </div>
+              <div>
+                <dt>Pagamento</dt>
+                <dd>{customer.payment_method || "—"}</dd>
+              </div>
+            </dl>
+          </div>
+          <div className="detail-section">
+            <h3>Contato</h3>
+            <dl>
+              <div>
+                <dt>Telefone</dt>
+                <dd>
+                  <PhoneLink phone={customer.phone || "—"} />
+                </dd>
+              </div>
+              <div>
+                <dt>E-mail</dt>
+                <dd>{customer.email || "—"}</dd>
+              </div>
+              <div>
+                <dt>Endereço</dt>
+                <dd>
+                  {[customer.address, customer.city, customer.state]
+                    .filter(Boolean)
+                    .join(" · ") || "—"}
+                </dd>
+              </div>
+            </dl>
+          </div>
+          <div className="detail-section">
+            <h3>Responsáveis</h3>
+            <dl>
+              <div>
+                <dt>Comercial</dt>
+                <dd>{customer.owner}</dd>
+              </div>
+              <div>
+                <dt>Customer Success</dt>
+                <dd>{customer.cs_owner}</dd>
+              </div>
+              <div>
+                <dt>Suporte</dt>
+                <dd>{customer.support_owner}</dd>
+              </div>
+            </dl>
+          </div>
+          <div className="detail-section customer-observations">
+            <h3>Observações do cliente</h3>
+            {customer.open_task_protocols?.length ? (
+              <>
+                <p>Este cliente possui protocolos de tarefa em aberto:</p>
+                <div>
+                  {customer.open_task_protocols.map((protocol) => (
+                    <button
+                      key={protocol}
+                      onClick={() => {
+                        window.location.href = `/?mod=tasks&task=${encodeURIComponent(protocol)}`;
+                      }}
+                    >
+                      <ListTodo size={14} /> {protocol}
+                      <ChevronRight size={14} />
+                    </button>
+                  ))}
                 </div>
-              ))
+              </>
+            ) : (
+              <p>Nenhum protocolo de tarefa em aberto.</p>
             )}
+          </div>
+          <div className="detail-section">
+            <h3>Jornada consolidada</h3>
+            <div className="timeline">
+              {items.length === 0 ? (
+                <EmptyState compact text="Sem processos vinculados." />
+              ) : (
+                items.map((item) => (
+                  <div data-reminder-entity-id={item.id} key={item.id}>
+                    <span className={`timeline-dot ${item.module}`} />
+                    <div>
+                      <strong>{item.title}</strong>
+                      <small>
+                        {MODULES[item.module as ModuleKey]?.label} ·{" "}
+                        {statusLabel(item.status)}
+                      </small>
+                    </div>
+                    <time>{shortDate(item.updated_at)}</time>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       </aside>
@@ -10148,7 +10190,12 @@ function NetworkCustomerRecord({
       className="drawer-backdrop"
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
-      <aside className="drawer network-customer-record">
+      <aside
+        className="drawer network-customer-record"
+        role="dialog"
+        aria-modal="true"
+        aria-label={item.title}
+      >
         <header className="drawer-head simple">
           <div>
             <span className="eyebrow">FICHA · REDE E FRANQUIA</span>
@@ -11622,7 +11669,9 @@ function LiaStagesSettings({
         (stage) =>
           stage.statuses.some(
             (status) => status.toLowerCase() === value.toLowerCase(),
-          ) || stage.label.replace(/^\d+\.\s*/, "").toLowerCase() === value.toLowerCase(),
+          ) ||
+          stage.label.replace(/^\d+\.\s*/, "").toLowerCase() ===
+            value.toLowerCase(),
       )
     )
       return setError("Já existe uma etapa com este nome.");
@@ -16119,7 +16168,8 @@ function firstBusinessScheduleDate(from: string) {
   for (let guard = 0; guard < 14; guard++) {
     const value = date.toISOString().slice(0, 10);
     const weekday = date.getUTCDay();
-    if (weekday >= 1 && weekday <= 5 && !isBrazilianHoliday(value)) return value;
+    if (weekday >= 1 && weekday <= 5 && !isBrazilianHoliday(value))
+      return value;
     date.setUTCDate(date.getUTCDate() + 1);
   }
   return from;
@@ -23683,7 +23733,12 @@ function CsJourneyDrawer({
       className="drawer-backdrop"
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
-      <aside className="drawer commercial-lead-drawer">
+      <aside
+        className="drawer commercial-lead-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label={item.title}
+      >
         <header className="drawer-head simple">
           <div>
             <span className="eyebrow">
@@ -28367,7 +28422,12 @@ function ItemDrawer({
       className="drawer-backdrop"
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
-      <aside className="drawer item-drawer">
+      <aside
+        className="drawer item-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label={item.title}
+      >
         <div className="drawer-head simple">
           <div>
             <span className="eyebrow">
@@ -28380,74 +28440,77 @@ function ItemDrawer({
             <X size={20} />
           </button>
         </div>
-        <div className="record-banner">
-          <span className={`priority-badge ${item.priority.toLowerCase()}`}>
-            {item.priority}
-          </span>
-          <span className={`status-pill ${statusTone(item.status)}`}>
-            {statusLabel(item.status)}
-          </span>
-          <small>Atualizado {dateTime(item.updated_at)}</small>
-        </div>
-        <div className="detail-section">
-          <h3>Contexto</h3>
-          <RecordDescription description={item.description} />
-          <dl>
-            <div>
-              <dt>Responsável</dt>
-              <dd>{item.owner}</dd>
-            </div>
-            <div>
-              <dt>Equipe</dt>
-              <dd>{item.team || "—"}</dd>
-            </div>
-            <div>
-              <dt>Prazo</dt>
-              <dd>{dateTime(item.due_at)}</dd>
-            </div>
-            <div>
-              <dt>SLA</dt>
-              <dd>{dateTime(item.sla_due_at)}</dd>
-            </div>
-            {item.amount_cents > 0 && (
+        <div className="drawer-body">
+          <div className="record-banner">
+            <span className={`priority-badge ${item.priority.toLowerCase()}`}>
+              {item.priority}
+            </span>
+            <span className={`status-pill ${statusTone(item.status)}`}>
+              {statusLabel(item.status)}
+            </span>
+            <small>Atualizado {dateTime(item.updated_at)}</small>
+          </div>
+          <div className="detail-section">
+            <h3>Contexto</h3>
+            <RecordDescription description={item.description} />
+            <dl>
               <div>
-                <dt>Valor</dt>
-                <dd>{formatMoney(item.amount_cents)}</dd>
+                <dt>Responsável</dt>
+                <dd>{item.owner}</dd>
+              </div>
+              <div>
+                <dt>Equipe</dt>
+                <dd>{item.team || "—"}</dd>
+              </div>
+              <div>
+                <dt>Prazo</dt>
+                <dd>{dateTime(item.due_at)}</dd>
+              </div>
+              <div>
+                <dt>SLA</dt>
+                <dd>{dateTime(item.sla_due_at)}</dd>
+              </div>
+              {item.amount_cents > 0 && (
+                <div>
+                  <dt>Valor</dt>
+                  <dd>{formatMoney(item.amount_cents)}</dd>
+                </div>
+              )}
+            </dl>
+          </div>
+          <div className="detail-section">
+            <h3>Próximas ações permitidas</h3>
+            {!canEdit ? (
+              <div className="terminal-note">
+                <ShieldCheck size={18} /> Acesso somente para consulta.
+              </div>
+            ) : next.length === 0 ? (
+              <div className="terminal-note">
+                <CheckCircle2 size={18} /> Este registro está em estado
+                terminal.
+              </div>
+            ) : (
+              <div className="transition-list">
+                {next.map((status) => (
+                  <button
+                    disabled={busy}
+                    key={status}
+                    onClick={() => onTransition(status, sensitive(status))}
+                  >
+                    <span>
+                      <strong>{statusLabel(status)}</strong>
+                      <small>
+                        {sensitive(status)
+                          ? "Ação sensível com confirmação e auditoria"
+                          : "Transição prevista na máquina de estados"}
+                      </small>
+                    </span>
+                    <ChevronRight size={17} />
+                  </button>
+                ))}
               </div>
             )}
-          </dl>
-        </div>
-        <div className="detail-section">
-          <h3>Próximas ações permitidas</h3>
-          {!canEdit ? (
-            <div className="terminal-note">
-              <ShieldCheck size={18} /> Acesso somente para consulta.
-            </div>
-          ) : next.length === 0 ? (
-            <div className="terminal-note">
-              <CheckCircle2 size={18} /> Este registro está em estado terminal.
-            </div>
-          ) : (
-            <div className="transition-list">
-              {next.map((status) => (
-                <button
-                  disabled={busy}
-                  key={status}
-                  onClick={() => onTransition(status, sensitive(status))}
-                >
-                  <span>
-                    <strong>{statusLabel(status)}</strong>
-                    <small>
-                      {sensitive(status)
-                        ? "Ação sensível com confirmação e auditoria"
-                        : "Transição prevista na máquina de estados"}
-                    </small>
-                  </span>
-                  <ChevronRight size={17} />
-                </button>
-              ))}
-            </div>
-          )}
+          </div>
         </div>
       </aside>
     </div>
