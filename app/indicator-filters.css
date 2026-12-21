@@ -1,0 +1,164 @@
+/*
+ * Barras de filtro das telas de indicadores (BI) no mesmo padrão dos filtros operacionais
+ * (.operation-filter-panel de Tarefas, Atendimentos, Sugestões…): painel com raio 16, rótulos de 12px,
+ * campos de 42px com raio 9 e botões da mesma altura. Antes cada barra tinha o próprio tamanho de fonte,
+ * altura, raio, legenda "FILTROS DE PESQUISA" e ícone.
+ *
+ * Para uma barra nova de indicadores, basta incluir a classe na lista abaixo.
+ */
+.app-shell
+  .content
+  :is(
+    .operation-bi-filters,
+    .analytics-filter-row,
+    .lia-prompt-bi-filters,
+    .cancellation-responsibility-filters
+  ) {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+  min-width: 0;
+  padding: 12px 16px !important;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+/* Sem a legenda e o ícone: o painel padrão não os tem. */
+.app-shell
+  .content
+  :is(
+    .operation-bi-filters,
+    .analytics-filter-row,
+    .lia-prompt-bi-filters,
+    .cancellation-responsibility-filters
+  )::before {
+  content: none !important;
+  display: none !important;
+}
+.app-shell .content .operation-bi-filters > svg {
+  display: none;
+}
+.app-shell
+  .content
+  :is(
+    .operation-bi-filters,
+    .analytics-filter-row,
+    .lia-prompt-bi-filters,
+    .cancellation-responsibility-filters
+  )
+  > label {
+  display: grid;
+  flex: 1 1 170px;
+  gap: 6px;
+  min-width: 0;
+  max-width: 360px;
+  width: auto;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.app-shell
+  .content
+  :is(
+    .operation-bi-filters,
+    .analytics-filter-row,
+    .lia-prompt-bi-filters,
+    .cancellation-responsibility-filters
+  )
+  :is(
+    select,
+    input:not([type="checkbox"], [type="radio"], [type="hidden"]),
+    .people-picker-trigger
+  ):not(.people-picker-native) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 0 12px !important;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--primary) 25%, var(--line));
+  border-radius: 9px;
+  background: var(--input, var(--surface));
+  color: var(--ink);
+  font-size: 13px !important;
+  font-weight: 400;
+}
+.app-shell
+  .content
+  :is(
+    .operation-bi-filters,
+    .analytics-filter-row,
+    .lia-prompt-bi-filters,
+    .cancellation-responsibility-filters
+  )
+  > button {
+  flex: 0 0 auto;
+  height: 42px;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+.app-shell
+  .content
+  :is(
+    .operation-bi-filters,
+    .analytics-filter-row,
+    .lia-prompt-bi-filters,
+    .cancellation-responsibility-filters
+  )
+  > strong {
+  align-self: center;
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* Período (De / Até / Limpar) dentro da barra: mesmos campos de 138px do painel padrão. */
+.app-shell
+  .content
+  :is(.operation-bi-filters, .analytics-filter-row, .lia-prompt-bi-filters)
+  .date-range-filter {
+  flex: 0 1 auto;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+.app-shell
+  .content
+  :is(.operation-bi-filters, .analytics-filter-row, .lia-prompt-bi-filters)
+  .date-range-filter
+  > label {
+  flex: 0 1 auto;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.app-shell
+  .content
+  :is(.operation-bi-filters, .analytics-filter-row, .lia-prompt-bi-filters)
+  .date-range-filter
+  input[type="date"] {
+  width: 138px;
+}
+.app-shell
+  .content
+  :is(.operation-bi-filters, .analytics-filter-row, .lia-prompt-bi-filters)
+  .date-range-filter
+  > button {
+  height: 42px;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+}

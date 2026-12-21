@@ -1,3 +1,4 @@
+using System.Text;
 using Dontus.Operations.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -63,6 +64,31 @@ public sealed class ImageThumbnailsTests : IDisposable
         var contrast = Enumerable.Range(0, row.Length - 4)
             .Average(i => row.Skip(i).Take(4).Max() - row.Skip(i).Take(4).Min());
         Assert.True(contrast >= MinStripeContrast, $"contraste das listras: {contrast:F0}");
+    }
+
+    [Theory]
+    [InlineData(SKEncodedImageFormat.Png, "VP8L")]
+    [InlineData(SKEncodedImageFormat.Jpeg, "VP8 ")]
+    public async Task Screenshots_keep_every_pixel_and_photos_stay_lossy(SKEncodedImageFormat format, string chunk)
+    {
+        // Screenshots and logos arrive as PNG: lossy WebP smears text, so they must come out lossless (VP8L).
+        using var surface = SKSurface.Create(new SKImageInfo(1600, 900));
+        surface.Canvas.Clear(SKColors.White);
+        var random = new Random(3);
+        using (var ink = new SKPaint())
+            for (var i = 0; i < 4000; i++)
+            {
+                ink.Color = new SKColor((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256));
+                surface.Canvas.DrawRect(random.Next(1600), random.Next(900), 3, 9, ink);
+            }
+        using var source = surface.Snapshot();
+        var bytes = source.Encode(format, 95).ToArray();
+
+        var path = await Thumbnails.FromBytesAsync($"format-{format}", bytes, 768, CancellationToken.None);
+
+        Assert.NotNull(path);
+        var header = File.ReadAllBytes(path).AsSpan(12, 4);
+        Assert.Equal(chunk, Encoding.ASCII.GetString(header));
     }
 
     [Fact]

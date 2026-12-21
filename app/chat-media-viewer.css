@@ -1,0 +1,182 @@
+/* Visualizador de fotos e vídeos do chat (ChatMediaViewer). */
+.chat-media-viewer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.82);
+  backdrop-filter: blur(7px);
+}
+.chat-media-viewer {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 12px;
+  width: min(1280px, 98vw);
+  height: min(94dvh, 1000px);
+  padding: 0;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #f3f3f4;
+}
+.chat-media-viewer-bar {
+  padding: 8px 10px 8px 16px;
+  border: 1px solid #ffffff1f;
+  border-radius: 14px;
+  background: rgba(27, 27, 30, 0.82);
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+}
+.chat-media-viewer-bar > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.chat-media-viewer-tools {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+.chat-media-viewer-zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #46464b;
+  border-radius: 10px;
+  background: #2a2a2e;
+}
+.chat-media-viewer-tools :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 1px solid #46464b;
+  border-radius: 9px;
+  color: #e4e4e6;
+  background: #2a2a2e;
+  font: 700 13px/1 var(--font-inter, sans-serif);
+  text-decoration: none;
+  cursor: pointer;
+}
+.chat-media-viewer-zoom > button {
+  min-width: 32px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+}
+.chat-media-viewer-zoom > .chat-media-viewer-percent {
+  min-width: 56px;
+  font-variant-numeric: tabular-nums;
+}
+.chat-media-viewer-tools :is(button, a):hover:not(:disabled) {
+  background: #3a3a3f;
+  color: white;
+}
+.chat-media-viewer-tools button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.chat-media-viewer-tools .chat-media-viewer-download {
+  padding: 0 14px;
+  border-color: #2d7fd0;
+  background: #0f5fae;
+  color: white;
+}
+.chat-media-viewer-tools .chat-media-viewer-download:hover:not(:disabled) {
+  background: #1670c8;
+}
+.chat-media-viewer-tools :is(button, a):focus-visible {
+  outline: 3px solid #76baff;
+  outline-offset: 2px;
+}
+.chat-media-viewer-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: #4a1620;
+  color: #ffd2da;
+  font-size: 13px;
+}
+.chat-media-viewer-stage {
+  position: relative;
+  min-height: 0;
+  overflow: auto;
+  border-radius: 0;
+  background: transparent;
+  cursor: zoom-in;
+  overscroll-behavior: contain;
+  scrollbar-color: #46464b transparent;
+}
+.chat-media-viewer-stage.is-zoomed {
+  cursor: grab;
+}
+.chat-media-viewer-stage.is-zoomed:active {
+  cursor: grabbing;
+}
+.chat-media-viewer-canvas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  height: max-content;
+  min-width: 100%;
+  min-height: 100%;
+}
+.chat-media-viewer-canvas > img {
+  display: block;
+  border-radius: 6px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
+  max-width: none;
+  flex: 0 0 auto;
+  user-select: none;
+}
+.chat-media-viewer-canvas > img:not([style]) {
+  max-width: 100%;
+  max-height: 100%;
+}
+.chat-media-viewer-stage > video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: default;
+}
+.chat-media-viewer-hint {
+  justify-self: center;
+  color: #c4c4c9;
+  font-size: 12px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+}
+@media (max-width: 640px) {
+  .chat-media-viewer {
+    width: 100%;
+    height: 96dvh;
+    padding: 0;
+  }
+  .chat-media-viewer-download {
+    font-size: 0 !important;
+    gap: 0 !important;
+    padding: 0 10px !important;
+  }
+  .chat-media-viewer-hint {
+    display: none;
+  }
+}

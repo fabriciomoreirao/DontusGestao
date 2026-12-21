@@ -85,6 +85,19 @@ public sealed class TaskServiceTests
     }
 
     [Fact]
+    public async Task Client_whatsapp_is_optional_but_must_be_valid_when_informed()
+    {
+        await using var db = CreateContext(); var (service, admin) = await InitializeAsync(db);
+        var department = await db.TaskDepartments.SingleAsync(entry => entry.Name == "Suporte");
+        var type = await db.TaskTypes.SingleAsync();
+        var owner = await db.Users.SingleAsync(entry => entry.Email == admin.Email);
+        CreateCorporateTaskCommand Command(string whatsApp) => new("Sem cliente", "Descrição", type.Id, null, null, department.Id, department.Id, owner.Id, null, null, null, whatsApp, null, null, null, null, false, [], []);
+        var withoutNumber = await service.CreateAsync(Command(""), admin);
+        Assert.Equal("", (await db.CorporateTasks.SingleAsync(entry => entry.Id == withoutNumber.Id)).ClientWhatsApp);
+        await Assert.ThrowsAsync<DomainException>(() => service.CreateAsync(Command("119"), admin));
+    }
+
+    [Fact]
     public async Task Current_designated_approver_can_complete_pending_tasks_after_live_reassignment_without_coordinator_membership()
     {
         await using var db = CreateContext(); var (service, admin) = await InitializeAsync(db);
@@ -163,7 +176,11 @@ public sealed class TaskServiceTests
         Assert.Equal("Histórico visível ao setor", Assert.Single(visible.Comments).Body);
         Assert.Empty((await service.GetModuleAsync(Actor(outsider))).Tasks);
         var task = await db.CorporateTasks.SingleAsync(entry => entry.Id == created.Id);
-        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.AddCommentAsync(new(task.Id, "Alteração indevida", []), observerActor))).StatusCode);
+        // Comentar não exige participação na tarefa: basta a permissão de edição do módulo.
+        if (canEdit)
+            await service.AddCommentAsync(new(task.Id, "Comentário de quem não participa", []), observerActor);
+        else
+            Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.AddCommentAsync(new(task.Id, "Comentário sem permissão", []), observerActor))).StatusCode);
         Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.ChangeStatusAsync(new(task.Id, task.StatusId, "Alteração indevida", task.Version), observerActor))).StatusCode);
         Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.ChangePriorityAsync(new(task.Id, task.PriorityId, task.Version), observerActor))).StatusCode);
         if (withParticipants)

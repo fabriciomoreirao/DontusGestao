@@ -206,7 +206,7 @@ export function standardizeModalHeader(header: HTMLElement) {
   if (drawer?.matches('.drawer[role="dialog"]:not(.employee-profile-drawer)')) {
     const body = Array.from(drawer.children).find((child) =>
       child.matches(
-        ".drawer-body,.drawer-content,.service-request-drawer-body,.candidate-detail-body,.cs-drawer-body,.journey-drawer-body,.development-drawer-content,.hr-drawer-body,.commercial-lead-drawer-content,.retention-detail-body,.suggestion-detail-body,.marketing-drawer-body",
+        ".drawer-body,.drawer-content,.service-request-drawer-body,.candidate-detail-body,.cs-drawer-body,.journey-drawer-body,.development-drawer-content,.hr-drawer-body,.commercial-lead-drawer-content,.retention-detail-body,.suggestion-detail-body,.marketing-drawer-body,.network-customer-record-body,.survey-detail-body,.survey-results-body",
       ),
     );
     if (body instanceof HTMLElement) {

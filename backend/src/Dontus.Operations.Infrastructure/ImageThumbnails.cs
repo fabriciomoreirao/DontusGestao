@@ -15,7 +15,7 @@ public sealed class ImageThumbnails(IConfiguration configuration, ILogger<ImageT
     public const string ContentType = "image/webp";
     public const int ProfileWidth = 384;
     /// <summary>Bump when the output changes: old files on disk are ignored and photo URLs change, so browsers refetch.</summary>
-    public const int Revision = 2;
+    public const int Revision = 3;
     private static readonly int[] Widths = [96, 192, 384, 640, 768, 1280];
     private const long MaxSourcePixels = 80_000_000;
     private readonly string root = configuration["ImageThumbnails:Path"] is { Length: > 0 } configured
@@ -73,6 +73,9 @@ public sealed class ImageThumbnails(IConfiguration configuration, ILogger<ImageT
         if (codec is null) return null;
         var info = codec.Info;
         if ((long)info.Width * info.Height > MaxSourcePixels) return null;
+        // PNG is where screenshots, logos and printed text arrive: lossy WebP smears their edges and
+        // colours (chroma subsampling), so those keep every pixel. Photos (JPEG/WebP) stay lossy.
+        var lossless = codec.EncodedFormat == SKEncodedImageFormat.Png;
         var origin = codec.EncodedOrigin;
         var rotated = origin is SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop
             or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom;
@@ -100,7 +103,8 @@ public sealed class ImageThumbnails(IConfiguration configuration, ILogger<ImageT
         if (result is not (SKCodecResult.Success or SKCodecResult.IncompleteInput)) return null;
 
         // A cubic filter only looks at a 4x4 neighbourhood: shrinking more than 2x in one step
-        // skips pixels and leaves jagged edges. Halve with a linear filter first, then finish with Mitchell.
+        // skips pixels and leaves jagged edges. Halve with a linear filter first, then finish with Catmull-Rom,
+        // which keeps text and edges crisper than Mitchell.
         var image = SKImage.FromBitmap(decoded);
         try
         {
@@ -119,11 +123,15 @@ public sealed class ImageThumbnails(IConfiguration configuration, ILogger<ImageT
             canvas.Clear(SKColors.Transparent);
             canvas.SetMatrix(OriginMatrix(origin, outWidth, outHeight));
             canvas.DrawImage(image, new SKRect(0, 0, drawWidth, drawHeight),
-                new SKSamplingOptions(SKCubicResampler.Mitchell));
+                new SKSamplingOptions(SKCubicResampler.CatmullRom));
             canvas.Flush();
             using var snapshot = surface.Snapshot();
-            // 90 keeps logos and flat-colour PNG avatars free of visible artefacts; still a fraction of the original.
-            using var webp = snapshot.Encode(SKEncodedImageFormat.Webp, 90);
+            using var pixels = snapshot.PeekPixels();
+            if (pixels is null) return null;
+            // Lossy photos at 92 have no visible artefacts and are still a fraction of the original.
+            using var webp = pixels.Encode(lossless
+                ? new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossless, 70)
+                : new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossy, 92));
             return webp?.ToArray();
         }
         finally

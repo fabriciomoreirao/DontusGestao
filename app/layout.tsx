@@ -44,6 +44,7 @@ import "./base-access-indicators-kanban.css";
 import "./december-operational-modals.css";
 import "./reference-record-layouts.css";
 import "./task-marketing-action-menus.css";
+import "./record-header.css";
 import "./unified-modal-layout.css";
 import "./modal-theme-polish.css";
 import "./workspace-review.css";
@@ -51,6 +52,7 @@ import "./crm-network-lia-refinements.css";
 import "./homolog-workspace-refinements.css";
 import "./followup-compact-comments.css";
 import "./chat-document-modal-refinements.css";
+import "./indicator-filters.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"] });
