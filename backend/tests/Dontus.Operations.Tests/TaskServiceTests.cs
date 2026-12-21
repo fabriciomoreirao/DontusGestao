@@ -1150,6 +1150,47 @@ public sealed class TaskServiceTests
     }
 
     [Fact]
+    public async Task Attachments_and_comments_of_other_people_cannot_be_changed_but_each_person_manages_their_own()
+    {
+        await using var db = CreateContext(); var (service, admin) = await InitializeAsync(db);
+        var support = await db.TaskDepartments.SingleAsync(x => x.Name == "Suporte"); var type = await db.TaskTypes.SingleAsync();
+        var owner = new AppUser { Email = "att-owner@test", DisplayName = "Responsável", CreatedBy = "tests" };
+        var observer = new AppUser { Email = "att-observer@test", DisplayName = "Colega do setor", CreatedBy = "tests" };
+        db.Users.AddRange(owner, observer);
+        db.UserDepartments.AddRange(new UserDepartment { UserId = owner.Id, DepartmentId = support.Id }, new UserDepartment { UserId = observer.Id, DepartmentId = support.Id });
+        await db.SaveChangesAsync();
+        var task = await service.CreateAsync(new("Anexos de cada um", "Descrição", type.Id, null, null, support.Id, support.Id, owner.Id, null, "123456", "Clínica", "5511999990000", null, null, null, null, false, [], []), admin);
+        ActorContext Actor(AppUser person) => new(person.Email, person.DisplayName, "Colaborador", "",
+            [new("tasks", true, false, true, false, false)]);
+        var (ownerActor, observerActor) = (Actor(owner), Actor(observer));
+
+        await using var taskFileContent = new MemoryStream([1, 2, 3]);
+        var ownerTaskFile = await service.UploadAttachmentAsync(new(task.Id, null, "do-responsavel.pdf", "application/pdf", 3, taskFileContent), ownerActor);
+        var commentId = await service.AddCommentAsync(new(task.Id, "Comentário do colega", [], true, 1), observerActor);
+        await using var commentFileContent = new MemoryStream([4, 5, 6]);
+        var observerFile = await service.UploadAttachmentAsync(new(task.Id, commentId, "do-colega.txt", "text/plain", 3, commentFileContent), observerActor);
+        await service.PublishCommentAsync(task.Id, commentId, observerActor);
+
+        var saved = (await service.GetModuleAsync(ownerActor)).Tasks.Single(x => x.Id == task.Id);
+        Assert.Equal(observer.Id, Assert.Single(saved.Comments.Single(x => x.Id == commentId).Attachments).UploadedByUserId);
+        Assert.Equal(owner.Id, Assert.Single(saved.Attachments).UploadedByUserId);
+
+        // Ninguém edita, anexa nem apaga o que é de outra pessoa.
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.UpdateCommentAsync(new(task.Id, commentId, "Editado por outro"), ownerActor))).StatusCode);
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.DeleteAttachmentAsync(observerFile, ownerActor))).StatusCode);
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.DeleteAttachmentAsync(ownerTaskFile, observerActor))).StatusCode);
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.DeleteAttachmentAsync(observerFile, admin))).StatusCode);
+        await using var intruder = new MemoryStream([7, 8, 9]);
+        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.UploadAttachmentAsync(new(task.Id, commentId, "intruso.txt", "text/plain", 3, intruder), ownerActor))).StatusCode);
+        Assert.Equal(2, await db.TaskAttachments.CountAsync(x => x.TaskId == task.Id));
+
+        // Cada um apaga o próprio, mesmo quem não participa da tarefa.
+        await service.DeleteAttachmentAsync(observerFile, observerActor);
+        await service.DeleteAttachmentAsync(ownerTaskFile, ownerActor);
+        Assert.Empty(db.TaskAttachments.Where(x => x.TaskId == task.Id));
+    }
+
+    [Fact]
     public async Task A_task_in_the_dev_board_is_only_concluded_from_the_last_column_and_notifies_the_requester()
     {
         await using var db = CreateContext(); var s = await DevelopmentScenarioAsync(db);

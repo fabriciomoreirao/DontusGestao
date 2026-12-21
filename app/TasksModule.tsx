@@ -208,6 +208,7 @@ type CorporateTask = {
     fileName: string;
     url: string;
     sizeBytes?: number;
+    uploadedByUserId?: string;
     createdAt: string;
   }>;
   participantUserIds: string[];
@@ -308,6 +309,7 @@ type TaskComment = {
     fileName: string;
     url: string;
     sizeBytes?: number;
+    uploadedByUserId?: string;
     createdAt: string;
   }>;
 };
@@ -2666,7 +2668,11 @@ export function TaskDetail({
                       <TaskAttachmentPreview
                         key={attachment.id}
                         attachment={attachment}
-                        canDelete={canEdit}
+                        canDelete={
+                          canEdit &&
+                          Boolean(currentUserId) &&
+                          attachment.uploadedByUserId === currentUserId
+                        }
                         busy={busy}
                         onDelete={deleteAttachment}
                         onPreview={setAttachmentPreview}
@@ -2920,8 +2926,8 @@ export function TaskDetail({
                                   </a>
                                 )}
                                 {moduleCanEdit &&
-                                  (canInteract ||
-                                    currentUserId === c.authorUserId) && (
+                                  Boolean(currentUserId) &&
+                                  file.uploadedByUserId === currentUserId && (
                                     <button
                                       type="button"
                                       className="task-comment-file-delete"

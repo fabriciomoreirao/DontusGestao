@@ -983,3 +983,39 @@
   padding-bottom: 14px;
   border-bottom: 1px solid var(--task-line, var(--border));
 }
+
+/* Cartão de anexo: ícone, nome e tamanho, baixar e (só para quem enviou) excluir, sempre
+   na mesma linha. O FilePreview quebra linha por padrão (flex-wrap em
+   homolog-workspace-refinements.css) e jogava o botão de baixar para baixo do nome. */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  > .file-preview-field {
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  .file-preview-field
+  > .file-preview-open {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  .file-preview-field
+  > .file-preview-download-button {
+  flex: 0 0 34px;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .task-attachment-grid
+  .task-attachment-link
+  b {
+  max-width: min(240px, 100%);
+}
