@@ -19,6 +19,17 @@ internal static class CommissionDecisionPolicy
     internal static string? RecordStatus(string description) => Text(Detail(description), "decision") switch
     { "approved" => "Aprovada", "rejected" => "Reprovada", "pending" => "Pendente", _ => null };
 
+    internal const int RetentionPercentage = 5;
+    // Retention journeys are flagged by track or, in older records, by the "evolution" phase.
+    internal static bool IsRetentionJourney(JsonObject journey) =>
+        Text(journey, "track") == "retention" || Text(journey, "phase") == "evolution";
+    private static JsonObject RetentionRule(JsonObject? rule) => new()
+    {
+        ["kind"] = "commissionRule", ["scope"] = "cs", ["employeeId"] = Text(rule ?? [], "employeeId"),
+        ["employeeName"] = Text(rule ?? [], "employeeName"), ["product"] = Text(rule ?? [], "product") is { Length: > 0 } p ? p : "*",
+        ["type"] = "percentage", ["value"] = RetentionPercentage,
+    };
+
     public static async Task<(string Description, long Amount)> PrepareAsync(OperationsDbContext db, string module, string? description,
         string? previousDescription, long amount, ActorContext actor, CancellationToken ct, string? creatorEmail = null)
     {
@@ -49,6 +60,7 @@ internal static class CommissionDecisionPolicy
         var referral = module == "referrals"; var field = referral ? "phase" : "decision";
         var next = Text(detail, field); var previous = Text(before, field);
         var pending = !referral && !manual && Text(detail, "kind") == "commissionRecord" && next == "pending";
+        var retention = false; // CS retention pays a flat percentage, regardless of the score band.
         if (!referral && !manual && Text(detail, "kind") == "commissionRecord")
         {
             if (Text(detail, "scope") == "commercial") await CommercialCommissionSource.PrepareAsync(db, detail, ct);
@@ -59,6 +71,7 @@ internal static class CommissionDecisionPolicy
                 var source = await db.WorkItems.AsNoTracking().SingleOrDefaultAsync(item => item.Id == sourceId, ct);
                 if (source is not null && source.Module == Text(detail, "scope"))
                 {
+                    retention = source.Module == "cs" && IsRetentionJourney(Detail(source.Description));
                     var start = CsJourneyTimeline.CommissionDate(source.Module, Detail(source.Description), source.CreatedAt);
                     if (start is null && next != "rejected") throw new DomainException("O cliente precisa entrar em acompanhamento com uma data de início válida para gerar comissão.");
                     if (start is not null)
@@ -118,6 +131,7 @@ internal static class CommissionDecisionPolicy
                 candidates.FirstOrDefault(x => Normalize(Text(x, "product")) == Normalize(Text(detail, "product")))
                 ?? candidates.FirstOrDefault(x => Text(x, "product") == "*") ?? (scope == "cs" ? candidates.FirstOrDefault() : null);
         }
+        if (retention && !manual) rule = RetentionRule(rule);
         long proposed = 0; var label = "Sem regra configurada";
         if (rule is not null && !manual)
         {
@@ -132,7 +146,7 @@ internal static class CommissionDecisionPolicy
                 detail["monthlyCommissionCents"] = Round(total * rate / 100);
                 tierLabel = $" · total vendido no mês: {Money(total)} · comissão do total: {Money(Round(total * rate / 100))}";
             }
-            if (!referral && Text(rule, "scope") == "cs" && rule["scoreTiers"] is JsonArray tiers)
+            if (!referral && !retention && Text(rule, "scope") == "cs" && rule["scoreTiers"] is JsonArray tiers)
             {
                 var score = Number(detail, "score");
                 if (detail["score"] is null || score < 0) throw new DomainException("Não foi possível calcular a comissão pela faixa de score.");

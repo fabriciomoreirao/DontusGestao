@@ -10,6 +10,8 @@ import {
   findCommissionRule,
   journeyCommissionDate,
   commissionDate,
+  isRetentionJourney,
+  retentionCommissionRule,
 } from "../lib/commission-rules.ts";
 import {
   commercialCommissionSource,
@@ -487,4 +489,27 @@ test("quatro faixas preservam os percentuais configurados e a faixa acima de 100
       calculateCommission({ ...rule, scoreTiers: bands }, 100000, score)?.cents,
       cents,
     );
+});
+
+test("retenção do CS usa 5% fixos e ignora o score", () => {
+  const rule = {
+    kind: "commissionRule",
+    scope: "cs",
+    employeeId: "1",
+    employeeName: "Ana",
+    product: "*",
+    type: "percentage",
+    value: 0,
+    scoreTiers: [{ min: 0, max: null, percentage: 30 }],
+  };
+  assert.equal(isRetentionJourney({ track: "retention" }), true);
+  assert.equal(isRetentionJourney({ phase: "evolution" }), true);
+  assert.equal(
+    isRetentionJourney({ track: "activation", phase: "tracking" }),
+    false,
+  );
+  const flat = retentionCommissionRule(rule);
+  for (const score of [0, 40, 120, 350])
+    assert.equal(calculateCommission(flat, 200000, score)?.cents, 10000);
+  assert.equal(retentionCommissionRule(undefined).value, 5);
 });
