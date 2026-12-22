@@ -223,28 +223,16 @@ export function LiaJourneyModule(props: CommonProps) {
     refresh: refreshForms,
     error: formsError,
   } = useLiaFormRequests();
-  // O formulário vale por cliente (ID Dontus): um cliente pode ter mais de um card,
-  // e o link respondido em qualquer um deles conta para todos.
+  // O formulário vale por card: o mesmo ID Dontus pode reunir várias clínicas.
   const requestsFor = useMemo(() => {
-    const clientOf = new Map<string, string>();
-    for (const i of items) {
-      if (i.module !== "lia") continue;
-      const client = String(parseDetail(i.description).clientId ?? "").trim();
-      if (client) clientOf.set(i.id, client);
-    }
-    const byClient = new Map<string, LiaFormRequest[]>();
     const byItem = new Map<string, LiaFormRequest[]>();
-    for (const entry of formRequests) {
-      const client = clientOf.get(entry.workItemId);
-      const map = client ? byClient : byItem;
-      const key = client || entry.workItemId;
-      map.set(key, [...(map.get(key) ?? []), entry]);
-    }
-    return (id: string): LiaFormRequest[] => {
-      const client = clientOf.get(id);
-      return (client ? byClient.get(client) : byItem.get(id)) ?? [];
-    };
-  }, [items, formRequests]);
+    for (const entry of formRequests)
+      byItem.set(entry.workItemId, [
+        ...(byItem.get(entry.workItemId) ?? []),
+        entry,
+      ]);
+    return (id: string): LiaFormRequest[] => byItem.get(id) ?? [];
+  }, [formRequests]);
   const reminderFilter = useReminderFilter("lia");
   const records = useMemo(
     () =>

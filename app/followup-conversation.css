@@ -1,0 +1,176 @@
+/* Comentários e histórico do acompanhamento no padrão de Tarefas.
+   O campo de comentário fica no rodapé da aba, separado da conversa por uma linha. */
+.cs-task-panel .followup-conversation .task-activity-panel > [data-comment-composer] {
+  display: grid;
+  gap: 10px;
+  margin-top: auto;
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--task-line, var(--line));
+  background: var(--task-panel, var(--surface-alt));
+}
+.cs-task-panel .followup-conversation .cs-comment-form > button {
+  justify-self: end;
+  min-height: 40px;
+  border-radius: 10px;
+}
+.cs-task-panel .task-history > p {
+  margin: 0;
+  color: var(--task-muted, var(--muted));
+  font-size: 13px;
+}
+.cs-task-panel .cs-drawer-content {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* "Conferir dados e encaminhar" na coluna lateral: controles empilhados na largura da coluna. */
+.cs-task-panel .cs-side-validation {
+  margin-top: 16px;
+}
+.cs-task-panel .cs-side-validation > header > p {
+  margin: 6px 0 0;
+  color: var(--task-muted, var(--muted));
+  font-size: 13px;
+  line-height: 1.5;
+}
+.cs-task-panel .cs-side-validation > .cs-validation-actions {
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  gap: 10px;
+  margin-top: 14px;
+}
+.cs-task-panel .cs-side-validation .cs-validation-actions label {
+  display: grid;
+  gap: 6px;
+  color: var(--task-muted, var(--muted));
+  font-size: 13px;
+  font-weight: 600;
+}
+.cs-task-panel .cs-side-validation .cs-validation-actions select {
+  width: 100%;
+  min-height: 42px;
+}
+.cs-task-panel .cs-side-validation .cs-validation-actions > button {
+  width: 100%;
+  justify-content: center;
+  min-height: 42px;
+}
+.cs-task-panel .cs-side-validation > header {
+  display: block;
+}
+.cs-task-panel .cs-side-validation > header h3 {
+  margin: 4px 0 0;
+}
+
+/* Faixa do cliente (responsável, telefone, dias, interação e score) no padrão da faixa de Tarefas. */
+.cs-task-panel .cs-client-overview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--task-line, var(--line));
+  border-radius: 12px;
+  background: var(--task-panel, var(--surface));
+}
+.cs-task-panel .cs-client-overview > div {
+  flex: 1 1 170px;
+  min-width: 0;
+  min-height: 68px;
+  padding: 12px 16px;
+  gap: 10px;
+  border-right: 1px solid var(--task-line, var(--line));
+}
+.cs-task-panel .cs-client-overview > div > svg {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  color: var(--task-blue, var(--primary));
+}
+.cs-task-panel .cs-client-overview span {
+  gap: 4px;
+}
+.cs-task-panel .cs-client-overview small {
+  color: var(--task-muted, var(--muted));
+  font-size: 12px;
+  font-weight: 500;
+}
+.cs-task-panel .cs-client-overview strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--task-ink, var(--ink));
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cs-task-panel .cs-client-overview strong a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+}
+.cs-task-panel .cs-client-overview strong.good {
+  color: #138c3c;
+}
+.cs-task-panel .cs-client-overview strong.warn {
+  color: #b7791f;
+}
+.cs-task-panel .cs-client-overview strong.bad {
+  color: #dc3545;
+}
+.cs-task-panel .cs-crm-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  margin-top: 14px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--task-blue, var(--primary)) 30%, var(--task-line, var(--line)));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--task-blue, var(--primary)) 7%, transparent);
+  color: var(--task-blue, var(--primary));
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.cs-task-panel .cs-crm-link:hover {
+  background: color-mix(in srgb, var(--task-blue, var(--primary)) 14%, transparent);
+}
+
+/* Telefone sem o ícone do WhatsApp (o número continua clicável). */
+.cs-task-panel .cs-client-overview .phone-link > svg {
+  display: none;
+}
+
+/* Origem comercial: rótulos e valores maiores, para leitura confortável. */
+.cs-task-panel .cs-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+.cs-task-panel .cs-info-grid > span {
+  display: grid;
+  gap: 6px;
+  min-height: 72px;
+  padding: 14px 16px;
+  align-content: center;
+  border: 1px solid var(--task-line, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--task-blue, var(--primary)) 4%, var(--task-panel, var(--surface)));
+}
+.cs-task-panel .cs-info-grid small {
+  color: var(--task-muted, var(--muted));
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.cs-task-panel .cs-info-grid strong {
+  color: var(--task-ink, var(--ink));
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}

@@ -4963,6 +4963,9 @@ export default function OperationsApp() {
                       {active === "ti" && (
                         <DevelopmentModule
                           taskModule={data.taskModule}
+                          customers={data.customers}
+                          taskUser={data.user}
+                          uploadAttachments={uploadTaskAttachments}
                           items={data.items}
                           employees={assignmentEmployees}
                           user={data.user}
@@ -24859,6 +24862,7 @@ function RecruitmentView({
           }
           stages={stages.map((item) => item.name)}
           busy={busy}
+          currentUserName={data.user.displayName}
           onClose={() => setSelected(null)}
           onOperate={onOperate}
         />
@@ -25448,6 +25452,7 @@ function RecruitmentWorkflowView({
           }
           stages={processStages}
           busy={busy}
+          currentUserName={data.user.displayName}
           onClose={() => setSelected(null)}
           onOperate={onOperate}
         />

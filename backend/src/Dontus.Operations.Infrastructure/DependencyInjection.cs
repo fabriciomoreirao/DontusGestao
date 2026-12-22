@@ -33,6 +33,7 @@ public static class DependencyInjection
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddScoped<CommissionConfirmationService>();
         services.AddScoped<WorkspaceFileAudit>();
+        services.AddScoped<InlineCommentFileExtraction>();
         services.AddScoped<ReferralCommissionRulesService>();
         services.AddScoped<ServiceRequestCreationService>();
         services.AddScoped<ServiceRequestRoutingService>();
