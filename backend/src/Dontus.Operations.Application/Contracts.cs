@@ -407,6 +407,7 @@ public interface IOperationsService
     Task<IReadOnlyCollection<DispatchStatusDto>> GetDispatchStatusAsync(string clientId, ActorContext actor, CancellationToken cancellationToken = default);
     Task<string?> GetServiceVersionAsync(string clientId, ActorContext actor, CancellationToken cancellationToken = default);
     Task InitializeAsync(CancellationToken cancellationToken = default);
+    Task<WorkItemDto?> GetAuthorizedWorkItemAsync(Guid id, ActorContext actor, CancellationToken cancellationToken = default);
     Task<OperationsSnapshot> GetSnapshotAsync(ActorContext actor, CancellationToken cancellationToken = default, bool includeWorkspaceDetails = true,
         IReadOnlyDictionary<Guid, long>? knownWorkItemVersions = null);
     Task<DiaryModuleDto> GetDiaryModuleAsync(ActorContext actor, CancellationToken cancellationToken = default);

@@ -214,6 +214,26 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
         };
     }
 
+    /// <summary>
+    /// Projeta somente um registro já autorizado para o ator, sem remontar clientes, contagens e demais registros.
+    /// Usado por edições de um único card (por exemplo, comentário de indicação) para responder rápido.
+    /// </summary>
+    public async Task<WorkItemDto?> GetAuthorizedWorkItemAsync(Guid id, ActorContext actor, CancellationToken cancellationToken = default)
+    {
+        var listScope = await AuthorizedListItemsAsync(actor, cancellationToken);
+        var item = await listScope.Query.Where(entry => entry.Id == id)
+            .Select(x => new WorkItemDto(
+                x.Id, x.Module, x.RecordType, x.Title, x.CustomerId, x.CustomerName,
+                x.Owner, x.Team, x.Status, x.Priority, x.DueAt, x.SlaDueAt,
+                x.AmountCents, x.Description, x.Version, x.UpdatedAt, x.CreatedAt, x.CreatedBy, null, ""))
+            .SingleOrDefaultAsync(cancellationToken);
+        if (item is null) return null;
+        var assignment = await db.Activities.AsNoTracking()
+            .Where(activity => activity.EntityId == id && activity.EntityType == "work_item" && activity.Kind == "Responsável alterado")
+            .OrderByDescending(activity => activity.CreatedAt).FirstOrDefaultAsync(cancellationToken);
+        return assignment is null ? item : item with { AssignedAt = assignment.CreatedAt, AssignedBy = assignment.Actor };
+    }
+
     public async Task<IReadOnlyCollection<DispatchStatusDto>> GetDispatchStatusAsync(string clientId, ActorContext actor, CancellationToken cancellationToken = default)
     {
         if (!actor.HasPermission("dashboard", "view") && !actor.HasPermission("waitingQueue", "view"))
@@ -1618,7 +1638,11 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
         if (item.Module == "cs")
         {
             command = command with { Description = CsJourneyTimeline.Normalize(CsDistributionService.PreserveMetadata(item.Description, command.Description, distribution), item) };
-            if (TryReadJourneyIdentity(command.Description, out var editedKind, out var editedId, out var editedTrack) && editedKind == "csJourney" && editedTrack != "retention" && !string.IsNullOrWhiteSpace(editedId))
+            // Só procura ID duplicado quando a identidade da jornada mudou: comparar com todos os outros
+            // cards lê e interpreta o JSON de cada um, o que deixava todo comentário/atualização lento.
+            if (TryReadJourneyIdentity(command.Description, out var editedKind, out var editedId, out var editedTrack) && editedKind == "csJourney" && editedTrack != "retention" && !string.IsNullOrWhiteSpace(editedId)
+                && !(TryReadJourneyIdentity(item.Description, out var savedKind, out var savedId, out var savedTrack) && savedKind == editedKind && savedTrack == editedTrack
+                    && string.Equals(savedId.Trim(), editedId.Trim(), StringComparison.OrdinalIgnoreCase)))
             {
                 var others = await db.WorkItems.AsNoTracking().Where(entry => entry.Module == "cs" && entry.Id != item.Id)
                     .Select(entry => entry.Description).ToListAsync(cancellationToken);
@@ -1833,7 +1857,7 @@ public sealed partial class OperationsService(OperationsDbContext db) : IOperati
                 !await db.Users.AnyAsync(user => user.Active && user.BlockedAt == null && user.DisplayName == item.Owner, cancellationToken))
                 throw new DomainException("Selecione um colaborador ativo como responsável pelo onboarding.", 409);
             if (item.Status == "Validacao" && command.NextStatus != item.Status && CommissionConfirmationService.Text(CommissionConfirmationService.Detail(item.Description), "kind") == "liaJourney"
-                && !await LiaClientFormLinks.HasRequestAsync(db, item.Id, cancellationToken))
+                && !await db.LiaFormRequests.AnyAsync(request => request.WorkItemId == item.Id, cancellationToken))
                 throw new DomainException("Gere e envie o formulário antes de encaminhar o cliente.", 409);
             item.Description = LiaJourneyTimeline.Normalize(item.Description, command.NextStatus, item, actor, command.Reason);
             if (command.BoardMove && item.Status != command.NextStatus)

@@ -505,9 +505,9 @@ export function useLiaFormRequests() {
   return { requests, refresh, error };
 }
 
-// Links repetidos do mesmo formulário (gerados antes da trava de um link por
-// cliente) não devem deixar o cliente "pendente": se algum foi respondido, vale
-// a resposta; senão, vale só o link mais recente.
+// Links repetidos do mesmo formulário no mesmo card não devem deixá-lo
+// "pendente": se algum foi respondido, vale a resposta; senão, vale só o link
+// mais recente.
 export function effectiveLiaFormRequests(requests: LiaFormRequest[]) {
   const byForm = new Map<string, LiaFormRequest[]>();
   for (const entry of requests)

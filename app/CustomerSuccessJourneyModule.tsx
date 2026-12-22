@@ -896,6 +896,9 @@ export default function CustomerSuccessJourneyModule({
         customerName: selected.customer_name,
         amountCents: selected.amount_cents,
         version: selected.version,
+        // Salvamentos do card pedem só o card de volta; troca de responsável mexe na agenda e
+        // continua recebendo a resposta completa.
+        ...(payload.responsibleUserId ? {} : { lightResponse: true }),
         ...payload,
       },
       success,
@@ -2824,11 +2827,11 @@ export function JourneyDrawer({
     !isClosedCsJourney(journey.phase);
   return (
     <div
-      className="drawer-backdrop"
+      className="task-overlay task-side-overlay task-detail-overlay task-reference-overlay task-detail-workspace task-modern-reference"
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
-      <aside
-        className="drawer cs-pipeline-drawer unified-cs-drawer"
+      <div
+        className="task-modal wide task-side-panel cs-task-panel"
         role="dialog"
         aria-modal="true"
         aria-label={item.title}
@@ -2840,1098 +2843,1155 @@ export function JourneyDrawer({
         data-reminder-source-customer-name={item.customer_name || item.title}
         data-reminder-source-title={item.title}
       >
-        <header
-          className="cs-drawer-head reference-record-header"
-          data-layout-owned="cs"
-        >
-          <span className="unified-cs-icon">
-            <UserRound size={30} />
-          </span>
-          <div>
-            <span className="eyebrow">{phaseName.toUpperCase()}</span>
-            <h2>
-              {item.title}{" "}
-              <span className="followup-version-badge">{detectedVersion}</span>
-              {score < 50 && (
-                <CircleHelp
-                  className="followup-critical-icon"
-                  size={19}
-                  aria-label={`Cliente com atenção: score ${score}%`}
-                />
-              )}{" "}
-              {journey.checkedAt && <CheckCircle2 size={18} />}
-            </h2>
-            <p>
-              Cliente ID {journey.clientId || item.id.slice(0, 8)} ·{" "}
-              {item.customer_name || "Cadastro comercial"}
-            </p>
-            {clientPhone && (
-              <p className="cs-head-whatsapp">
-                <PhoneLink phone={clientPhone} />
-              </p>
-            )}
+        <header className="task-ideal-header" data-layout-owned="task">
+          <div className="task-ideal-title">
+            <span className="task-reference-title-icon">
+              <UserRound size={24} />
+            </span>
+            <div>
+              <span className="eyebrow">{phaseName.toUpperCase()}</span>
+              <h2 title={item.title}>
+                {item.title}{" "}
+                <span className="followup-version-badge">
+                  {detectedVersion}
+                </span>
+                {score < 50 && (
+                  <CircleHelp
+                    className="followup-critical-icon"
+                    size={19}
+                    aria-label={`Cliente com atenção: score ${score}%`}
+                  />
+                )}{" "}
+                {journey.checkedAt && <CheckCircle2 size={18} />}
+              </h2>
+              <div className="task-header-meta-line">
+                <span className="task-title-accessories">
+                  <span className="task-current-status">
+                    <i />
+                    {phaseName}
+                  </span>
+                </span>
+                <p className="task-detail-subtitle">
+                  Cliente ID {journey.clientId || item.id.slice(0, 8)} ·{" "}
+                  {item.customer_name || "Cadastro comercial"}
+                </p>
+              </div>
+            </div>
           </div>
           <button
             type="button"
-            className="card-copy-link cs-copy-link"
+            className="copy-task-link card-copy-link"
             onClick={() => void copyJourneyLink()}
           >
-            <Copy size={15} />
-            {linkCopied ? "Link copiado" : "Copiar link"}
+            <Copy size={16} /> {linkCopied ? "Link copiado" : "Copiar link"}
           </button>
-          <div className="cs-drawer-head-actions">
-            <RecordOptionsMenu name="Opções do acompanhamento">
-              {["cancelled", "cancelledWithoutTraining"].includes(
-                journey.phase,
-              ) && (
-                <button
-                  type="button"
-                  disabled={!cancellationLink}
-                  title={
-                    !cancellationLink
-                      ? "Cancelamento vinculado não encontrado"
-                      : undefined
-                  }
-                  onClick={() => window.location.assign(cancellationLink)}
-                >
-                  <ExternalLink size={18} /> Acessar card cancelamento
-                </button>
-              )}
-              <BaseAccessButton
-                clientId={journey.clientId}
-                customerId={item.customer_id}
-                customerName={item.customer_name || item.title}
-              />
-              <button
-                type="button"
-                onClick={() => openReminderComposer(recordContext)}
-              >
-                <BellRing size={18} />
-                Adicionar lembrete
-              </button>
-              <button
-                type="button"
-                onClick={() => openClientAlert(recordContext)}
-              >
-                <AlertTriangle size={18} />
-                Alerta
-              </button>
-              <button
-                type="button"
-                onClick={() => openClientChecklist(recordContext)}
-              >
-                <ClipboardList size={18} />
-                Checklist
-              </button>
-              <button
-                type="button"
-                onClick={() => openClientRecord(recordContext)}
-              >
-                <FileUser size={18} />
-                Ficha do paciente
-              </button>
-              <button
-                type="button"
-                onClick={() => openAgendaComposer(recordContext)}
-              >
-                <CalendarDays size={18} />
-                Agendar
-              </button>
-              <button
-                type="button"
-                disabled={
-                  !canEdit ||
-                  !canCreateTask ||
-                  busy ||
-                  Boolean(journey.cancellationRequestedAt)
-                }
-                title={
-                  journey.cancellationRequestedAt
-                    ? "Cancelamento já solicitado"
-                    : undefined
-                }
-                onClick={() => setTaskEditor(true)}
-              >
-                <Ban size={18} />
-                Solicitação de cancelamento
-              </button>
-              <button
-                type="button"
-                disabled={!canEdit || !onEdit || busy}
-                onClick={onEdit}
-              >
-                <Pencil size={18} />
-                Editar
-              </button>
-              <button
-                type="button"
-                className="danger-action"
-                disabled={!canDelete || !onDelete || busy}
-                onClick={() => void onDelete?.()}
-              >
-                <Trash2 size={18} />
-                Excluir
-              </button>
-              <button
-                type="button"
-                disabled={!canChangeResponsible || busy}
-                onClick={() => {
-                  setResponsible(item.owner);
-                  setHandoffError("");
-                  setResponsibleEditor(true);
-                }}
-              >
-                <UserRound size={18} />
-                Alterar responsável
-              </button>
-            </RecordOptionsMenu>
-            <button
-              type="button"
-              className="icon-button unified-cs-close"
-              onClick={onClose}
-              aria-label="Fechar"
-            >
-              <X size={24} />
-            </button>
-          </div>
+          <button
+            type="button"
+            className="task-ideal-close"
+            onClick={onClose}
+            aria-label="Fechar"
+          >
+            <X size={21} />
+          </button>
         </header>
-
-        <div className="cs-drawer-content">
-          {hasTrainingPending(journey) && (
-            <div className="training-pending-banner">
-              <AlertTriangle size={18} />
-              <strong>Treinamento em haver</strong>
-              <span>
-                Conclua o Kick off e o treinamento, ou o alinhamento único.
-              </span>
-            </div>
-          )}
-          {handoffError && !responsibleEditor && (
-            <p className="cs-handoff-error" role="alert">
-              {handoffError}
-            </p>
-          )}
-          {journey.status === "Cliente no CRM Retenção" && (
-            <section className="cs-retention-active-banner">
-              <RotateCcw />
-              <span>
-                <strong>Cliente está no CRM Retenção</strong>
-                <small>
-                  O card foi copiado para nova tratativa. Ao concluir o contato
-                  com sucesso, esta jornada voltará automaticamente para
-                  Onboarding.
-                </small>
-              </span>
-            </section>
-          )}
-          <section className="cs-client-overview">
-            <div>
-              <UserRound size={15} />
-              <span>
-                <small>Responsável</small>
-                <strong>{item.owner || "Não atribuído"}</strong>
-              </span>
-            </div>
-            <div>
-              <Phone size={15} />
-              <span>
-                <small>Telefone</small>
-                <strong>
-                  <PhoneLink phone={clientPhone || "Não informado"} />
-                </strong>
-              </span>
-            </div>
-            <div>
-              <Clock3 size={15} />
-              <span>
-                <small>Dias em acompanhamento</small>
-                <strong>{trackedDays(journey, item)} dias</strong>
-              </span>
-            </div>
-            {!["finished", "cancelled", "cancelledWithoutTraining"].includes(
-              journey.phase,
-            ) && (
-              <div>
-                <Clock3 size={15} />
-                <span>
-                  <small>Sem interação</small>
-                  <strong>{interactionDays(journey, item)} dia(s)</strong>
-                </span>
-              </div>
-            )}
-            <div>
-              <Activity size={15} />
-              <span>
-                <small>Health Score</small>
-                <strong
-                  className={
-                    score >= 70 ? "good" : score >= 40 ? "warn" : "bad"
-                  }
-                >
-                  {score}%
-                </strong>
-              </span>
-            </div>
-            {commercialSource && (
-              <a
-                href={`/?mod=commercial&commercialFlow=crm&lead=${encodeURIComponent(commercialSource.id)}`}
-              >
-                <Link2 size={14} /> Abrir CRM
-              </a>
-            )}
-          </section>
-
-          <CancellationPanel journey={journey} link={cancellationLink} />
-
-          <JourneyTimeline current={journey.phase} />
-          <SaleObservation text={journey.saleObservation} />
-          {journey.phase === "conference" && isStrategic && (
-            <div className="cs-strategic-conference-notice">
-              <ShieldCheck size={17} />
-              <span>
-                <strong>Cliente estratégico</strong>
-                <small>
-                  {journey.strategicNetworkName ||
-                    strategicContext?.networkName ||
-                    "Conta estratégica"}{" "}
-                  ·{" "}
-                  {journey.strategicUnitName ||
-                    strategicContext?.unitName ||
-                    item.title}
-                </small>
-              </span>
-            </div>
-          )}
-
-          {commercial && (
-            <section className="cs-drawer-panel">
-              <header>
-                <span className="eyebrow">ORIGEM COMERCIAL</span>
-                <h3>Informações e interações preservadas</h3>
-              </header>
-              <div className="cs-info-grid">
-                <span>
-                  <small>Origem</small>
-                  <strong>{commercial.source || "Não informada"}</strong>
-                </span>
-                <span>
-                  <small>Vendedor</small>
-                  <strong>
-                    {commercial.seller ||
-                      commercialSource?.owner ||
-                      "Não informado"}
-                  </strong>
-                </span>
-                <span>
-                  <small>Temperatura</small>
-                  <strong>{commercial.temperature || "Não definida"}</strong>
-                </span>
-                <span>
-                  <small>Produtos</small>
-                  <strong>{commercial.products?.length || 0}</strong>
-                </span>
-              </div>
-            </section>
-          )}
-
-          {journey.phase === "validation" && (
-            <section className="cs-drawer-panel cs-validation-panel">
-              <header>
-                <span className="eyebrow">VALIDAÇÃO</span>
-                <h3>Conferir dados e encaminhar</h3>
-                <p>
-                  Confirme os dados e escolha o responsável pelo onboarding. Os
-                  compromissos serão transferidos para a agenda do responsável
-                  escolhido.
-                </p>
-              </header>
-              <div className="cs-validation-actions">
-                <button
-                  className={
-                    journey.checkedAt
-                      ? "secondary-button success-action"
-                      : "secondary-button"
-                  }
-                  disabled={!canEdit || busy || Boolean(journey.checkedAt)}
-                  onClick={() =>
-                    void save(
-                      {
-                        ...journey,
-                        status,
-                        checkedAt: now(),
-                        checkedBy: currentUser.displayName,
-                      },
-                      "Dados comerciais conferidos.",
-                    )
-                  }
-                >
-                  <Check size={16} />{" "}
-                  {journey.checkedAt
-                    ? "Conferido em " + dateOnly(journey.checkedAt)
-                    : "Conferir dados"}
-                </button>
-                <label>
-                  Encaminhar para
-                  <select
-                    aria-label="Encaminhar cliente para colaborador"
-                    value={validationResponsibleId}
-                    disabled={!canEdit || busy}
-                    onChange={(event) => {
-                      setValidationResponsibleId(event.target.value);
-                      setManualRecipient(true);
-                    }}
-                  >
-                    <option value="">Selecione o responsável</option>
-                    {dispatchRecipients.map((employee) => (
-                      <option key={employee.id} value={employee.id}>
-                        {employee.displayName}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  className="primary-button"
-                  disabled={
-                    !canEdit ||
-                    busy ||
-                    !journey.checkedAt ||
-                    !validationResponsibleId
-                  }
-                  onClick={() => void changeResponsible(responsible, true)}
-                >
-                  <ArrowRight size={16} /> Encaminhar
-                </button>
-              </div>
-            </section>
-          )}
-
-          {journey.phase === "onboarding" && (
-            <section className="cs-drawer-panel">
-              <header>
-                <span className="eyebrow">ONBOARDING</span>
-                <h3>Kick off e treinamento</h3>
-                <p>
-                  Conclua Kick off e Treinamento ou utilize um Alinhamento único
-                  para avançar.
-                </p>
-              </header>
-              <div className="cs-schedule-grid">
-                <label>
-                  Kick off
-                  <input
-                    type="date"
-                    value={firstMeeting}
-                    disabled={!canEdit}
-                    onChange={(event) => setFirstMeeting(event.target.value)}
-                  />
-                </label>
-                <label>
-                  Horário
-                  <input
-                    type="time"
-                    value={firstMeetingTime}
-                    disabled={!canEdit}
-                    onChange={(event) =>
-                      setFirstMeetingTime(event.target.value)
-                    }
-                  />
-                </label>
-                {commercialKickoffAt && (
-                  <div className="cs-commercial-kickoff-notice">
-                    <CheckCircle2 size={16} />
+        <div className="task-modal-body">
+          <div className="task-detail-layout">
+            <main className="task-detail-main-column">
+              <div className="cs-drawer-content">
+                {hasTrainingPending(journey) && (
+                  <div className="training-pending-banner">
+                    <AlertTriangle size={18} />
+                    <strong>Treinamento em haver</strong>
                     <span>
-                      <strong>Agendado pelo Comercial</strong>
+                      Conclua o Kick off e o treinamento, ou o alinhamento
+                      único.
+                    </span>
+                  </div>
+                )}
+                {handoffError && !responsibleEditor && (
+                  <p className="cs-handoff-error" role="alert">
+                    {handoffError}
+                  </p>
+                )}
+                {journey.status === "Cliente no CRM Retenção" && (
+                  <section className="cs-retention-active-banner">
+                    <RotateCcw />
+                    <span>
+                      <strong>Cliente está no CRM Retenção</strong>
                       <small>
-                        {dateOnly(commercialKickoffAt)} às{" "}
-                        {journey.firstMeetingTime ||
-                          commercialKickoffAt.slice(11, 16)}
+                        O card foi copiado para nova tratativa. Ao concluir o
+                        contato com sucesso, esta jornada voltará
+                        automaticamente para Onboarding.
+                      </small>
+                    </span>
+                  </section>
+                )}
+                <section className="cs-client-overview">
+                  <div>
+                    <UserRound size={15} />
+                    <span>
+                      <small>Responsável</small>
+                      <strong>{item.owner || "Não atribuído"}</strong>
+                    </span>
+                  </div>
+                  <div>
+                    <Phone size={15} />
+                    <span>
+                      <small>Telefone</small>
+                      <strong>
+                        <PhoneLink phone={clientPhone || "Não informado"} />
+                      </strong>
+                    </span>
+                  </div>
+                  <div>
+                    <Clock3 size={15} />
+                    <span>
+                      <small>Dias em acompanhamento</small>
+                      <strong>{trackedDays(journey, item)} dias</strong>
+                    </span>
+                  </div>
+                  {![
+                    "finished",
+                    "cancelled",
+                    "cancelledWithoutTraining",
+                  ].includes(journey.phase) && (
+                    <div>
+                      <Clock3 size={15} />
+                      <span>
+                        <small>Sem interação</small>
+                        <strong>{interactionDays(journey, item)} dia(s)</strong>
+                      </span>
+                    </div>
+                  )}
+                  <div>
+                    <Activity size={15} />
+                    <span>
+                      <small>Health Score</small>
+                      <strong
+                        className={
+                          score >= 70 ? "good" : score >= 40 ? "warn" : "bad"
+                        }
+                      >
+                        {score}%
+                      </strong>
+                    </span>
+                  </div>
+                </section>
+
+                <CancellationPanel journey={journey} link={cancellationLink} />
+
+                <JourneyTimeline current={journey.phase} />
+                <SaleObservation text={journey.saleObservation} />
+                {journey.phase === "conference" && isStrategic && (
+                  <div className="cs-strategic-conference-notice">
+                    <ShieldCheck size={17} />
+                    <span>
+                      <strong>Cliente estratégico</strong>
+                      <small>
+                        {journey.strategicNetworkName ||
+                          strategicContext?.networkName ||
+                          "Conta estratégica"}{" "}
+                        ·{" "}
+                        {journey.strategicUnitName ||
+                          strategicContext?.unitName ||
+                          item.title}
                       </small>
                     </span>
                   </div>
                 )}
-                <label className="wide">
-                  Link da reunião
-                  <input
-                    type="url"
-                    value={meetingLink}
-                    disabled={!canEdit}
-                    onChange={(event) => setMeetingLink(event.target.value)}
-                    placeholder="https://meet.google.com/..."
-                  />
-                </label>
-                <button
-                  className="secondary-button"
-                  disabled={
-                    !canEdit ||
-                    busy ||
-                    !firstMeeting ||
-                    Boolean(journey.firstMeetingCommitmentId)
-                  }
-                  onClick={() =>
-                    void schedule(
-                      "Kick off",
-                      firstMeeting,
-                      firstMeetingTime,
-                      "firstMeetingCommitmentId",
-                    )
-                  }
-                >
-                  <CalendarDays size={15} />{" "}
-                  {journey.firstMeetingCommitmentId
-                    ? "Kick off na agenda"
-                    : "Agendar Kick off"}
-                </button>
-                <button
-                  className={
-                    journey.firstMeetingCompletedAt
-                      ? "secondary-button success-action"
-                      : "secondary-button"
-                  }
-                  disabled={
-                    !canEdit ||
-                    busy ||
-                    !firstMeeting ||
-                    Boolean(journey.firstMeetingCompletedAt)
-                  }
-                  onClick={() =>
-                    void save(
-                      {
-                        ...journey,
-                        firstMeetingAt: `${firstMeeting}T${firstMeetingTime || "09:30"}:00`,
-                        firstMeetingTime,
-                        meetingLink,
-                        firstMeetingCompletedAt: now(),
-                      },
-                      "Kick off realizado.",
-                    )
-                  }
-                >
-                  <Check size={15} />{" "}
-                  {journey.firstMeetingCompletedAt
-                    ? "Kick off realizado"
-                    : "Marcar Kick off realizado"}
-                </button>
-              </div>
-              <div className="cs-schedule-grid">
-                <label>
-                  Treinamento
-                  <input
-                    type="date"
-                    value={training}
-                    disabled={!canEdit || singleAlignmentEnabled}
-                    onChange={(event) => setTraining(event.target.value)}
-                  />
-                </label>
-                <label>
-                  Horário
-                  <input
-                    type="time"
-                    value={trainingTime}
-                    disabled={!canEdit || singleAlignmentEnabled}
-                    onChange={(event) => setTrainingTime(event.target.value)}
-                  />
-                </label>
-                <span className="wide" />
-                <button
-                  className="secondary-button"
-                  disabled={
-                    !canEdit ||
-                    busy ||
-                    singleAlignmentEnabled ||
-                    !training ||
-                    Boolean(journey.trainingCommitmentId)
-                  }
-                  onClick={() =>
-                    void schedule(
-                      "Treinamento",
-                      training,
-                      trainingTime,
-                      "trainingCommitmentId",
-                    )
-                  }
-                >
-                  <CalendarDays size={15} />{" "}
-                  {journey.trainingCommitmentId
-                    ? "Treinamento na agenda"
-                    : "Agendar treinamento"}
-                </button>
-                <button
-                  className={
-                    journey.trainingCompletedAt
-                      ? "secondary-button success-action"
-                      : "secondary-button"
-                  }
-                  disabled={
-                    !canEdit ||
-                    busy ||
-                    singleAlignmentEnabled ||
-                    !training ||
-                    Boolean(journey.trainingCompletedAt)
-                  }
-                  onClick={() =>
-                    void save(
-                      {
-                        ...journey,
-                        trainingAt: `${training}T${trainingTime || "09:30"}:00`,
-                        trainingTime,
-                        trainingCompletedAt: now(),
-                      },
-                      "Treinamento realizado.",
-                    )
-                  }
-                >
-                  <Check size={15} />{" "}
-                  {journey.trainingCompletedAt
-                    ? "Treinamento realizado"
-                    : "Marcar treinamento realizado"}
-                </button>
-              </div>
-              <section
-                className={`cs-single-alignment${singleAlignmentEnabled ? " enabled" : ""}`}
-              >
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={singleAlignmentEnabled}
-                    disabled={
-                      !canEdit || Boolean(journey.singleAlignmentCompletedAt)
-                    }
-                    onChange={(event) =>
-                      setSingleAlignmentEnabled(event.target.checked)
-                    }
-                  />
-                  <span>
-                    <strong>Alinhamento único</strong>
-                    <small>
-                      Substitui Kick off e Treinamento quando realizado em uma
-                      única reunião.
-                    </small>
-                  </span>
-                </label>
-                {singleAlignmentEnabled && (
-                  <div className="cs-schedule-grid">
-                    <label>
-                      Data do alinhamento
-                      <input
-                        type="date"
-                        value={singleAlignment}
-                        disabled={!canEdit}
-                        onChange={(event) =>
-                          setSingleAlignment(event.target.value)
+
+                {commercial && (
+                  <section className="cs-drawer-panel">
+                    <header>
+                      <span className="eyebrow">ORIGEM COMERCIAL</span>
+                      <h3>Informações e interações preservadas</h3>
+                    </header>
+                    <div className="cs-info-grid">
+                      <span>
+                        <small>Origem</small>
+                        <strong>{commercial.source || "Não informada"}</strong>
+                      </span>
+                      <span>
+                        <small>Vendedor</small>
+                        <strong>
+                          {commercial.seller ||
+                            commercialSource?.owner ||
+                            "Não informado"}
+                        </strong>
+                      </span>
+                      <span>
+                        <small>Temperatura</small>
+                        <strong>
+                          {commercial.temperature || "Não definida"}
+                        </strong>
+                      </span>
+                      <span>
+                        <small>Produtos</small>
+                        <strong>{commercial.products?.length || 0}</strong>
+                      </span>
+                    </div>
+                  </section>
+                )}
+
+                {journey.phase === "onboarding" && (
+                  <section className="cs-drawer-panel">
+                    <header>
+                      <span className="eyebrow">ONBOARDING</span>
+                      <h3>Kick off e treinamento</h3>
+                      <p>
+                        Conclua Kick off e Treinamento ou utilize um Alinhamento
+                        único para avançar.
+                      </p>
+                    </header>
+                    <div className="cs-schedule-grid">
+                      <label>
+                        Kick off
+                        <input
+                          type="date"
+                          value={firstMeeting}
+                          disabled={!canEdit}
+                          onChange={(event) =>
+                            setFirstMeeting(event.target.value)
+                          }
+                        />
+                      </label>
+                      <label>
+                        Horário
+                        <input
+                          type="time"
+                          value={firstMeetingTime}
+                          disabled={!canEdit}
+                          onChange={(event) =>
+                            setFirstMeetingTime(event.target.value)
+                          }
+                        />
+                      </label>
+                      {commercialKickoffAt && (
+                        <div className="cs-commercial-kickoff-notice">
+                          <CheckCircle2 size={16} />
+                          <span>
+                            <strong>Agendado pelo Comercial</strong>
+                            <small>
+                              {dateOnly(commercialKickoffAt)} às{" "}
+                              {journey.firstMeetingTime ||
+                                commercialKickoffAt.slice(11, 16)}
+                            </small>
+                          </span>
+                        </div>
+                      )}
+                      <label className="wide">
+                        Link da reunião
+                        <input
+                          type="url"
+                          value={meetingLink}
+                          disabled={!canEdit}
+                          onChange={(event) =>
+                            setMeetingLink(event.target.value)
+                          }
+                          placeholder="https://meet.google.com/..."
+                        />
+                      </label>
+                      <button
+                        className="secondary-button"
+                        disabled={
+                          !canEdit ||
+                          busy ||
+                          !firstMeeting ||
+                          Boolean(journey.firstMeetingCommitmentId)
                         }
-                      />
-                    </label>
-                    <label>
-                      Horário
-                      <input
-                        type="time"
-                        value={singleAlignmentTime}
-                        disabled={!canEdit}
-                        onChange={(event) =>
-                          setSingleAlignmentTime(event.target.value)
+                        onClick={() =>
+                          void schedule(
+                            "Kick off",
+                            firstMeeting,
+                            firstMeetingTime,
+                            "firstMeetingCommitmentId",
+                          )
                         }
-                      />
-                    </label>
-                    <span className="wide" />
-                    <button
-                      className="secondary-button"
-                      disabled={
-                        !canEdit ||
-                        busy ||
-                        !singleAlignment ||
-                        !singleAlignmentTime ||
-                        Boolean(journey.singleAlignmentCommitmentId)
-                      }
-                      onClick={() =>
-                        void schedule(
-                          "Alinhamento único",
-                          singleAlignment,
-                          singleAlignmentTime,
-                          "singleAlignmentCommitmentId",
-                        )
-                      }
+                      >
+                        <CalendarDays size={15} />{" "}
+                        {journey.firstMeetingCommitmentId
+                          ? "Kick off na agenda"
+                          : "Agendar Kick off"}
+                      </button>
+                      <button
+                        className={
+                          journey.firstMeetingCompletedAt
+                            ? "secondary-button success-action"
+                            : "secondary-button"
+                        }
+                        disabled={
+                          !canEdit ||
+                          busy ||
+                          !firstMeeting ||
+                          Boolean(journey.firstMeetingCompletedAt)
+                        }
+                        onClick={() =>
+                          void save(
+                            {
+                              ...journey,
+                              firstMeetingAt: `${firstMeeting}T${firstMeetingTime || "09:30"}:00`,
+                              firstMeetingTime,
+                              meetingLink,
+                              firstMeetingCompletedAt: now(),
+                            },
+                            "Kick off realizado.",
+                          )
+                        }
+                      >
+                        <Check size={15} />{" "}
+                        {journey.firstMeetingCompletedAt
+                          ? "Kick off realizado"
+                          : "Marcar Kick off realizado"}
+                      </button>
+                    </div>
+                    <div className="cs-schedule-grid">
+                      <label>
+                        Treinamento
+                        <input
+                          type="date"
+                          value={training}
+                          disabled={!canEdit || singleAlignmentEnabled}
+                          onChange={(event) => setTraining(event.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Horário
+                        <input
+                          type="time"
+                          value={trainingTime}
+                          disabled={!canEdit || singleAlignmentEnabled}
+                          onChange={(event) =>
+                            setTrainingTime(event.target.value)
+                          }
+                        />
+                      </label>
+                      <span className="wide" />
+                      <button
+                        className="secondary-button"
+                        disabled={
+                          !canEdit ||
+                          busy ||
+                          singleAlignmentEnabled ||
+                          !training ||
+                          Boolean(journey.trainingCommitmentId)
+                        }
+                        onClick={() =>
+                          void schedule(
+                            "Treinamento",
+                            training,
+                            trainingTime,
+                            "trainingCommitmentId",
+                          )
+                        }
+                      >
+                        <CalendarDays size={15} />{" "}
+                        {journey.trainingCommitmentId
+                          ? "Treinamento na agenda"
+                          : "Agendar treinamento"}
+                      </button>
+                      <button
+                        className={
+                          journey.trainingCompletedAt
+                            ? "secondary-button success-action"
+                            : "secondary-button"
+                        }
+                        disabled={
+                          !canEdit ||
+                          busy ||
+                          singleAlignmentEnabled ||
+                          !training ||
+                          Boolean(journey.trainingCompletedAt)
+                        }
+                        onClick={() =>
+                          void save(
+                            {
+                              ...journey,
+                              trainingAt: `${training}T${trainingTime || "09:30"}:00`,
+                              trainingTime,
+                              trainingCompletedAt: now(),
+                            },
+                            "Treinamento realizado.",
+                          )
+                        }
+                      >
+                        <Check size={15} />{" "}
+                        {journey.trainingCompletedAt
+                          ? "Treinamento realizado"
+                          : "Marcar treinamento realizado"}
+                      </button>
+                    </div>
+                    <section
+                      className={`cs-single-alignment${singleAlignmentEnabled ? " enabled" : ""}`}
                     >
-                      <CalendarDays size={15} />{" "}
-                      {journey.singleAlignmentCommitmentId
-                        ? "Alinhamento na agenda"
-                        : "Agendar alinhamento"}
+                      <label className="checkbox-label">
+                        <input
+                          type="checkbox"
+                          checked={singleAlignmentEnabled}
+                          disabled={
+                            !canEdit ||
+                            Boolean(journey.singleAlignmentCompletedAt)
+                          }
+                          onChange={(event) =>
+                            setSingleAlignmentEnabled(event.target.checked)
+                          }
+                        />
+                        <span>
+                          <strong>Alinhamento único</strong>
+                          <small>
+                            Substitui Kick off e Treinamento quando realizado em
+                            uma única reunião.
+                          </small>
+                        </span>
+                      </label>
+                      {singleAlignmentEnabled && (
+                        <div className="cs-schedule-grid">
+                          <label>
+                            Data do alinhamento
+                            <input
+                              type="date"
+                              value={singleAlignment}
+                              disabled={!canEdit}
+                              onChange={(event) =>
+                                setSingleAlignment(event.target.value)
+                              }
+                            />
+                          </label>
+                          <label>
+                            Horário
+                            <input
+                              type="time"
+                              value={singleAlignmentTime}
+                              disabled={!canEdit}
+                              onChange={(event) =>
+                                setSingleAlignmentTime(event.target.value)
+                              }
+                            />
+                          </label>
+                          <span className="wide" />
+                          <button
+                            className="secondary-button"
+                            disabled={
+                              !canEdit ||
+                              busy ||
+                              !singleAlignment ||
+                              !singleAlignmentTime ||
+                              Boolean(journey.singleAlignmentCommitmentId)
+                            }
+                            onClick={() =>
+                              void schedule(
+                                "Alinhamento único",
+                                singleAlignment,
+                                singleAlignmentTime,
+                                "singleAlignmentCommitmentId",
+                              )
+                            }
+                          >
+                            <CalendarDays size={15} />{" "}
+                            {journey.singleAlignmentCommitmentId
+                              ? "Alinhamento na agenda"
+                              : "Agendar alinhamento"}
+                          </button>
+                          <button
+                            className={
+                              journey.singleAlignmentCompletedAt
+                                ? "secondary-button success-action"
+                                : "secondary-button"
+                            }
+                            disabled={
+                              !canEdit ||
+                              busy ||
+                              !singleAlignment ||
+                              !singleAlignmentTime ||
+                              Boolean(journey.singleAlignmentCompletedAt)
+                            }
+                            onClick={() =>
+                              void save(
+                                {
+                                  ...journey,
+                                  singleAlignmentAt: `${singleAlignment}T${singleAlignmentTime}:00`,
+                                  singleAlignmentTime,
+                                  meetingLink,
+                                  singleAlignmentCompletedAt: now(),
+                                },
+                                "Alinhamento único realizado.",
+                              )
+                            }
+                          >
+                            <Check size={15} />{" "}
+                            {journey.singleAlignmentCompletedAt
+                              ? "Alinhamento concluído"
+                              : "Marcar alinhamento concluído"}
+                          </button>
+                        </div>
+                      )}
+                    </section>
+                    <div className="cs-stage-forward">
+                      <span>
+                        {onboardingReady
+                          ? "Pré-requisitos concluídos. Cliente pronto para acompanhamento."
+                          : "Conclua Kick off e Treinamento ou o Alinhamento único para liberar o encaminhamento."}
+                      </span>
+                      <div className="cs-stage-forward-actions">
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={!canEdit || busy || savingEvolution}
+                          onClick={() => void sendToConference()}
+                        >
+                          <Send size={16} /> Enviar para conferência
+                        </button>
+                        <button
+                          className="primary-button"
+                          disabled={!canEdit || busy || !onboardingReady}
+                          onClick={() =>
+                            void save(
+                              {
+                                ...journey,
+                                phase: "tracking",
+                                status: "Em acompanhamento",
+                                trackingStartedAt: now(),
+                              },
+                              "Cliente encaminhado para acompanhamento.",
+                            )
+                          }
+                        >
+                          <ArrowRight size={16} /> Encaminhar para
+                          acompanhamento
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {journey.phase === "tracking" && (
+                  <section className="cs-drawer-panel">
+                    <header>
+                      <span className="eyebrow">ACOMPANHAMENTO</span>
+                      <h3>Utilização, features e evolução</h3>
+                      <p>
+                        {trackedDays(journey, item)} dias em acompanhamento ·
+                        Health Score {score}%.
+                      </p>
+                    </header>
+                    <div className="cs-info-grid cs-edit-grid">
+                      <label>
+                        Status
+                        <select
+                          value={status}
+                          disabled={!canEdit || busy || savingEvolution}
+                          onChange={(event) =>
+                            void persistEvolution({
+                              status: event.target.value,
+                            })
+                          }
+                        >
+                          {workflowStatuses.map((entry) => (
+                            <option key={entry}>{entry}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Status de uso
+                        <select
+                          value={usage}
+                          disabled={!canEdit || busy || savingEvolution}
+                          onChange={(event) =>
+                            void persistEvolution({ usage: event.target.value })
+                          }
+                        >
+                          <option value="">Selecione</option>
+                          {options("csUsage").map((entry) => (
+                            <option key={entry.id}>{entry.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Status de ligação
+                        <select
+                          value={callStatus}
+                          disabled={!canEdit || busy || savingEvolution}
+                          onChange={(event) =>
+                            void persistEvolution({
+                              callStatus: event.target.value,
+                            })
+                          }
+                        >
+                          <option value="">Selecione</option>
+                          {options("csCallStatus").map((entry) => (
+                            <option key={entry.id}>{entry.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    {featureBoard}
+                    <FeaturePicker
+                      label="ETIQUETAS"
+                      options={options("csLabel")}
+                      selected={labels}
+                      onChange={(value) => persistEvolution({ labels: value })}
+                      disabled={!canEdit || busy || savingEvolution}
+                    />
+                    <div className="cs-growth">
+                      <header>
+                        <span>
+                          Evolução da utilização · {milestones.at(-1)} dias
+                        </span>
+                        <strong>{score}% health</strong>
+                      </header>
+                      <UsageLineChart
+                        milestones={milestones}
+                        usageByDay={usageByDay}
+                      />
+                    </div>
+                    <section className="cs-usage-routine">
+                      <header>
+                        <div>
+                          <span className="eyebrow">
+                            ROTINA DE ACOMPANHAMENTO
+                          </span>
+                          <h3>Status de utilização por dia</h3>
+                        </div>
+                        <small>
+                          Cada seleção atualiza o gráfico imediatamente e fica
+                          registrada na evolução.
+                        </small>
+                      </header>
+                      <div>
+                        {milestones.map((day) => (
+                          <label key={day}>
+                            <span>D+{day}</span>
+                            <select
+                              value={usageByDay[String(day)] || ""}
+                              disabled={!canEdit || busy || savingEvolution}
+                              onChange={(event) =>
+                                void persistEvolution({
+                                  usageByDay: {
+                                    ...usageByDay,
+                                    [String(day)]: event.target.value,
+                                  },
+                                })
+                              }
+                            >
+                              <option value="">Selecione</option>
+                              {options("csUsage")
+                                .map((entry) => entry.name)
+                                .map((entry) => (
+                                  <option key={entry}>{entry}</option>
+                                ))}
+                            </select>
+                          </label>
+                        ))}
+                      </div>
+                    </section>
+                    <p
+                      className={`cs-autosave-status ${evolutionSaveState}`}
+                      role="status"
+                    >
+                      {savingEvolution
+                        ? "Salvando evolução..."
+                        : evolutionSaveState === "saved"
+                          ? "Alterações salvas automaticamente."
+                          : evolutionSaveState === "error"
+                            ? "Não foi possível salvar. Tente selecionar novamente."
+                            : "As seleções são salvas automaticamente."}
+                    </p>
+                    <div className="cs-stage-forward">
+                      <button
+                        className="primary-button"
+                        disabled={!canEdit || busy || savingEvolution}
+                        onClick={() => void sendToConference()}
+                      >
+                        <Send size={16} /> Enviar para conferência
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {showFeaturesOutsideTracking && featureBoard}
+
+                {journey.phase === "conference" && (
+                  <section className="cs-drawer-panel cs-conference-panel">
+                    <header>
+                      <span className="eyebrow">CONFERÊNCIA</span>
+                      <h3>
+                        {journey.cancellationPendingApproval
+                          ? "Validar não conversão comercial"
+                          : "Análise completa da jornada"}
+                      </h3>
+                      <p>
+                        {journey.cancellationPendingApproval
+                          ? "O Comercial não converteu a reversão. Confira o motivo antes de mover o cliente para Cancelados."
+                          : "Confira o histórico, Health Score e evidências antes da decisão."}
+                      </p>
+                    </header>
+                    <div className="cs-decision-summary">
+                      <span>
+                        <small>Kick off</small>
+                        <strong>
+                          {journey.firstMeetingCompletedAt
+                            ? `Realizado ${dateOnly(journey.firstMeetingCompletedAt)}`
+                            : journey.singleAlignmentCompletedAt
+                              ? "Substituído pelo alinhamento"
+                              : "Pendente"}
+                        </strong>
+                      </span>
+                      <span>
+                        <small>Treinamento</small>
+                        <strong>
+                          {journey.trainingCompletedAt
+                            ? `Realizado ${dateOnly(journey.trainingCompletedAt)}`
+                            : journey.singleAlignmentCompletedAt
+                              ? "Substituído pelo alinhamento"
+                              : "Pendente"}
+                        </strong>
+                      </span>
+                      <span>
+                        <small>Alinhamento único</small>
+                        <strong>
+                          {journey.singleAlignmentCompletedAt
+                            ? `Realizado ${dateOnly(journey.singleAlignmentCompletedAt)}`
+                            : "Não utilizado"}
+                        </strong>
+                      </span>
+                      <span>
+                        <small>Health Score</small>
+                        <strong>{score}%</strong>
+                      </span>
+                      <span>
+                        <small>Interações</small>
+                        <strong>{history.length}</strong>
+                      </span>
+                    </div>
+                    <label>
+                      Motivo da decisão
+                      <textarea
+                        value={decisionReason}
+                        disabled={!canEdit}
+                        onChange={(event) =>
+                          setDecisionReason(event.target.value)
+                        }
+                        rows={4}
+                        placeholder="Descreva obrigatoriamente o motivo da decisão."
+                      />
+                    </label>
+                    {journey.cancellationPendingApproval ? (
+                      <div className="cs-conference-actions compact">
+                        <button
+                          className="secondary-button danger-action"
+                          disabled={!canEdit || busy || !decisionReason.trim()}
+                          onClick={() =>
+                            void resolveCommercialCancellation(false)
+                          }
+                        >
+                          <RotateCcw size={16} /> Manter em acompanhamento
+                        </button>
+                        <button
+                          className="danger-button"
+                          disabled={!canEdit || busy || !decisionReason.trim()}
+                          onClick={() =>
+                            void resolveCommercialCancellation(true)
+                          }
+                        >
+                          <Ban size={16} /> Aprovar cancelamento
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="cs-conference-actions">
+                        <button
+                          className="secondary-button danger-action"
+                          disabled={!canEdit || busy || !decisionReason.trim()}
+                          onClick={() =>
+                            void moveFromConference(
+                              "tracking",
+                              "Em acompanhamento",
+                            )
+                          }
+                        >
+                          <XCircle size={16} /> Reprovado
+                        </button>
+                        <button
+                          className="primary-button"
+                          disabled={!canEdit || busy || !decisionReason.trim()}
+                          onClick={() =>
+                            void moveFromConference("finished", "Finalizado")
+                          }
+                        >
+                          <BadgeCheck size={16} /> Aprovado com sucesso
+                        </button>
+                        <button
+                          className="warning-button"
+                          disabled={!canEdit || busy || !decisionReason.trim()}
+                          onClick={() =>
+                            void moveFromConference(
+                              "unsuccessful",
+                              "Finalizado por falta de retorno",
+                            )
+                          }
+                        >
+                          <Clock3 size={16} /> Finalizar por falta de retorno
+                        </button>
+                        <button
+                          className="danger-button"
+                          disabled={!canEdit || busy || !decisionReason.trim()}
+                          onClick={() =>
+                            void moveFromConference("cancelled", "Cancelado")
+                          }
+                        >
+                          <Ban size={16} /> Cancelado
+                        </button>
+                        <button
+                          className="warning-button"
+                          disabled={!canEdit || busy || !decisionReason.trim()}
+                          onClick={() =>
+                            void moveFromConference(
+                              "cancelledWithoutTraining",
+                              "Cancelado sem treinamento",
+                            )
+                          }
+                        >
+                          <AlertTriangle size={16} /> Cancelado sem treinamento
+                        </button>
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {isClosedCsJourney(journey.phase) && (
+                  <section className="cs-drawer-panel cs-final-panel">
+                    <header>
+                      <span className="eyebrow">{phaseName.toUpperCase()}</span>
+                      <h3>
+                        {journey.phase === "finished"
+                          ? "Jornada concluída"
+                          : journey.phase === "unsuccessful"
+                            ? "Finalizado por falta de retorno"
+                            : "Cliente cancelado"}
+                      </h3>
+                      <p>
+                        {(journey.phase === "finished"
+                          ? journey.approvalReason
+                          : journey.phase === "unsuccessful"
+                            ? journey.finalReason
+                            : journey.cancellationReason) ||
+                          "Todas as informações permanecem disponíveis para consulta."}
+                      </p>
+                    </header>
+                    <div className="cs-decision-summary">
+                      <span>
+                        <small>Status</small>
+                        <strong>{journey.status || phaseName}</strong>
+                      </span>
+                      <span>
+                        <small>Responsável</small>
+                        <strong>{item.owner}</strong>
+                      </span>
+                      <span>
+                        <small>Health Score</small>
+                        <strong>{score}%</strong>
+                      </span>
+                      <span>
+                        <small>Última atualização</small>
+                        <strong>{dateTime(item.updated_at)}</strong>
+                      </span>
+                    </div>
+                    {canResumeCsJourney(journey.phase) && (
+                      <div className="cs-retention-resume">
+                        <div>
+                          <RotateCcw />
+                          <span>
+                            <strong>Retomar acompanhamento</strong>
+                            <small>
+                              Retorna à validação e inicia um novo ciclo. O
+                              histórico e os agendamentos anteriores ficam
+                              preservados.
+                            </small>
+                          </span>
+                        </div>
+                        <button
+                          className="primary-button"
+                          disabled={!canEdit || busy}
+                          onClick={() => void resumeInValidation()}
+                        >
+                          <RotateCcw size={15} /> Retomar cliente
+                        </button>
+                      </div>
+                    )}
+                    {journey.track === "retention" &&
+                      journey.phase === "finished" && (
+                        <div className="cs-retention-resume">
+                          <div>
+                            <RotateCcw />
+                            <span>
+                              <strong>Retomar tratativa</strong>
+                              <small>
+                                Cria uma cópia na primeira coluna do CRM
+                                Retenção e preserva todo o histórico desta
+                                jornada.
+                              </small>
+                            </span>
+                          </div>
+                          <button
+                            className="primary-button"
+                            disabled={
+                              !canEdit ||
+                              busy ||
+                              journey.status === "Cliente no CRM Retenção"
+                            }
+                            onClick={() => void resumeInRetention()}
+                          >
+                            <RotateCcw size={15} />{" "}
+                            {journey.status === "Cliente no CRM Retenção"
+                              ? "Cliente no CRM Retenção"
+                              : "Retomar card no CRM Retenção"}
+                          </button>
+                        </div>
+                      )}
+                  </section>
+                )}
+
+                <FollowupHistory
+                  key={item.id}
+                  entries={history}
+                  currentUserName={currentUser.displayName}
+                  composer={
+                    canEdit && !isClosedCsJourney(journey.phase) ? (
+                      <div
+                        data-comment-composer="true"
+                        className="cs-comment-form"
+                      >
+                        <CommentInput
+                          disabled={busy}
+                          data-comment-input="true"
+                          value={comment}
+                          onChange={(event) => setComment(event.target.value)}
+                          rows={5}
+                          placeholder="Adicionar comentário de evolução..."
+                        />
+                        <button
+                          className="primary-button"
+                          disabled={busy || !comment.trim()}
+                          onClick={() =>
+                            void save(
+                              { ...journey },
+                              comment,
+                              item.owner,
+                              "Comentário",
+                            ).then((result) => {
+                              if (result) setComment("");
+                            })
+                          }
+                        >
+                          <MessageSquareText size={15} /> Registrar comentário
+                        </button>
+                      </div>
+                    ) : undefined
+                  }
+                />
+
+                {journey.phase === "tracking" && (
+                  <ScoreEvolutionPanel entries={journey.scoreEvolution ?? []} />
+                )}
+              </div>
+            </main>
+            <aside className="task-detail-side-column">
+              <section className="task-actions-panel">
+                <header>
+                  <h3>
+                    <Settings size={19} /> Gestão do acompanhamento
+                  </h3>
+                  <RecordOptionsMenu label="" name="Opções do acompanhamento">
+                    {["cancelled", "cancelledWithoutTraining"].includes(
+                      journey.phase,
+                    ) && (
+                      <button
+                        type="button"
+                        disabled={!cancellationLink}
+                        title={
+                          !cancellationLink
+                            ? "Cancelamento vinculado não encontrado"
+                            : undefined
+                        }
+                        onClick={() => window.location.assign(cancellationLink)}
+                      >
+                        <ExternalLink size={18} /> Acessar card cancelamento
+                      </button>
+                    )}
+                    <BaseAccessButton
+                      clientId={journey.clientId}
+                      customerId={item.customer_id}
+                      customerName={item.customer_name || item.title}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => openReminderComposer(recordContext)}
+                    >
+                      <BellRing size={18} />
+                      Adicionar lembrete
                     </button>
                     <button
+                      type="button"
+                      onClick={() => openClientAlert(recordContext)}
+                    >
+                      <AlertTriangle size={18} />
+                      Alerta
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openClientChecklist(recordContext)}
+                    >
+                      <ClipboardList size={18} />
+                      Checklist
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openClientRecord(recordContext)}
+                    >
+                      <FileUser size={18} />
+                      Ficha do paciente
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openAgendaComposer(recordContext)}
+                    >
+                      <CalendarDays size={18} />
+                      Agendar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        !canEdit ||
+                        !canCreateTask ||
+                        busy ||
+                        Boolean(journey.cancellationRequestedAt)
+                      }
+                      title={
+                        journey.cancellationRequestedAt
+                          ? "Cancelamento já solicitado"
+                          : undefined
+                      }
+                      onClick={() => setTaskEditor(true)}
+                    >
+                      <Ban size={18} />
+                      Solicitação de cancelamento
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canEdit || !onEdit || busy}
+                      onClick={onEdit}
+                    >
+                      <Pencil size={18} />
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="danger-action"
+                      disabled={!canDelete || !onDelete || busy}
+                      onClick={() => void onDelete?.()}
+                    >
+                      <Trash2 size={18} />
+                      Excluir
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canChangeResponsible || busy}
+                      onClick={() => {
+                        setResponsible(item.owner);
+                        setHandoffError("");
+                        setResponsibleEditor(true);
+                      }}
+                    >
+                      <UserRound size={18} />
+                      Alterar responsável
+                    </button>
+                  </RecordOptionsMenu>
+                </header>
+                <div className="task-action-fields">
+                  <label>
+                    <span>Responsável</span>
+                    <input value={item.owner} readOnly />
+                  </label>
+                </div>
+                {commercialSource && (
+                  <a
+                    className="cs-crm-link"
+                    href={`/?mod=commercial&commercialFlow=crm&lead=${encodeURIComponent(commercialSource.id)}`}
+                  >
+                    <Link2 size={16} /> Abrir CRM
+                  </a>
+                )}
+              </section>
+              {journey.phase === "validation" && (
+                <section className="task-actions-panel cs-drawer-panel cs-validation-panel cs-side-validation">
+                  <header>
+                    <span className="eyebrow">VALIDAÇÃO</span>
+                    <h3>Conferir dados e encaminhar</h3>
+                    <p>
+                      Confirme os dados e escolha o responsável pelo onboarding.
+                      Os compromissos serão transferidos para a agenda do
+                      responsável escolhido.
+                    </p>
+                  </header>
+                  <div className="cs-validation-actions">
+                    <button
                       className={
-                        journey.singleAlignmentCompletedAt
+                        journey.checkedAt
                           ? "secondary-button success-action"
                           : "secondary-button"
                       }
-                      disabled={
-                        !canEdit ||
-                        busy ||
-                        !singleAlignment ||
-                        !singleAlignmentTime ||
-                        Boolean(journey.singleAlignmentCompletedAt)
-                      }
+                      disabled={!canEdit || busy || Boolean(journey.checkedAt)}
                       onClick={() =>
                         void save(
                           {
                             ...journey,
-                            singleAlignmentAt: `${singleAlignment}T${singleAlignmentTime}:00`,
-                            singleAlignmentTime,
-                            meetingLink,
-                            singleAlignmentCompletedAt: now(),
+                            status,
+                            checkedAt: now(),
+                            checkedBy: currentUser.displayName,
                           },
-                          "Alinhamento único realizado.",
+                          "Dados comerciais conferidos.",
                         )
                       }
                     >
-                      <Check size={15} />{" "}
-                      {journey.singleAlignmentCompletedAt
-                        ? "Alinhamento concluído"
-                        : "Marcar alinhamento concluído"}
+                      <Check size={16} />{" "}
+                      {journey.checkedAt
+                        ? "Conferido em " + dateOnly(journey.checkedAt)
+                        : "Conferir dados"}
                     </button>
-                  </div>
-                )}
-              </section>
-              <div className="cs-stage-forward">
-                <span>
-                  {onboardingReady
-                    ? "Pré-requisitos concluídos. Cliente pronto para acompanhamento."
-                    : "Conclua Kick off e Treinamento ou o Alinhamento único para liberar o encaminhamento."}
-                </span>
-                <div className="cs-stage-forward-actions">
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={!canEdit || busy || savingEvolution}
-                    onClick={() => void sendToConference()}
-                  >
-                    <Send size={16} /> Enviar para conferência
-                  </button>
-                  <button
-                    className="primary-button"
-                    disabled={!canEdit || busy || !onboardingReady}
-                    onClick={() =>
-                      void save(
-                        {
-                          ...journey,
-                          phase: "tracking",
-                          status: "Em acompanhamento",
-                          trackingStartedAt: now(),
-                        },
-                        "Cliente encaminhado para acompanhamento.",
-                      )
-                    }
-                  >
-                    <ArrowRight size={16} /> Encaminhar para acompanhamento
-                  </button>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {journey.phase === "tracking" && (
-            <section className="cs-drawer-panel">
-              <header>
-                <span className="eyebrow">ACOMPANHAMENTO</span>
-                <h3>Utilização, features e evolução</h3>
-                <p>
-                  {trackedDays(journey, item)} dias em acompanhamento · Health
-                  Score {score}%.
-                </p>
-              </header>
-              <div className="cs-info-grid cs-edit-grid">
-                <label>
-                  Status
-                  <select
-                    value={status}
-                    disabled={!canEdit || busy || savingEvolution}
-                    onChange={(event) =>
-                      void persistEvolution({ status: event.target.value })
-                    }
-                  >
-                    {workflowStatuses.map((entry) => (
-                      <option key={entry}>{entry}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Status de uso
-                  <select
-                    value={usage}
-                    disabled={!canEdit || busy || savingEvolution}
-                    onChange={(event) =>
-                      void persistEvolution({ usage: event.target.value })
-                    }
-                  >
-                    <option value="">Selecione</option>
-                    {options("csUsage").map((entry) => (
-                      <option key={entry.id}>{entry.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Status de ligação
-                  <select
-                    value={callStatus}
-                    disabled={!canEdit || busy || savingEvolution}
-                    onChange={(event) =>
-                      void persistEvolution({ callStatus: event.target.value })
-                    }
-                  >
-                    <option value="">Selecione</option>
-                    {options("csCallStatus").map((entry) => (
-                      <option key={entry.id}>{entry.name}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              {featureBoard}
-              <FeaturePicker
-                label="ETIQUETAS"
-                options={options("csLabel")}
-                selected={labels}
-                onChange={(value) => persistEvolution({ labels: value })}
-                disabled={!canEdit || busy || savingEvolution}
-              />
-              <div className="cs-growth">
-                <header>
-                  <span>Evolução da utilização · {milestones.at(-1)} dias</span>
-                  <strong>{score}% health</strong>
-                </header>
-                <UsageLineChart
-                  milestones={milestones}
-                  usageByDay={usageByDay}
-                />
-              </div>
-              <section className="cs-usage-routine">
-                <header>
-                  <div>
-                    <span className="eyebrow">ROTINA DE ACOMPANHAMENTO</span>
-                    <h3>Status de utilização por dia</h3>
-                  </div>
-                  <small>
-                    Cada seleção atualiza o gráfico imediatamente e fica
-                    registrada na evolução.
-                  </small>
-                </header>
-                <div>
-                  {milestones.map((day) => (
-                    <label key={day}>
-                      <span>D+{day}</span>
+                    <label>
+                      Encaminhar para
                       <select
-                        value={usageByDay[String(day)] || ""}
-                        disabled={!canEdit || busy || savingEvolution}
-                        onChange={(event) =>
-                          void persistEvolution({
-                            usageByDay: {
-                              ...usageByDay,
-                              [String(day)]: event.target.value,
-                            },
-                          })
-                        }
+                        aria-label="Encaminhar cliente para colaborador"
+                        value={validationResponsibleId}
+                        disabled={!canEdit || busy}
+                        onChange={(event) => {
+                          setValidationResponsibleId(event.target.value);
+                          setManualRecipient(true);
+                        }}
                       >
-                        <option value="">Selecione</option>
-                        {options("csUsage")
-                          .map((entry) => entry.name)
-                          .map((entry) => (
-                            <option key={entry}>{entry}</option>
-                          ))}
+                        <option value="">Selecione o responsável</option>
+                        {dispatchRecipients.map((employee) => (
+                          <option key={employee.id} value={employee.id}>
+                            {employee.displayName}
+                          </option>
+                        ))}
                       </select>
                     </label>
-                  ))}
-                </div>
-              </section>
-              <p
-                className={`cs-autosave-status ${evolutionSaveState}`}
-                role="status"
-              >
-                {savingEvolution
-                  ? "Salvando evolução..."
-                  : evolutionSaveState === "saved"
-                    ? "Alterações salvas automaticamente."
-                    : evolutionSaveState === "error"
-                      ? "Não foi possível salvar. Tente selecionar novamente."
-                      : "As seleções são salvas automaticamente."}
-              </p>
-              <div className="cs-stage-forward">
-                <button
-                  className="primary-button"
-                  disabled={!canEdit || busy || savingEvolution}
-                  onClick={() => void sendToConference()}
-                >
-                  <Send size={16} /> Enviar para conferência
-                </button>
-              </div>
-            </section>
-          )}
-
-          {showFeaturesOutsideTracking && featureBoard}
-
-          {journey.phase === "conference" && (
-            <section className="cs-drawer-panel cs-conference-panel">
-              <header>
-                <span className="eyebrow">CONFERÊNCIA</span>
-                <h3>
-                  {journey.cancellationPendingApproval
-                    ? "Validar não conversão comercial"
-                    : "Análise completa da jornada"}
-                </h3>
-                <p>
-                  {journey.cancellationPendingApproval
-                    ? "O Comercial não converteu a reversão. Confira o motivo antes de mover o cliente para Cancelados."
-                    : "Confira o histórico, Health Score e evidências antes da decisão."}
-                </p>
-              </header>
-              <div className="cs-decision-summary">
-                <span>
-                  <small>Kick off</small>
-                  <strong>
-                    {journey.firstMeetingCompletedAt
-                      ? `Realizado ${dateOnly(journey.firstMeetingCompletedAt)}`
-                      : journey.singleAlignmentCompletedAt
-                        ? "Substituído pelo alinhamento"
-                        : "Pendente"}
-                  </strong>
-                </span>
-                <span>
-                  <small>Treinamento</small>
-                  <strong>
-                    {journey.trainingCompletedAt
-                      ? `Realizado ${dateOnly(journey.trainingCompletedAt)}`
-                      : journey.singleAlignmentCompletedAt
-                        ? "Substituído pelo alinhamento"
-                        : "Pendente"}
-                  </strong>
-                </span>
-                <span>
-                  <small>Alinhamento único</small>
-                  <strong>
-                    {journey.singleAlignmentCompletedAt
-                      ? `Realizado ${dateOnly(journey.singleAlignmentCompletedAt)}`
-                      : "Não utilizado"}
-                  </strong>
-                </span>
-                <span>
-                  <small>Health Score</small>
-                  <strong>{score}%</strong>
-                </span>
-                <span>
-                  <small>Interações</small>
-                  <strong>{history.length}</strong>
-                </span>
-              </div>
-              <label>
-                Motivo da decisão
-                <textarea
-                  value={decisionReason}
-                  disabled={!canEdit}
-                  onChange={(event) => setDecisionReason(event.target.value)}
-                  rows={4}
-                  placeholder="Descreva obrigatoriamente o motivo da decisão."
-                />
-              </label>
-              {journey.cancellationPendingApproval ? (
-                <div className="cs-conference-actions compact">
-                  <button
-                    className="secondary-button danger-action"
-                    disabled={!canEdit || busy || !decisionReason.trim()}
-                    onClick={() => void resolveCommercialCancellation(false)}
-                  >
-                    <RotateCcw size={16} /> Manter em acompanhamento
-                  </button>
-                  <button
-                    className="danger-button"
-                    disabled={!canEdit || busy || !decisionReason.trim()}
-                    onClick={() => void resolveCommercialCancellation(true)}
-                  >
-                    <Ban size={16} /> Aprovar cancelamento
-                  </button>
-                </div>
-              ) : (
-                <div className="cs-conference-actions">
-                  <button
-                    className="secondary-button danger-action"
-                    disabled={!canEdit || busy || !decisionReason.trim()}
-                    onClick={() =>
-                      void moveFromConference("tracking", "Em acompanhamento")
-                    }
-                  >
-                    <XCircle size={16} /> Reprovado
-                  </button>
-                  <button
-                    className="primary-button"
-                    disabled={!canEdit || busy || !decisionReason.trim()}
-                    onClick={() =>
-                      void moveFromConference("finished", "Finalizado")
-                    }
-                  >
-                    <BadgeCheck size={16} /> Aprovado com sucesso
-                  </button>
-                  <button
-                    className="warning-button"
-                    disabled={!canEdit || busy || !decisionReason.trim()}
-                    onClick={() =>
-                      void moveFromConference(
-                        "unsuccessful",
-                        "Finalizado por falta de retorno",
-                      )
-                    }
-                  >
-                    <Clock3 size={16} /> Finalizar por falta de retorno
-                  </button>
-                  <button
-                    className="danger-button"
-                    disabled={!canEdit || busy || !decisionReason.trim()}
-                    onClick={() =>
-                      void moveFromConference("cancelled", "Cancelado")
-                    }
-                  >
-                    <Ban size={16} /> Cancelado
-                  </button>
-                  <button
-                    className="warning-button"
-                    disabled={!canEdit || busy || !decisionReason.trim()}
-                    onClick={() =>
-                      void moveFromConference(
-                        "cancelledWithoutTraining",
-                        "Cancelado sem treinamento",
-                      )
-                    }
-                  >
-                    <AlertTriangle size={16} /> Cancelado sem treinamento
-                  </button>
-                </div>
-              )}
-            </section>
-          )}
-
-          {isClosedCsJourney(journey.phase) && (
-            <section className="cs-drawer-panel cs-final-panel">
-              <header>
-                <span className="eyebrow">{phaseName.toUpperCase()}</span>
-                <h3>
-                  {journey.phase === "finished"
-                    ? "Jornada concluída"
-                    : journey.phase === "unsuccessful"
-                      ? "Finalizado por falta de retorno"
-                      : "Cliente cancelado"}
-                </h3>
-                <p>
-                  {(journey.phase === "finished"
-                    ? journey.approvalReason
-                    : journey.phase === "unsuccessful"
-                      ? journey.finalReason
-                      : journey.cancellationReason) ||
-                    "Todas as informações permanecem disponíveis para consulta."}
-                </p>
-              </header>
-              <div className="cs-decision-summary">
-                <span>
-                  <small>Status</small>
-                  <strong>{journey.status || phaseName}</strong>
-                </span>
-                <span>
-                  <small>Responsável</small>
-                  <strong>{item.owner}</strong>
-                </span>
-                <span>
-                  <small>Health Score</small>
-                  <strong>{score}%</strong>
-                </span>
-                <span>
-                  <small>Última atualização</small>
-                  <strong>{dateTime(item.updated_at)}</strong>
-                </span>
-              </div>
-              {canResumeCsJourney(journey.phase) && (
-                <div className="cs-retention-resume">
-                  <div>
-                    <RotateCcw />
-                    <span>
-                      <strong>Retomar acompanhamento</strong>
-                      <small>
-                        Retorna à validação e inicia um novo ciclo. O histórico
-                        e os agendamentos anteriores ficam preservados.
-                      </small>
-                    </span>
-                  </div>
-                  <button
-                    className="primary-button"
-                    disabled={!canEdit || busy}
-                    onClick={() => void resumeInValidation()}
-                  >
-                    <RotateCcw size={15} /> Retomar cliente
-                  </button>
-                </div>
-              )}
-              {journey.track === "retention" &&
-                journey.phase === "finished" && (
-                  <div className="cs-retention-resume">
-                    <div>
-                      <RotateCcw />
-                      <span>
-                        <strong>Retomar tratativa</strong>
-                        <small>
-                          Cria uma cópia na primeira coluna do CRM Retenção e
-                          preserva todo o histórico desta jornada.
-                        </small>
-                      </span>
-                    </div>
                     <button
                       className="primary-button"
                       disabled={
                         !canEdit ||
                         busy ||
-                        journey.status === "Cliente no CRM Retenção"
+                        !journey.checkedAt ||
+                        !validationResponsibleId
                       }
-                      onClick={() => void resumeInRetention()}
+                      onClick={() => void changeResponsible(responsible, true)}
                     >
-                      <RotateCcw size={15} />{" "}
-                      {journey.status === "Cliente no CRM Retenção"
-                        ? "Cliente no CRM Retenção"
-                        : "Retomar card no CRM Retenção"}
+                      <ArrowRight size={16} /> Encaminhar
                     </button>
                   </div>
-                )}
-            </section>
-          )}
-
-          <FollowupHistory
-            key={item.id}
-            entries={history}
-            composer={
-              canEdit && !isClosedCsJourney(journey.phase) ? (
-                <div data-comment-composer="true" className="cs-comment-form">
-                  <CommentInput
-                    disabled={busy}
-                    data-comment-input="true"
-                    value={comment}
-                    onChange={(event) => setComment(event.target.value)}
-                    rows={5}
-                    placeholder="Adicionar comentário de evolução..."
-                  />
-                  <button
-                    className="primary-button"
-                    disabled={busy || !comment.trim()}
-                    onClick={() =>
-                      void save(
-                        { ...journey },
-                        comment,
-                        item.owner,
-                        "Comentário",
-                      ).then((result) => {
-                        if (result) setComment("");
-                      })
-                    }
-                  >
-                    <MessageSquareText size={15} /> Registrar comentário
-                  </button>
-                </div>
-              ) : undefined
-            }
-          />
-
-          {journey.phase === "tracking" && (
-            <ScoreEvolutionPanel entries={journey.scoreEvolution ?? []} />
-          )}
+                </section>
+              )}
+            </aside>
+          </div>
         </div>
         {responsibleEditor && canChangeResponsible && (
           <JourneyResponsibleModal
@@ -3983,7 +4043,7 @@ export function JourneyDrawer({
             }}
           />
         )}
-      </aside>
+      </div>
     </div>
   );
 }

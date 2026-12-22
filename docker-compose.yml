@@ -79,9 +79,9 @@ services:
       InternalChat__FilesPath: /app/internal-chat-files
       ServiceRequests__FilesPath: /app/service-request-files
       PublicServiceRequests__ApiKey: ${PUBLIC_SERVICE_REQUESTS_API_KEY:-dontus-chamados-local-2026-change-me}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+      # Sem chaves no ambiente: o SDK usa a task role no ECS e o perfil montado abaixo no ambiente local.
+      AWS_SHARED_CREDENTIALS_FILE: /aws-profile/credentials
+      AWS_CONFIG_FILE: /aws-profile/config
       ConnectionStrings__Operations: >-
         Host=database;Port=5432;Database=${POSTGRES_DB:-dontus};
         Username=${POSTGRES_USER:-dontus};Password=${POSTGRES_PASSWORD:-dontus_local_change_me}
@@ -92,6 +92,7 @@ services:
       - dontus_internal_chat_files:/app/internal-chat-files
       - dontus_service_request_files:/app/service-request-files
       - dontus_workspace_files:/app/workspace-files
+      - ${AWS_PROFILE_DIR:-${USERPROFILE:-${HOME}}/.aws}:/aws-profile:ro
     depends_on:
       database:
         condition: service_healthy

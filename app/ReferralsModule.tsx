@@ -4,9 +4,12 @@ import { inDateRange, dateKey, dateRangeLabel } from "@/lib/date-range";
 
 import PaginatedItems from "@/app/PaginatedItems";
 
-import CommentHistory from "@/app/CommentHistory";
+import { BaseAccessButton } from "@/app/BaseAccess";
 import PhoneLink, { PhoneInput } from "@/app/PhoneLink";
 import CommentInput, { CommentContent } from "@/app/CommentInput";
+import RecordOptionsMenu from "@/app/RecordOptionsMenu";
+import { cardShareUrl } from "@/app/CardLinkEnhancer";
+import { openAgendaComposer, openReminderComposer } from "@/app/ReminderAction";
 
 import ReferralCommissionRules from "@/app/ReferralCommissionRules";
 import SearchablePeopleSelect from "@/app/SearchablePeopleSelect";
@@ -16,9 +19,12 @@ import { useReminderFilter } from "@/app/ReminderFilters";
 
 import {
   BadgeCheck,
+  BellRing,
+  CalendarDays,
   CheckCircle2,
   ChevronRight,
   CircleDollarSign,
+  Clipboard,
   FileDown,
   History,
   MessageSquareText,
@@ -32,6 +38,7 @@ import {
   Trash2,
   UserCheck,
   UserPlus,
+  UserRound,
   X,
   XCircle,
 } from "lucide-react";
@@ -184,10 +191,10 @@ function calculateCommission(
         commissionLabel: `Valor fixo por ${detail.moduleName}`,
       };
 }
-function avatar(name: string, photo?: string) {
+function avatar(name: string, photo?: string, className = "referral-avatar") {
   return (
     <span
-      className={`referral-avatar ${photo ? "has-photo" : ""}`}
+      className={`${className} ${photo ? "has-photo" : ""}`}
       style={photo ? { backgroundImage: `url("${photo}")` } : undefined}
     >
       {!photo &&
@@ -302,11 +309,13 @@ export default function ReferralsModule({
     detail: ReferralDetail,
     message: string,
     requireConfirmation = false,
+    lightResponse = false,
   ) => {
     const result = await operate(
       {
         action: "updateWorkItem",
         ...(requireConfirmation ? { requireConfirmation: true } : {}),
+        ...(lightResponse ? { lightResponse: true } : {}),
         id: item.id,
         title: detail.dentistName,
         customerName: detail.dentistName,
@@ -635,7 +644,9 @@ export default function ReferralsModule({
           canEdit={canEdit}
           canApprove={canManage}
           onClose={() => setSelected(null)}
-          onSave={(detail, message) => update(selected, detail, message)}
+          onSave={(detail, message, light) =>
+            update(selected, detail, message, false, light)
+          }
         />
       )}
     </section>
@@ -769,11 +780,17 @@ function ReferralDrawer({
   canEdit: boolean;
   canApprove: boolean;
   onClose: () => void;
-  onSave: (detail: ReferralDetail, message: string) => Promise<OperationResult>;
+  onSave: (
+    detail: ReferralDetail,
+    message: string,
+    light?: boolean,
+  ) => Promise<OperationResult>;
 }) {
   const [draft, setDraft] = useState(detail);
   const [comment, setComment] = useState("");
   const [reason, setReason] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [commentLimit, setCommentLimit] = useState(10);
   const usage = catalogs.filter(
     (entry) => entry.active && entry.catalog === "referralUsageStatus",
   );
@@ -803,12 +820,46 @@ function ReferralDrawer({
         },
       ],
     };
-    const result = await onSave(next, "Comentário registrado.");
+    const result = await onSave(next, "Comentário registrado.", true);
     if (result) {
       setDraft(next);
       setComment("");
     }
   };
+  const historyEvents = [
+    ...(["approved", "rejected"].includes(draft.phase) && draft.decisionAt
+      ? [
+          {
+            id: "decision",
+            summary:
+              draft.phase === "approved"
+                ? "Comissão aprovada"
+                : "Comissão reprovada",
+            actor: draft.reviewer,
+            at: draft.decisionAt,
+            note: draft.decisionReason,
+          },
+        ]
+      : []),
+    ...(draft.phase === "conference"
+      ? [
+          {
+            id: "conference",
+            summary: "Enviada para conferência",
+            actor: item.owner,
+            at: draft.date,
+            note: "",
+          },
+        ]
+      : []),
+    {
+      id: "created",
+      summary: "Indicação recebida",
+      actor: "Portal Dontus",
+      at: draft.date,
+      note: "",
+    },
+  ];
   const decide = async (phase: "approved" | "rejected") => {
     if (!reason.trim()) return;
     const next = {
@@ -826,240 +877,433 @@ function ReferralDrawer({
     );
     if (result) setDraft(next);
   };
+  const phaseLabel =
+    {
+      tracking: "Acompanhamento",
+      conference: "Em conferência",
+      approved: "Aprovada",
+      rejected: "Reprovada",
+    }[draft.phase] ?? draft.phase;
   return (
     <div
-      className="drawer-backdrop"
+      className="task-overlay task-side-overlay task-detail-overlay task-reference-overlay task-detail-workspace task-modern-reference"
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
-      <aside className="journey-drawer referral-drawer">
-        <header>
-          <div>
-            <span className="eyebrow">
-              INDICAÇÃO · {draft.phase.toUpperCase()}
+      <div
+        className="task-modal wide task-side-panel referral-task-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label={draft.dentistName}
+        data-detail-enhancement="disabled"
+        data-reminder-enhanced="true"
+      >
+        <header className="task-ideal-header" data-layout-owned="task">
+          <div className="task-ideal-title">
+            <span className="task-reference-title-icon">
+              <UserPlus size={24} />
             </span>
-            <h2>{draft.dentistName}</h2>
-            <p>
-              ID {draft.clientId} · {draft.moduleName}
-            </p>
+            <div>
+              <span className="eyebrow">DETALHES DA INDICAÇÃO</span>
+              <h2 title={draft.dentistName}>{draft.dentistName}</h2>
+              <div className="task-header-meta-line">
+                <span className="task-title-accessories">
+                  <span className="task-current-status">
+                    <i />
+                    {phaseLabel}
+                  </span>
+                </span>
+                <p className="task-detail-subtitle">
+                  ID {draft.clientId} · {draft.moduleName} · recebida em{" "}
+                  {date(draft.date)}
+                </p>
+              </div>
+            </div>
           </div>
-          <button className="icon-button" onClick={onClose}>
-            <X />
+          <button
+            type="button"
+            className="copy-task-link card-copy-link"
+            title="Copiar link da indicação"
+            aria-label="Copiar link da indicação"
+            onClick={async () => {
+              await navigator.clipboard.writeText(
+                cardShareUrl(item.module || "referrals", item.id),
+              );
+            }}
+          >
+            <Clipboard size={16} /> Copiar link
+          </button>
+          <button
+            type="button"
+            className="task-ideal-close"
+            onClick={onClose}
+            aria-label="Fechar"
+          >
+            <X size={21} />
           </button>
         </header>
-        <div className="journey-drawer-body">
-          <section className="referral-detail-summary">
-            <span>
-              <small>Responsável pelo ajuste</small>
-              <strong data-collaborator-name={item.owner}>
-                {avatar(item.owner, owner?.photoDataUrl)} {item.owner}
-              </strong>
-            </span>
-            <span>
-              <small>Data</small>
-              <strong>{date(draft.date)}</strong>
-            </span>
-            <span>
-              <small>WhatsApp</small>
-              <strong>
-                <PhoneLink phone={draft.phone} />
-              </strong>
-            </span>
-            <span>
-              <small>Comissão calculada</small>
-              <strong>
-                {money(draft.commissionCents)} · {draft.commissionLabel}
-              </strong>
-            </span>
-          </section>
-          {draft.phase === "tracking" && (
-            <section className="referral-editor">
-              <div className="referral-flags">
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={draft.forwarded}
-                    disabled={!canEdit}
-                    onChange={(event) =>
-                      patch({ forwarded: event.target.checked })
-                    }
-                  />{" "}
-                  Encaminhado com sucesso
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={draft.hired}
-                    disabled={!canEdit}
-                    onChange={(event) => patch({ hired: event.target.checked })}
-                  />{" "}
-                  Cliente contratou
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={draft.configured}
-                    disabled={!canEdit}
-                    onChange={(event) =>
-                      patch({ configured: event.target.checked })
-                    }
-                  />{" "}
-                  Configurado
-                </label>
-              </div>
-              <div className="referral-fields">
-                <label>
-                  Valor contratado (R$)
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={draft.valueCents / 100 || ""}
-                    disabled={!canEdit}
-                    onChange={(event) =>
-                      patch({
-                        valueCents: Math.round(
-                          Number(event.target.value) * 100,
-                        ),
-                      })
-                    }
-                  />
-                </label>
-                <label>
-                  Status de utilização
-                  <select
-                    value={draft.usageStatus}
-                    disabled={!canEdit}
-                    onChange={(event) =>
-                      patch({ usageStatus: event.target.value })
-                    }
+        <div className="task-modal-body">
+          <div className="task-detail-layout">
+            <main className="task-detail-main-column">
+              <div className="task-content-card">
+                <dl
+                  className="task-overview-strip"
+                  aria-label="Resumo da indicação"
+                >
+                  <div>
+                    <dt>
+                      <UserRound size={18} /> ID do cliente
+                    </dt>
+                    <dd>{draft.clientId}</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <CalendarDays size={18} /> Data
+                    </dt>
+                    <dd>{date(draft.date)}</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <BadgeCheck size={18} /> Comissão calculada
+                    </dt>
+                    <dd>
+                      {money(draft.commissionCents)} · {draft.commissionLabel}
+                    </dd>
+                  </div>
+                </dl>
+                {draft.phase === "tracking" && (
+                  <section className="referral-editor">
+                    <h3 className="referral-editor-title">
+                      <UserCheck size={16} /> Acompanhamento da indicação
+                    </h3>
+                    <div className="referral-flags">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={draft.forwarded}
+                          disabled={!canEdit}
+                          onChange={(event) =>
+                            patch({ forwarded: event.target.checked })
+                          }
+                        />{" "}
+                        Encaminhado com sucesso
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={draft.hired}
+                          disabled={!canEdit}
+                          onChange={(event) =>
+                            patch({ hired: event.target.checked })
+                          }
+                        />{" "}
+                        Cliente contratou
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={draft.configured}
+                          disabled={!canEdit}
+                          onChange={(event) =>
+                            patch({ configured: event.target.checked })
+                          }
+                        />{" "}
+                        Configurado
+                      </label>
+                    </div>
+                    <div className="referral-fields">
+                      <label>
+                        Valor contratado (R$)
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={draft.valueCents / 100 || ""}
+                          disabled={!canEdit}
+                          onChange={(event) =>
+                            patch({
+                              valueCents: Math.round(
+                                Number(event.target.value) * 100,
+                              ),
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Status de utilização
+                        <select
+                          value={draft.usageStatus}
+                          disabled={!canEdit}
+                          onChange={(event) =>
+                            patch({ usageStatus: event.target.value })
+                          }
+                        >
+                          <option value="">Selecionar</option>
+                          {usage.map((entry) => (
+                            <option key={entry.id}>{entry.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <div className="referral-flow-actions">
+                      <button
+                        className="secondary-button"
+                        disabled={!canEdit || busy}
+                        onClick={() => void save()}
+                      >
+                        <Save size={15} />
+                        Salvar
+                      </button>
+                      <button
+                        className="primary-button"
+                        disabled={!canEdit || busy}
+                        onClick={() =>
+                          void onSave(
+                            {
+                              ...draft,
+                              phase: "conference",
+                              ...calculateCommission(draft, catalogs),
+                            },
+                            "Indicação enviada para conferência.",
+                          )
+                        }
+                      >
+                        <Send size={15} />
+                        Enviar para conferência
+                      </button>
+                    </div>
+                  </section>
+                )}
+                {draft.phase === "conference" && canApprove && (
+                  <section className="referral-decision">
+                    <h3>Conferência da comissão</h3>
+                    <p>
+                      Revise os dados alimentados e informe obrigatoriamente o
+                      motivo da decisão.
+                    </p>
+                    <textarea
+                      rows={4}
+                      value={reason}
+                      onChange={(event) => setReason(event.target.value)}
+                      placeholder="Motivo da aprovação ou reprovação"
+                    />
+                    <div>
+                      <button
+                        className="secondary-button danger-action"
+                        disabled={!reason.trim() || busy}
+                        onClick={() => void decide("rejected")}
+                      >
+                        <XCircle size={15} />
+                        Reprovar
+                      </button>
+                      <button
+                        className="primary-button"
+                        disabled={!reason.trim() || busy}
+                        onClick={() => void decide("approved")}
+                      >
+                        <BadgeCheck size={15} />
+                        Aprovar comissão
+                      </button>
+                    </div>
+                  </section>
+                )}
+                {["approved", "rejected"].includes(draft.phase) && (
+                  <section
+                    className={`referral-decision-result ${draft.phase}`}
                   >
-                    <option value="">Selecionar</option>
-                    {usage.map((entry) => (
-                      <option key={entry.id}>{entry.name}</option>
-                    ))}
-                  </select>
-                </label>
+                    <h3>
+                      {draft.phase === "approved"
+                        ? "Comissão aprovada"
+                        : "Comissão reprovada"}
+                    </h3>
+                    <p>{draft.decisionReason}</p>
+                    <span>
+                      {draft.reviewer} · {date(draft.decisionAt)}
+                    </span>
+                  </section>
+                )}
               </div>
-              <div className="referral-flow-actions">
-                <button
-                  className="secondary-button"
-                  disabled={!canEdit || busy}
-                  onClick={() => void save()}
+              <section className="task-conversation-card">
+                <div
+                  className="task-activity-tabs"
+                  role="tablist"
+                  aria-label="Atividade da indicação"
                 >
-                  <Save size={15} />
-                  Salvar
-                </button>
-                <button
-                  className="primary-button"
-                  disabled={!canEdit || busy}
-                  onClick={() =>
-                    void onSave(
-                      {
-                        ...draft,
-                        phase: "conference",
-                        ...calculateCommission(draft, catalogs),
-                      },
-                      "Indicação enviada para conferência.",
-                    )
-                  }
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!historyOpen}
+                    tabIndex={historyOpen ? -1 : 0}
+                    onClick={() => setHistoryOpen(false)}
+                  >
+                    <MessageSquareText size={18} /> Comentários{" "}
+                    <span>{draft.comments.length}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={historyOpen}
+                    tabIndex={historyOpen ? 0 : -1}
+                    onClick={() => setHistoryOpen(true)}
+                  >
+                    <History size={18} /> Histórico
+                  </button>
+                </div>
+                <div
+                  className="task-activity-panel"
+                  role="tabpanel"
+                  hidden={historyOpen}
                 >
-                  <Send size={15} />
-                  Enviar para conferência
-                </button>
-              </div>
-            </section>
-          )}
-          {draft.phase === "conference" && canApprove && (
-            <section className="referral-decision">
-              <h3>Conferência da comissão</h3>
-              <p>
-                Revise os dados alimentados e informe obrigatoriamente o motivo
-                da decisão.
-              </p>
-              <textarea
-                rows={4}
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-                placeholder="Motivo da aprovação ou reprovação"
-              />
-              <div>
-                <button
-                  className="secondary-button danger-action"
-                  disabled={!reason.trim() || busy}
-                  onClick={() => void decide("rejected")}
-                >
-                  <XCircle size={15} />
-                  Reprovar
-                </button>
-                <button
-                  className="primary-button"
-                  disabled={!reason.trim() || busy}
-                  onClick={() => void decide("approved")}
-                >
-                  <BadgeCheck size={15} />
-                  Aprovar comissão
-                </button>
-              </div>
-            </section>
-          )}
-          {["approved", "rejected"].includes(draft.phase) && (
-            <section className={`referral-decision-result ${draft.phase}`}>
-              <h3>
-                {draft.phase === "approved"
-                  ? "Comissão aprovada"
-                  : "Comissão reprovada"}
-              </h3>
-              <p>{draft.decisionReason}</p>
-              <span>
-                {draft.reviewer} · {date(draft.decisionAt)}
-              </span>
-            </section>
-          )}
-          <section className="referral-comments">
-            <h3>
-              <MessageSquareText size={16} />
-              Comentários e histórico
-            </h3>
-            {draft.phase === "tracking" && canEdit && (
-              <div data-comment-composer="true">
-                <CommentInput
-                  disabled={busy}
-                  data-comment-input="true"
-                  value={comment}
-                  onChange={(event) => setComment(event.target.value)}
-                  placeholder="Registrar atualização..."
-                />
-                <button
-                  className="primary-button"
-                  disabled={!comment.trim() || busy}
-                  onClick={() => void addComment()}
-                >
-                  Adicionar
-                </button>
-              </div>
-            )}
-            <section>
-              <CommentHistory>
-                {draft.comments
-                  .slice()
-                  .reverse()
-                  .map((entry) => (
-                    <article data-reminder-entity-id={entry.id} key={entry.id}>
-                      <History />
+                  {draft.comments.length === 0 ? (
+                    <div className="task-empty-message">
+                      <MessageSquareText size={44} />
+                      <strong>Nenhum comentário registrado.</strong>
                       <span>
-                        <strong>{entry.by}</strong>
-                        <small>{date(entry.at)}</small>
-                        <p>
-                          <CommentContent text={entry.text} />
-                        </p>
+                        Registre o primeiro comentário para iniciar o
+                        acompanhamento.
                       </span>
-                    </article>
-                  ))}
-              </CommentHistory>
-            </section>
-          </section>
+                    </div>
+                  ) : (
+                    <div className="task-comments">
+                      {draft.comments
+                        .slice()
+                        .reverse()
+                        .slice(0, commentLimit)
+                        .map((entry) => (
+                          <article
+                            className={`task-comment-entry${entry.by === currentUser.displayName ? " own" : ""}`}
+                            data-reminder-entity-id={entry.id}
+                            key={entry.id}
+                          >
+                            {avatar(
+                              entry.by,
+                              employees.find(
+                                (employee) => employee.displayName === entry.by,
+                              )?.photoDataUrl,
+                              "task-assignee-avatar",
+                            )}
+                            <div>
+                              <header className="task-comment-head">
+                                <b>{entry.by}</b>
+                                <time>{date(entry.at)}</time>
+                              </header>
+                              <p>
+                                <CommentContent text={entry.text} />
+                              </p>
+                            </div>
+                          </article>
+                        ))}
+                      {draft.comments.length > commentLimit && (
+                        <button
+                          type="button"
+                          className="task-older-messages"
+                          onClick={() => setCommentLimit((value) => value + 10)}
+                        >
+                          <History size={15} /> Ver mensagens anteriores (
+                          {draft.comments.length - commentLimit})
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {!historyOpen && draft.phase === "tracking" && canEdit && (
+                    <div data-comment-composer="true">
+                      <CommentInput
+                        disabled={busy}
+                        data-comment-input="true"
+                        value={comment}
+                        onChange={(event) => setComment(event.target.value)}
+                        placeholder="Escreva uma mensagem…"
+                      />
+                      <button
+                        className="primary-button"
+                        disabled={!comment.trim() || busy}
+                        onClick={() => void addComment()}
+                      >
+                        Adicionar
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <section
+                  className="task-history-card task-activity-panel"
+                  role="tabpanel"
+                  hidden={!historyOpen}
+                >
+                  <div className="task-history-content">
+                    <div className="task-history">
+                      {historyEvents.map((event) => (
+                        <article key={event.id}>
+                          <i />
+                          <div>
+                            <b>{event.summary}</b>
+                            <small>
+                              {event.actor} · {date(event.at)}
+                            </small>
+                            {event.note && <p>Justificativa: {event.note}</p>}
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+              </section>
+            </main>
+            <aside className="task-detail-side-column">
+              <section className="task-actions-panel">
+                <header>
+                  <h3>
+                    <Settings size={19} /> Gestão da indicação
+                  </h3>
+                  <RecordOptionsMenu label="" name="Ações da indicação">
+                    <BaseAccessButton
+                      clientId={draft.clientId}
+                      customerName={draft.dentistName}
+                      title={draft.dentistName}
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openAgendaComposer({
+                          module: "referrals",
+                          entityId: item.id,
+                          clientId: draft.clientId,
+                          customerName: draft.dentistName,
+                          title: draft.dentistName,
+                        })
+                      }
+                    >
+                      <CalendarDays size={15} /> Agendar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openReminderComposer({
+                          module: "referrals",
+                          entityId: item.id,
+                          clientId: draft.clientId,
+                          customerName: draft.dentistName,
+                          title: draft.dentistName,
+                        })
+                      }
+                    >
+                      <BellRing size={15} /> Adicionar lembrete
+                    </button>
+                  </RecordOptionsMenu>
+                </header>
+                <div className="task-action-fields">
+                  <label>
+                    <span>Responsável pelo ajuste</span>
+                    <input value={item.owner} readOnly />
+                  </label>
+                  <label>
+                    <span>WhatsApp</span>
+                    <PhoneLink phone={draft.phone} />
+                  </label>
+                </div>
+              </section>
+            </aside>
+          </div>
         </div>
-      </aside>
+      </div>
     </div>
   );
 }

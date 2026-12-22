@@ -650,6 +650,37 @@
   white-space: normal;
   overflow: visible;
 }
+/* Cartão de arquivo selecionado: abrir, baixar e remover na mesma linha. A regra genérica
+   ".media-upload-links :is(a, button)" (globals.css) transformava baixar/remover em faixas
+   de largura total empilhadas; aqui eles voltam a ser botões de ícone. */
+.media-upload-links .file-preview-field {
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: 4px 8px 4px 4px;
+}
+.media-upload-links .file-preview-field > :is(.file-preview-download-button, .file-preview-remove) {
+  display: grid;
+  flex: 0 0 34px;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: inherit;
+}
+.media-upload-links .file-preview-field > .file-preview-download-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
+}
+.media-upload-links .file-preview-field > .file-preview-remove:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
 .comment-attachment-list > .file-preview-field {
   flex: 1 1 220px;
   max-width: 100%;

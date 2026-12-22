@@ -10,7 +10,12 @@ import "./development-version-board.css";
 import CommentHistory from "@/app/CommentHistory";
 import CommentInput, { CommentContent } from "@/app/CommentInput";
 
-import { TaskDetail, type TaskModuleData } from "@/app/TasksModule";
+import {
+  CreateTaskModal,
+  TaskDetail,
+  type CustomerOption,
+  type TaskModuleData,
+} from "@/app/TasksModule";
 import FilePreview from "@/app/FilePreview";
 import { beginKanbanDrag, readKanbanDrop } from "@/lib/kanban-drag";
 
@@ -108,6 +113,8 @@ type DevelopmentData = {
     }>;
   };
   comments?: Array<{ text: string; author: string; at: string }>;
+  /** Tarefa concluída em Tarefas: o card fica riscado no board. */
+  completed?: boolean;
   versionState?:
     "Aguardando validação" | "Em validação" | "Liberada" | "Suspensa";
   history: DevelopmentHistory[];
@@ -132,6 +139,15 @@ type DevelopmentRelease = {
 
 type Props = {
   taskModule?: TaskModuleData | null;
+  /** Para criar tarefas direto na versão, sem sair do dev board. */
+  customers?: CustomerOption[];
+  taskUser?: React.ComponentProps<typeof CreateTaskModal>["user"];
+  uploadAttachments?: (
+    taskId: string,
+    files: File[],
+    commentId?: string,
+    onUploaded?: (files: File[]) => void,
+  ) => Promise<boolean>;
   items: WorkItem[];
   employees: Array<{
     id: string;
@@ -201,6 +217,7 @@ function developmentTaskItems(
         sourceProtocol: task.protocol,
         sourceDepartment: task.departmentName,
         triageStage: "Recebida",
+        completed: Boolean(task.completedAt && !task.cancelled),
         processStage: task.developmentStage,
         versionId: task.developmentVersionId ?? undefined,
         versionName:
@@ -364,6 +381,9 @@ const countsAsValidated = (detail: DevelopmentData) =>
 export default function DevelopmentModule({
   items,
   taskModule,
+  customers,
+  taskUser,
+  uploadAttachments,
   employees,
   user,
   canEdit,
@@ -377,6 +397,11 @@ export default function DevelopmentModule({
   // Coordenador do setor Desenvolvimento: cria versões e configura as colunas do dev board.
   const canManage = taskModule?.canManageDevelopment ?? false;
   const [versionFilter, setVersionFilter] = useState("all");
+  // Versão que vai receber a tarefa criada pelo botão "Nova tarefa" do board.
+  const [creatingTaskIn, setCreatingTaskIn] = useState<WorkItem | null>(null);
+  const [createdTaskPending, setCreatedTaskPending] = useState<{
+    id?: string;
+  } | null>(null);
   const [view, setView] = useState<"list" | "kanban">("kanban");
   const [selected, setSelected] = useState<WorkItem | null>(null);
   const [settingsTab, setSettingsTab] = useState<"columns" | "versions" | null>(
@@ -1074,6 +1099,16 @@ export default function DevelopmentModule({
             onMove={(item, stage, versionId) =>
               void moveCard(item, stage, versionId)
             }
+            onCreateTask={
+              canManage && taskModule && customers && taskUser
+                ? (releaseId) =>
+                    setCreatingTaskIn(
+                      activeReleases.find(
+                        (release) => release.id === releaseId,
+                      ) ?? null,
+                    )
+                : undefined
+            }
             onOpenRelease={(releaseId) =>
               setViewingRelease(
                 activeReleases.find((release) => release.id === releaseId) ??
@@ -1125,6 +1160,72 @@ export default function DevelopmentModule({
                   color,
                 })
           }
+        />
+      )}
+      {creatingTaskIn && taskModule && customers && taskUser && (
+        <CreateTaskModal
+          module={taskModule}
+          customers={customers}
+          user={taskUser}
+          departmentIds={taskModule.departments
+            .filter((department) => department.active)
+            .map((department) => department.id)}
+          initialDepartmentId={
+            taskModule.departments.find(
+              (department) =>
+                department.active &&
+                department.name.toLocaleLowerCase("pt-BR") ===
+                  "desenvolvimento",
+            )?.id
+          }
+          busy={busy}
+          attachmentsOnly={!!createdTaskPending}
+          onClose={() => {
+            setCreatingTaskIn(null);
+            setCreatedTaskPending(null);
+          }}
+          onSubmit={async (payload, files, onUploaded) => {
+            let created: { id?: string } | null = createdTaskPending;
+            if (!created) {
+              const result = await operate(
+                { action: "createTask", ...payload },
+                "Tarefa criada.",
+              );
+              if (!result || !result.id) return;
+              const newId = result.id;
+              created = { id: newId };
+              // A tarefa nasce na versão escolhida, na primeira coluna do board.
+              const sent = await operate(
+                {
+                  action: "sendTaskToDevelopment",
+                  taskId: newId,
+                  developmentVersionId: creatingTaskIn.id,
+                  version: 1,
+                },
+                "Tarefa adicionada à versão " + creatingTaskIn.title + ".",
+              );
+              if (!sent) {
+                setCreatingTaskIn(null);
+                return;
+              }
+            }
+            if (
+              created.id &&
+              files.length > 0 &&
+              uploadAttachments &&
+              !(await uploadAttachments(
+                created.id,
+                files,
+                undefined,
+                onUploaded,
+              ))
+            ) {
+              setCreatedTaskPending(created);
+              return;
+            }
+            setCreatingTaskIn(null);
+            setCreatedTaskPending(null);
+          }}
         />
       )}
       {viewingRelease && (
@@ -1646,8 +1747,10 @@ function DevelopmentCard({
   onDelete,
   onDragStart,
   onDragEnd,
+  inLastStage = false,
 }: {
   item: WorkItem;
+  inLastStage?: boolean;
   canEdit: boolean;
   canDelete: boolean;
   onOpen: () => void;
@@ -1670,7 +1773,10 @@ function DevelopmentCard({
   return (
     <article
       data-reminder-entity-id={item.id}
-      className="development-card-shell development-card-compact"
+      className={
+        "development-card-shell development-card-compact" +
+        (detail.completed || inLastStage ? " is-completed" : "")
+      }
       draggable={Boolean(canEdit && onDragStart)}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
@@ -1749,6 +1855,7 @@ function ProcessView({
   onDelete,
   onMove,
   onOpenRelease,
+  onCreateTask,
 }: {
   columns: string[];
   colors?: Record<string, string>;
@@ -1762,6 +1869,7 @@ function ProcessView({
   onDelete: (item: WorkItem) => void;
   onMove: (item: WorkItem, stage: string, versionId?: string) => void;
   onOpenRelease?: (releaseId: string) => void;
+  onCreateTask?: (releaseId: string) => void;
 }) {
   const dragged = useRef<{ id: string; row: string; stage: string } | null>(
     null,
@@ -1935,6 +2043,17 @@ function ProcessView({
                   </div>
                 </>
               )}
+              {row.key.startsWith("release:") && onCreateTask && (
+                <button
+                  type="button"
+                  className="development-version-add"
+                  onClick={() => onCreateTask(row.key.slice("release:".length))}
+                  title="Nova tarefa nesta versão"
+                  aria-label={"Nova tarefa na versão " + row.title}
+                >
+                  <Plus size={16} aria-hidden="true" />
+                </button>
+              )}
             </div>
             {columns.map((stage, index) => (
               <div
@@ -1989,6 +2108,7 @@ function ProcessView({
                         item={item}
                         canEdit={canEdit}
                         canDelete={canDelete}
+                        inLastStage={index === columns.length - 1}
                         onOpen={() => onOpen(item)}
                         onDelete={() => onDelete(item)}
                         onDragStart={
