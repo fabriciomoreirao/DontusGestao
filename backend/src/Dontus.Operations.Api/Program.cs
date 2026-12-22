@@ -18,7 +18,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 var workspaceFileAudit = args.Contains("--workspace-files-audit");
-var builder = WebApplication.CreateBuilder(args.Where(argument => argument != "--workspace-files-audit").ToArray());
+// Manutenção: --extract-inline-files[=cs,hr,...] [--dry-run] move anexos em base64 dos comentários para o armazenamento.
+var inlineFilesArgument = args.FirstOrDefault(argument => argument.StartsWith("--extract-inline-files", StringComparison.Ordinal));
+var inlineFilesDryRun = args.Contains("--dry-run");
+var builder = WebApplication.CreateBuilder(args.Where(argument => argument != "--workspace-files-audit" && argument != "--dry-run" && !argument.StartsWith("--extract-inline-files", StringComparison.Ordinal)).ToArray());
 var serviceRequestTypes = new[] { "Dúvida sobre o sistema", "Tarefa", "Reclamação", "Sugestão", "Bug", "Cancelamento", "Nova contratação" };
 
 builder.Services.AddProblemDetails();
@@ -85,6 +88,25 @@ if (workspaceFileAudit)
     catch (Exception error)
     {
         Console.Error.WriteLine(JsonSerializer.Serialize(new { kind = "workspace-file-audit", error = error.GetType().Name }));
+        Environment.ExitCode = 1;
+    }
+    await app.DisposeAsync();
+    return;
+}
+if (inlineFilesArgument is not null)
+{
+    try
+    {
+        var modules = inlineFilesArgument.Contains('=')
+            ? inlineFilesArgument[(inlineFilesArgument.IndexOf('=') + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : ["cs"];
+        using var scope = app.Services.CreateScope();
+        var result = await scope.ServiceProvider.GetRequiredService<InlineCommentFileExtraction>().RunAsync(modules, inlineFilesDryRun, CancellationToken.None);
+        Console.WriteLine(JsonSerializer.Serialize(new { kind = "inline-file-extraction", modules, result }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    }
+    catch (Exception error)
+    {
+        Console.Error.WriteLine(JsonSerializer.Serialize(new { kind = "inline-file-extraction", error = error.GetType().Name, error.Message }));
         Environment.ExitCode = 1;
     }
     await app.DisposeAsync();
@@ -2148,6 +2170,21 @@ operations.MapPost("", async (
         return Results.Ok(new { ok = true, id, suggestionModule = await suggestionService.GetModuleAsync(actor, cancellationToken) });
     if (request.Action is "createWorkItem" or "updateWorkItem" or "transitionWorkItem" or "deleteWorkItem" or "acknowledgeStrategicUnit" or "sendCommercialAgendaFollowup")
     {
+        if (request is { Action: "updateWorkItem", LightResponse: true, Id: { } lightId, ResponsibleUserId: null })
+        {
+            // Edição de um único card (comentário de indicação, atualização/comentário do acompanhamento):
+            // devolve só o card alterado. A resposta completa remonta todos os clientes, registros, diário e
+            // módulo de CS a cada salvamento, o que deixava o envio lento. Troca de responsável fica de fora
+            // porque também altera a agenda.
+            var lightItem = await service.GetAuthorizedWorkItemAsync(lightId, actor, cancellationToken);
+            if (lightItem?.Module is "referrals" or "cs")
+                return Results.Ok(new Dictionary<string, object?>
+                {
+                    ["ok"] = true,
+                    ["id"] = id,
+                    ["updatedItems"] = new[] { lightItem }
+                });
+        }
         // Generic card edits do not change chat rooms, task catalogs or administrative access.
         // Preserve those client projections instead of rebuilding all of them on every keystroke/save.
         var changed = await service.GetSnapshotAsync(actor, cancellationToken, includeWorkspaceDetails: false, knownWorkItemVersions: request.KnownWorkItemVersions);
@@ -2532,6 +2569,8 @@ public sealed class OperationsRequest
     public string? CommercialClientId { get; init; }
     public string? CommercialObservation { get; init; }
     public bool ChatMessageDelta { get; init; }
+    /// <summary>Pede apenas o registro alterado na resposta de updateWorkItem (edições de um único card).</summary>
+    public bool LightResponse { get; init; }
     public Dictionary<Guid, long>? KnownWorkItemVersions { get; init; }
     public Guid? CollaboratorId { get; init; }
     public IReadOnlyCollection<ReferralCommissionRuleInput>? ReferralRules { get; init; }

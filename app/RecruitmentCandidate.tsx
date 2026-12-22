@@ -1,6 +1,5 @@
 "use client";
 
-import CommentHistory from "@/app/CommentHistory";
 import FilePreview from "@/app/FilePreview";
 import { desktopWhatsappUrl } from "@/lib/whatsapp";
 import CommentInput, { CommentContent } from "@/app/CommentInput";
@@ -8,6 +7,7 @@ import CommentInput, { CommentContent } from "@/app/CommentInput";
 import { beginKanbanDrag, readKanbanDrop } from "@/lib/kanban-drag";
 
 import {
+  BellRing,
   BriefcaseBusiness,
   CalendarDays,
   CheckCircle2,
@@ -15,15 +15,18 @@ import {
   Clock3,
   Copy,
   FileText,
+  History,
   Mail,
   MessageSquareText,
   Phone,
-  Save,
+  Settings,
+  UserRound,
   X,
 } from "lucide-react";
 import { useState } from "react";
 import { cardShareUrl } from "@/app/CardLinkEnhancer";
-import ReminderAction, { openAgendaComposer } from "@/app/ReminderAction";
+import { openAgendaComposer, openReminderComposer } from "@/app/ReminderAction";
+import RecordOptionsMenu from "@/app/RecordOptionsMenu";
 
 type Candidate = {
   id: string;
@@ -43,7 +46,7 @@ type CandidateDetails = {
   vacancy?: string;
   sector?: string;
   notes?: string;
-  comments?: string[];
+  comments?: unknown[];
   curriculumName?: string;
   curriculumData?: string;
 };
@@ -161,75 +164,95 @@ export function RecruitmentCandidateCard({
   );
 }
 
+type CandidateComment =
+  string | { id?: string; text: string; by?: string; at?: string };
+
+function commentText(entry: CandidateComment) {
+  return typeof entry === "string" ? entry : entry.text;
+}
+
 export function CandidateDrawer({
   candidate,
   stages,
   busy,
+  currentUserName,
   onClose,
   onOperate,
 }: {
   candidate: Candidate;
   stages: string[];
   busy: boolean;
+  currentUserName?: string;
   onClose: () => void;
   onOperate: Operate;
 }) {
   const [comment, setComment] = useState("");
   const [copied, setCopied] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [commentLimit, setCommentLimit] = useState(10);
   const payload = details(candidate);
-  const comments = Array.isArray(payload.comments) ? payload.comments : [];
+  const comments: CandidateComment[] = Array.isArray(payload.comments)
+    ? (payload.comments as CandidateComment[])
+    : [];
   const phone = candidate.owner.replace(/\D/g, "");
+  const whatsapp = phone ? desktopWhatsappUrl(phone) : "";
+  const vacancy = payload.vacancy || candidate.team || "Candidatura";
   const context = {
     module: "admin",
     entityId: candidate.id,
     title: `Entrevista · ${candidate.title}`,
-    summary: [
-      payload.vacancy || candidate.team,
-      candidate.customer_name,
-      candidate.owner,
-    ]
+    summary: [vacancy, candidate.customer_name, candidate.owner]
       .filter(Boolean)
       .join(" · "),
   };
   const stageOptions = [...new Set([candidate.status, ...stages])].filter(
     Boolean,
   );
-  const save = async (stage?: string) => {
-    const result = stage
-      ? await onOperate(
-          {
-            action: "transitionWorkItem",
-            id: candidate.id,
-            nextStatus: stage,
-            version: candidate.version,
-            confirmed: true,
-          },
-          "Etapa do candidato atualizada.",
-        )
-      : await onOperate(
-          {
-            action: "updateWorkItem",
-            id: candidate.id,
-            module: "admin",
-            recordType: candidate.record_type,
-            title: candidate.title,
-            customerName: candidate.customer_name,
-            owner: candidate.owner,
-            team: candidate.team,
-            priority: candidate.priority,
-            amountCents: candidate.amount_cents,
-            description: JSON.stringify({
-              ...payload,
-              comments: comment.trim() ? [...comments, comment] : comments,
-            }),
-            version: candidate.version,
-          },
-          "Candidato atualizado com sucesso.",
-        );
-    if (result) {
-      setComment("");
-      if (stage) onClose();
-    }
+  const changeStage = async (stage: string) => {
+    if (stage === candidate.status) return;
+    const result = await onOperate(
+      {
+        action: "transitionWorkItem",
+        id: candidate.id,
+        nextStatus: stage,
+        version: candidate.version,
+        confirmed: true,
+      },
+      "Etapa do candidato atualizada.",
+    );
+    if (result) onClose();
+  };
+  const addComment = async () => {
+    const text = comment.trim();
+    if (!text) return;
+    // Comentários novos guardam autor e data; os antigos (só texto) continuam válidos.
+    const entry = {
+      id: crypto.randomUUID(),
+      text,
+      by: currentUserName || "Equipe",
+      at: new Date().toISOString(),
+    };
+    const result = await onOperate(
+      {
+        action: "updateWorkItem",
+        id: candidate.id,
+        module: "admin",
+        recordType: candidate.record_type,
+        title: candidate.title,
+        customerName: candidate.customer_name,
+        owner: candidate.owner,
+        team: candidate.team,
+        priority: candidate.priority,
+        amountCents: candidate.amount_cents,
+        description: JSON.stringify({
+          ...payload,
+          comments: [...comments, entry],
+        }),
+        version: candidate.version,
+      },
+      "Comentário registrado.",
+    );
+    if (result) setComment("");
   };
   const copyLink = async () => {
     try {
@@ -239,227 +262,324 @@ export function CandidateDrawer({
       setCopied(false);
     }
   };
+  const visibleComments = comments
+    .map((entry, index) => ({ entry, index }))
+    .slice(-commentLimit);
+  const history = [
+    ...comments.flatMap((entry, index) =>
+      typeof entry !== "string" && entry.at
+        ? [
+            {
+              id: entry.id || `c-${index}`,
+              summary: "Comentário registrado",
+              actor: entry.by || "Equipe",
+              at: entry.at,
+            },
+          ]
+        : [],
+    ),
+    {
+      id: "received",
+      summary: "Inscrição recebida",
+      actor: "Candidatura pública",
+      at: candidate.created_at,
+    },
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return (
     <div
-      className="drawer-backdrop candidate-detail-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      className="task-overlay task-side-overlay task-detail-overlay task-reference-overlay task-detail-workspace task-modern-reference"
+      onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
-      <aside
-        className="drawer recruitment-candidate-drawer"
+      <div
+        className="task-modal wide task-side-panel recruitment-task-panel"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="candidate-detail-title"
+        aria-label={candidate.title}
+        data-detail-enhancement="disabled"
+        data-reminder-enhanced="true"
       >
-        <header className="drawer-head candidate-detail-head">
-          <div className="candidate-detail-heading">
-            <span className="eyebrow">PROCESSO SELETIVO · INSCRIÇÃO</span>
-            <div className="candidate-detail-identity">
-              <span className="candidate-avatar" aria-hidden="true">
-                {initials(candidate.title)}
-              </span>
-              <div>
-                <h2 id="candidate-detail-title">{candidate.title}</h2>
-                <p>
-                  <BriefcaseBusiness size={14} />
-                  {payload.vacancy || candidate.team || "Candidatura"}
+        <header className="task-ideal-header" data-layout-owned="task">
+          <div className="task-ideal-title">
+            <span className="task-reference-title-icon">
+              <UserRound size={24} />
+            </span>
+            <div>
+              <span className="eyebrow">PROCESSO SELETIVO · INSCRIÇÃO</span>
+              <h2 title={candidate.title}>{candidate.title}</h2>
+              <div className="task-header-meta-line">
+                <span className="task-title-accessories">
+                  <span className="task-current-status">
+                    <i />
+                    {candidate.status}
+                  </span>
+                </span>
+                <p className="task-detail-subtitle">
+                  {vacancy} · recebida em{" "}
+                  {receivedAt(candidate.created_at, true)}
                 </p>
               </div>
-            </div>
-            <div className="candidate-application-meta">
-              <span className="candidate-stage-badge">{candidate.status}</span>
-              <span>
-                <CalendarDays size={13} />
-                Recebida em {receivedAt(candidate.created_at, true)}
-              </span>
             </div>
           </div>
           <button
             type="button"
-            className="icon-button"
+            className="copy-task-link card-copy-link"
+            title="Copiar link do candidato"
+            aria-label="Copiar link do candidato"
+            onClick={() => void copyLink()}
+          >
+            <Copy size={16} /> {copied ? "Link copiado" : "Copiar link"}
+          </button>
+          <button
+            type="button"
+            className="task-ideal-close"
             onClick={onClose}
             aria-label="Fechar"
           >
-            <X size={19} />
+            <X size={21} />
           </button>
-          <div className="detail-header-actions candidate-header-actions">
-            <button
-              type="button"
-              className="copy-task-link"
-              onClick={() => void copyLink()}
-            >
-              <Copy size={14} />
-              {copied ? "Link copiado" : "Copiar link"}
-            </button>
-            <ReminderAction context={context} compact={false} />
-            <button
-              type="button"
-              className="agenda-detail-action"
-              onClick={() => openAgendaComposer(context)}
-            >
-              <CalendarDays size={14} />
-              Agendar entrevista
-            </button>
-          </div>
         </header>
-        <div className="candidate-detail-body">
-          <section className="candidate-detail-panel">
-            <div className="candidate-section-title">
-              <span>
-                <Mail size={17} />
-                Dados de contato
-              </span>
-            </div>
-            <dl className="candidate-contact-grid">
-              <div>
-                <dt>E-mail</dt>
-                <dd>
-                  {candidate.customer_name ? (
-                    <a href={`mailto:${candidate.customer_name}`}>
-                      {candidate.customer_name}
-                    </a>
-                  ) : (
-                    "Não informado"
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>Celular / WhatsApp</dt>
-                <dd>{candidate.owner || "Não informado"}</dd>
-              </div>
-              <div>
-                <dt>Vaga</dt>
-                <dd>{payload.vacancy || "Não informada"}</dd>
-              </div>
-              <div>
-                <dt>Setor</dt>
-                <dd>{payload.sector || candidate.team || "Não informado"}</dd>
-              </div>
-            </dl>
-            {phone && (
-              <a
-                className="candidate-whatsapp-link"
-                href={desktopWhatsappUrl(phone)}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <MessageSquareText size={15} />
-                Abrir WhatsApp
-                <ChevronRight size={14} />
-              </a>
-            )}
-          </section>
-          <section className="candidate-detail-panel">
-            <div className="candidate-section-title">
-              <span>
-                <FileText size={17} />
-                Currículo e apresentação
-              </span>
-            </div>
-            {payload.curriculumData ? (
-              <div className="candidate-document">
-                <FilePreview
-                  url={payload.curriculumData}
-                  name={payload.curriculumName || "Currículo do candidato"}
-                />
-              </div>
-            ) : (
-              <p className="candidate-empty-note">
-                Nenhum currículo anexado a esta inscrição.
-              </p>
-            )}
-            {payload.notes && (
-              <div className="candidate-application-notes">
-                <h4>Observações do candidato</h4>
-                <p>{payload.notes}</p>
-              </div>
-            )}
-          </section>
-          <section
-            data-comment-composer="true"
-            className="candidate-detail-panel"
-          >
-            <div className="candidate-section-title">
-              <span>
-                <BriefcaseBusiness size={17} />
-                Acompanhamento da candidatura
-              </span>
-            </div>
-            <label className="candidate-field">
-              Etapa atual
-              <select
-                value={candidate.status}
-                disabled={busy}
-                onChange={(event) => void save(event.target.value)}
-              >
-                {stageOptions.map((stage) => (
-                  <option key={stage}>{stage}</option>
-                ))}
-              </select>
-            </label>
-            <label className="candidate-field">
-              Evolução / feedback interno
-              <CommentInput
-                data-comment-input="true"
-                value={comment}
-                disabled={busy}
-                onChange={(event) => setComment(event.target.value)}
-                rows={4}
-                placeholder="Registre observações sobre este candidato."
-              />
-            </label>
-            <div className="candidate-feedback-actions">
-              <button
-                type="button"
-                className="primary-button"
-                disabled={busy || !comment.trim()}
-                onClick={() => void save()}
-              >
-                <Save size={15} />
-                {busy ? "Salvando..." : "Salvar comentário"}
-              </button>
-            </div>
-          </section>
-          <section className="candidate-detail-panel">
-            <div className="candidate-section-title">
-              <span>
-                <Clock3 size={17} />
-                Histórico
-              </span>
-              <b>{comments.length} comentário(s)</b>
-            </div>
-            <div className="candidate-timeline">
-              <CommentHistory>
-                {comments.map((entry, index) => (
-                  <article key={`${candidate.id}-${index}`}>
-                    <span className="candidate-timeline-icon">
-                      <MessageSquareText size={15} />
-                    </span>
-                    <div>
-                      <strong>Comentário {index + 1}</strong>
-                      <p>
-                        <CommentContent text={entry} />
-                      </p>
+        <div className="task-modal-body">
+          <div className="task-detail-layout">
+            <main className="task-detail-main-column">
+              <div className="task-content-card">
+                <dl
+                  className="task-overview-strip"
+                  aria-label="Dados do candidato"
+                >
+                  <div>
+                    <dt>
+                      <Mail size={18} /> E-mail
+                    </dt>
+                    <dd>
+                      {candidate.customer_name ? (
+                        <a href={`mailto:${candidate.customer_name}`}>
+                          {candidate.customer_name}
+                        </a>
+                      ) : (
+                        "Não informado"
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <Phone size={18} /> Celular
+                    </dt>
+                    <dd>{candidate.owner || "Não informado"}</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <BriefcaseBusiness size={18} /> Vaga
+                    </dt>
+                    <dd>{payload.vacancy || "Não informada"}</dd>
+                  </div>
+                </dl>
+                <section className="candidate-resume">
+                  <h3 className="referral-editor-title">
+                    <FileText size={16} /> Currículo e apresentação
+                  </h3>
+                  {payload.curriculumData ? (
+                    <div className="candidate-document">
+                      <FilePreview
+                        url={payload.curriculumData}
+                        name={
+                          payload.curriculumName || "Currículo do candidato"
+                        }
+                      />
                     </div>
-                  </article>
-                ))}
-              </CommentHistory>
-              <article>
-                <span className="candidate-timeline-icon received">
-                  <CheckCircle2 size={15} />
-                </span>
-                <div>
-                  <strong>Inscrição recebida</strong>
-                  <time dateTime={candidate.created_at}>
-                    {receivedAt(candidate.created_at, true)}
-                  </time>
+                  ) : (
+                    <p className="candidate-empty-note">
+                      Nenhum currículo anexado a esta inscrição.
+                    </p>
+                  )}
+                  {payload.notes && (
+                    <div className="candidate-application-notes">
+                      <h4>Observações do candidato</h4>
+                      <p>{payload.notes}</p>
+                    </div>
+                  )}
+                </section>
+              </div>
+              <section className="task-conversation-card">
+                <div
+                  className="task-activity-tabs"
+                  role="tablist"
+                  aria-label="Atividade da candidatura"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!historyOpen}
+                    tabIndex={historyOpen ? -1 : 0}
+                    onClick={() => setHistoryOpen(false)}
+                  >
+                    <MessageSquareText size={18} /> Comentários{" "}
+                    <span>{comments.length}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={historyOpen}
+                    tabIndex={historyOpen ? 0 : -1}
+                    onClick={() => setHistoryOpen(true)}
+                  >
+                    <History size={18} /> Histórico{" "}
+                    <span>{history.length}</span>
+                  </button>
                 </div>
-              </article>
-            </div>
-          </section>
+                <div
+                  className="task-activity-panel"
+                  role="tabpanel"
+                  hidden={historyOpen}
+                >
+                  {comments.length === 0 ? (
+                    <div className="task-empty-message">
+                      <MessageSquareText size={44} />
+                      <strong>Nenhum comentário registrado.</strong>
+                      <span>
+                        Registre a evolução e o feedback interno sobre este
+                        candidato.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="task-comments">
+                      {comments.length > commentLimit && (
+                        <button
+                          type="button"
+                          className="task-older-messages"
+                          onClick={() => setCommentLimit((value) => value + 10)}
+                        >
+                          <History size={15} /> Ver mensagens anteriores (
+                          {comments.length - commentLimit})
+                        </button>
+                      )}
+                      {visibleComments.map(({ entry, index }) => {
+                        const author =
+                          typeof entry === "string"
+                            ? "Equipe"
+                            : entry.by || "Equipe";
+                        const at = typeof entry === "string" ? "" : entry.at;
+                        return (
+                          <article
+                            className={`task-comment-entry${currentUserName && author === currentUserName ? " own" : ""}`}
+                            key={`${candidate.id}-${index}`}
+                          >
+                            <span className="task-assignee-avatar">
+                              {initials(author)}
+                            </span>
+                            <div>
+                              <header className="task-comment-head">
+                                <b>{author}</b>
+                                {at && <time>{receivedAt(at, true)}</time>}
+                              </header>
+                              <p>
+                                <CommentContent text={commentText(entry)} />
+                              </p>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <div data-comment-composer="true">
+                    <CommentInput
+                      data-comment-input="true"
+                      value={comment}
+                      disabled={busy}
+                      onChange={(event) => setComment(event.target.value)}
+                      placeholder="Registre a evolução ou um feedback sobre o candidato…"
+                    />
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={busy || !comment.trim()}
+                      onClick={() => void addComment()}
+                    >
+                      Adicionar
+                    </button>
+                  </div>
+                </div>
+                <section
+                  className="task-history-card task-activity-panel"
+                  role="tabpanel"
+                  hidden={!historyOpen}
+                >
+                  <div className="task-history-content">
+                    <div className="task-history">
+                      {history.map((event) => (
+                        <article key={event.id}>
+                          <i />
+                          <div>
+                            <b>{event.summary}</b>
+                            <small>
+                              {event.actor} · {receivedAt(event.at, true)}
+                            </small>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+              </section>
+            </main>
+            <aside className="task-detail-side-column">
+              <section className="task-actions-panel">
+                <header>
+                  <h3>
+                    <Settings size={19} /> Gestão da candidatura
+                  </h3>
+                  <RecordOptionsMenu label="" name="Ações da candidatura">
+                    <button
+                      type="button"
+                      onClick={() => openAgendaComposer(context)}
+                    >
+                      <CalendarDays size={15} /> Agendar entrevista
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openReminderComposer(context)}
+                    >
+                      <BellRing size={15} /> Adicionar lembrete
+                    </button>
+                  </RecordOptionsMenu>
+                </header>
+                <div className="task-action-fields">
+                  <label>
+                    <span>Etapa atual</span>
+                    <select
+                      value={candidate.status}
+                      disabled={busy}
+                      onChange={(event) => void changeStage(event.target.value)}
+                    >
+                      {stageOptions.map((stage) => (
+                        <option key={stage}>{stage}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Setor</span>
+                    <input
+                      value={
+                        payload.sector || candidate.team || "Não informado"
+                      }
+                      readOnly
+                    />
+                  </label>
+                </div>
+                {whatsapp && (
+                  <a
+                    className="candidate-whatsapp-action"
+                    href={whatsapp}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <MessageSquareText size={16} /> Abrir WhatsApp
+                  </a>
+                )}
+              </section>
+            </aside>
+          </div>
         </div>
-      </aside>
+      </div>
     </div>
   );
 }

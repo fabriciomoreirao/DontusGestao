@@ -1217,3 +1217,58 @@
     }
   }
 }
+
+/* Tarefa já concluída em Tarefas: título riscado, borda tracejada e visual esmaecido.
+   Seletores no mesmo peso dos do card para vencer o estilo padrão. */
+.app-shell .development-version-cell .development-card-compact.is-completed .development-card {
+  border: 1.5px dashed color-mix(in srgb, var(--muted) 55%, transparent) !important;
+  background: color-mix(in srgb, var(--panel) 55%, transparent) !important;
+  box-shadow: none !important;
+}
+.app-shell .development-version-cell .development-card-compact.is-completed .development-card-title {
+  color: var(--muted) !important;
+  text-decoration: line-through !important;
+  text-decoration-thickness: 2px !important;
+}
+.app-shell .development-version-cell .development-card-compact.is-completed .development-card-code,
+.app-shell .development-version-cell .development-card-compact.is-completed .development-card-client,
+.app-shell .development-version-cell .development-card-compact.is-completed .development-card-meta {
+  opacity: 0.55;
+}
+
+/* Tarefa concluída no quadro de Tarefas (coluna Resolvida): título riscado. */
+.app-shell .task-card-title.is-done {
+  color: var(--muted) !important;
+  text-decoration: line-through !important;
+  text-decoration-thickness: 2px !important;
+}
+
+/* "+" para criar tarefa na versão: botão redondo no canto da raia. */
+.app-shell .development-version-label {
+  position: sticky;
+}
+.app-shell .development-version-label .development-version-add {
+  display: inline-grid !important;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: 0 0 0 auto !important;
+  padding: 0 !important;
+  border: 1px solid color-mix(in srgb, var(--development-version-color, var(--accent)) 55%, var(--line));
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--development-version-color, var(--accent));
+  cursor: pointer;
+}
+.app-shell .development-version-label .development-version-add:hover,
+.app-shell .development-version-label .development-version-add:focus-visible {
+  background: var(--development-version-color, var(--accent));
+  color: #fff;
+}
+
+/* "+" no topo da raia, alinhado com o título da versão. */
+.app-shell .development-version-label .development-version-add {
+  align-self: flex-start;
+  margin-top: 2px !important;
+}

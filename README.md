@@ -192,10 +192,13 @@ de tamanho imposto pelo sistema. O envio
 ocorrer uma falha. A tarefa e o comentário já criados são reutilizados na tentativa
 seguinte. Arquivos de tentativas antigas que falharam precisam ser reenviados.
 
-Para usar o S3 localmente, configure `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY`
-no `.env`, limitados ao bucket de `AWS_S3_BUCKET`. No ECS, utilize o task role da
-aplicação com permissão para os objetos necessários. Nunca reutilize credenciais
-publicadas em conversas, documentação ou código-fonte.
+A aplicação não recebe chaves da AWS: o cliente S3 informa só a região e o SDK
+resolve as credenciais sozinho. No ECS vale a task role do serviço, com
+`s3:GetObject`, `s3:PutObject` e `s3:DeleteObject` no bucket de `AWS_S3_BUCKET`.
+Localmente, o `docker-compose.yml` monta a pasta `.aws` do seu usuário, somente
+leitura, no container da API, e o SDK usa o perfil `default` dela (altere a pasta
+com `AWS_PROFILE_DIR`). Esse perfil precisa de acesso a esse bucket. Nunca
+coloque chaves da AWS no `.env`, em conversas, documentação ou código-fonte.
 
 ### Arquivos grandes e armazenamento persistente
 

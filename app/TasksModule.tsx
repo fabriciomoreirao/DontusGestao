@@ -1346,7 +1346,16 @@ function Kanban({
                     }}
                   >
                     <div className="task-card-heading">
-                      <strong className="task-card-title">{task.title}</strong>
+                      <strong
+                        className={
+                          "task-card-title" +
+                          (task.completedAt && !task.cancelled
+                            ? " is-done"
+                            : "")
+                        }
+                      >
+                        {task.title}
+                      </strong>
                       <TaskClientStateBadge
                         state={task.clientNotificationState}
                       />
