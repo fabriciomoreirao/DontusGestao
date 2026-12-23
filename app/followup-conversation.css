@@ -18,10 +18,15 @@
   color: var(--task-muted, var(--muted));
   font-size: 13px;
 }
+/* O bloco antigo tinha altura fixa da tela e rolagem própria: espremia a conversa, que cortava os
+   comentários sem rolar. Como em Tarefas, quem rola é o painel inteiro. */
 .cs-task-panel .cs-drawer-content {
   display: grid;
+  grid-auto-rows: max-content;
   gap: 16px;
   min-width: 0;
+  height: auto;
+  overflow: visible;
 }
 
 /* "Conferir dados e encaminhar" na coluna lateral: controles empilhados na largura da coluna. */
@@ -173,4 +178,10 @@
   font-weight: 700;
   line-height: 1.25;
   overflow-wrap: anywhere;
+}
+
+/* Editar acompanhamento: o modal abre por cima do detalhe (camada 80 do padrão de Tarefas),
+   e não atrás dele. Os modais de dentro do Editar já ficam em camadas mais altas. */
+.modal-backdrop.cs-manual-backdrop {
+  z-index: 90;
 }

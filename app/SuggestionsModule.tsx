@@ -673,7 +673,7 @@ export default function SuggestionsModule({
             return Boolean(
               await operate(
                 { action: "addSuggestionComment", id: selected.id, body },
-                "Comentário adicionado com sucesso.",
+                "",
               ),
             );
           }}

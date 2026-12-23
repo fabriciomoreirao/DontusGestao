@@ -69,6 +69,7 @@ import {
   RotateCcw,
   Rocket,
   Settings,
+  Tag,
   Smile,
   UploadCloud,
   Trash2,
@@ -460,6 +461,7 @@ export default function TasksModule({
   const [query, setQuery] = useState("");
   const [department, setDepartment] = useState<string>();
   const [priority, setPriority] = useState("");
+  const [taskType, setTaskType] = useState("");
   const [assignee, setAssignee] = useState<string>();
   const [onlyMine, setOnlyMine] = useState(false);
   const [onlyPriority, setOnlyPriority] = useState(false);
@@ -544,6 +546,21 @@ export default function TasksModule({
   )
     ? priority
     : "";
+  // Tarefas transferidas mantêm o tipo do setor de origem, que também precisa aparecer.
+  const typeOptions = module.types.filter(
+    (type) =>
+      type.active &&
+      (!departmentFilter ||
+        type.departmentIds.includes(departmentFilter) ||
+        module.tasks.some(
+          (task) =>
+            task.typeId === type.id &&
+            task.currentDepartmentId === departmentFilter,
+        )),
+  );
+  const typeFilter = typeOptions.some((type) => type.id === taskType)
+    ? taskType
+    : "";
   const assignees = taskAssigneesForDepartment(
     module.collaborators,
     departmentFilter,
@@ -594,6 +611,7 @@ export default function TasksModule({
               task.approverUserId === approvalFilter))) &&
         (!onlyPriority || Boolean(taskPriorityRequest(task.history))) &&
         (!priorityFilter || task.priorityId === priorityFilter) &&
+        (!typeFilter || task.typeId === typeFilter) &&
         (!assigneeFilter || task.assigneeUserId === assigneeFilter) &&
         (clientNotice === "Todos" ||
           task.clientNotificationState === clientNotice) &&
@@ -610,6 +628,7 @@ export default function TasksModule({
     query,
     departmentFilter,
     priorityFilter,
+    typeFilter,
     assigneeFilter,
     clientNotice,
     onlyMine,
@@ -769,6 +788,24 @@ export default function TasksModule({
                 ))}
               </select>
             </label>
+            <label className="task-type-control">
+              <span>
+                <Tag size={17} aria-hidden="true" />
+                Tipo de tarefa
+              </span>
+              <select
+                aria-label="Filtrar por tipo de tarefa"
+                value={typeFilter}
+                onChange={(event) => setTaskType(event.target.value)}
+              >
+                <option value="">Todos os tipos</option>
+                {typeOptions.map((type) => (
+                  <option value={type.id} key={type.id}>
+                    {type.name}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label>
               <span>
                 <UsersRound size={17} aria-hidden="true" />
@@ -890,6 +927,7 @@ export default function TasksModule({
                 setQuery("");
                 setDepartment("");
                 setPriority("");
+                setTaskType("");
                 setAssignee("");
                 setClientNotice("Todos");
                 setOnlyMine(false);
@@ -971,6 +1009,7 @@ export default function TasksModule({
               departmentFilter,
               assigneeFilter,
               priorityFilter,
+              typeFilter,
               onlyMine,
               onlyPriority,
               clientNotice,
@@ -3828,9 +3867,7 @@ function TaskCommentComposer({
               commentHasAttachments: commentFiles.length > 0,
               commentAttachmentCount: commentFiles.length,
             },
-            commentFiles.length
-              ? "Preparando anexos…"
-              : "Comentário registrado.",
+            "",
           );
       if (!result) return;
       if (commentFiles.length) {
@@ -3858,7 +3895,7 @@ function TaskCommentComposer({
         if (
           !(await operate(
             { action: "publishTaskComment", taskId, id: result.id },
-            "Comentário enviado com os anexos.",
+            "",
           ))
         ) {
           setCommentError(

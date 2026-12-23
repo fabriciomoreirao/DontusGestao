@@ -7,7 +7,6 @@ namespace Dontus.Operations.Infrastructure;
 
 internal static class LiaJourneyTimeline
 {
-    internal const int FinalFollowupDays = 3;
     internal static readonly string[] Stages = ["AguardandoKickoff", "KickoffAgendado", "ConfiguracaoInicial", "EmTesteCliente", "EmAjustes", "AguardandoAprovacao", "GoLiveAgendado", "EmProducaoAssistida", "ImplantacaoPrincipalConcluida", "ConfigurandoCRC", "AcompanhamentoFinal", "Concluida"];
     internal static string Normalize(string description, string status, WorkItem? previous = null, ActorContext? actor = null, string? reviewReason = null)
     {
@@ -52,31 +51,25 @@ internal static class LiaJourneyTimeline
         if (field is not null && string.IsNullOrWhiteSpace(Text(detail, field))) detail[field] = now.ToString("O");
         // Re-entering final follow-up starts a fresh observation period.
         if (status == "AcompanhamentoFinal" && previous?.Status != status) detail["finalFollowupStartedAt"] = now.ToString("O");
-        if (status == "ConferenciaFinal" && previous?.Status != status)
+        if (status == "ConferenciaFinal" && previous?.Status != status) detail["finalConferenceSentAt"] = now.ToString("O");
+        // Concluir direto só vale para cards que já existem; um cadastro novo ainda precisa ser uma importação.
+        if (status == "Concluida" && previous is null && !importingCompleted)
+            throw new DomainException("Importe o cliente como concluído para cadastrá-lo nesta etapa.", 409);
+        if (previous?.Status == "Concluida" && status != previous.Status) detail.Remove("completedAt");
+        var reason = reviewReason?.Trim() ?? "";
+        var reviewer = actor is not null && (actor.HasPermission("lia", "approve") || actor.HasPermission("lia", "manage"));
+        // Mover o card é livre; só conta como parecer a decisão de quem tem aprovação (a reprovação exige motivo).
+        var reviewed = previous?.Status == "ConferenciaFinal" && reviewer && (status == "Concluida" || status == "AcompanhamentoFinal" && reason.Length > 0);
+        if (status == "Concluida" && previous is not null && previous.Status != status && !reviewed)
+            foreach (var key in new[] { "finalReviewedAt", "finalReviewedBy", "finalReviewDecision", "finalReviewReason" }) detail.Remove(key);
+        if (reviewed)
         {
-            var started = CsJourneyTimeline.ReadDate(Text(old, "finalFollowupStartedAt"));
-            var today = CsJourneyTimeline.ReadDate(now.ToString("O"))!.Value;
-            if (previous?.Status != "AcompanhamentoFinal" || started is null || today.DayNumber - started.Value.DayNumber < FinalFollowupDays)
-                throw new DomainException($"Mantenha o cliente em Acompanhamento Final por pelo menos {FinalFollowupDays} dias antes de enviar para conferência.", 409);
-            detail["finalConferenceSentAt"] = now.ToString("O");
-        }
-        if (status == "Concluida" && previous?.Status != status && !importingCompleted && previous?.Status != "ConferenciaFinal")
-            throw new DomainException("Envie o cliente para conferência antes de concluir.", 409);
-        if (previous?.Status == "ConferenciaFinal" && status != previous.Status)
-        {
-            if (status is not ("AcompanhamentoFinal" or "Concluida"))
-                throw new DomainException("Aprove a conferência ou reprove para retornar ao acompanhamento final.", 409);
-            if (actor is null || !(actor.HasPermission("lia", "approve") || actor.HasPermission("lia", "manage")))
-                throw new DomainException("A decisão da conferência exige permissão de aprovação da LIA.", 403);
-            var reason = reviewReason?.Trim() ?? "";
-            if (status == "AcompanhamentoFinal" && reason.Length == 0)
-                throw new DomainException("Informe o motivo da reprovação.");
             var decision = status == "Concluida" ? "approved" : "rejected";
             detail["finalReviewedAt"] = now.ToString("O"); detail["finalReviewedBy"] = actor.DisplayName;
             detail["finalReviewDecision"] = decision; detail["finalReviewReason"] = reason;
             var reviews = detail["finalReviews"] as JsonArray ?? new JsonArray();
             if (detail["finalReviews"] is null) detail["finalReviews"] = reviews;
-            reviews.Add(new JsonObject { ["decision"] = decision, ["reason"] = reason, ["at"] = now.ToString("O"), ["author"] = actor.DisplayName });
+            reviews.Add(new JsonObject { ["decision"] = decision, ["reason"] = reason, ["at"] = now.ToString("O"), ["author"] = actor!.DisplayName });
             var history = detail["history"] as JsonArray ?? new JsonArray();
             if (detail["history"] is null) detail["history"] = history;
             history.Add(new JsonObject { ["id"] = Guid.NewGuid().ToString(), ["text"] = decision == "approved" ? "Conferência aprovada. Acompanhamento concluído." : $"Conferência reprovada: {reason}. Cliente devolvido ao acompanhamento final.", ["at"] = now.ToString("O"), ["author"] = actor.DisplayName });

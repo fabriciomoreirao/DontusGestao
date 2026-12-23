@@ -604,11 +604,7 @@ export default function ServiceRequestsModule({
                 },
               ],
             };
-            const result = await update(
-              selected,
-              next,
-              "Comentário registrado no chamado.",
-            );
+            const result = await update(selected, next, "");
             if (result)
               setSelected({
                 ...selected,

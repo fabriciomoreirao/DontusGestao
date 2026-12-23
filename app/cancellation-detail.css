@@ -1,0 +1,231 @@
+/* Detalhe do cancelamento na estrutura de Tarefas (coluna principal e gestão). */
+.cancellation-task-panel .cancellation-card-block {
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--task-line, var(--line));
+  border-radius: 14px;
+  background: var(--task-panel, var(--surface));
+}
+.cancellation-task-panel .cancellation-card-block > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cancellation-task-panel .cancellation-card-block h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--task-ink, var(--ink));
+  font-size: 16px;
+  font-weight: 700;
+}
+.cancellation-task-panel .cancellation-card-block h3 > svg {
+  flex: none;
+  color: var(--task-blue, var(--primary));
+}
+.cancellation-task-panel .cancellation-reason-tag {
+  padding: 4px 12px;
+  border-radius: 999px;
+  color: #b42318;
+  background: color-mix(in srgb, #ef4444 11%, transparent);
+  font-size: 12px;
+  font-weight: 700;
+}
+.theme-dark .cancellation-task-panel .cancellation-reason-tag {
+  color: #fca5a5;
+}
+.cancellation-task-panel .cancellation-notes {
+  margin: 12px 0 0;
+  color: var(--task-ink, var(--ink));
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cancellation-task-panel .cancellation-count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: var(--task-blue, var(--primary));
+  background: color-mix(
+    in srgb,
+    var(--task-blue, var(--primary)) 9%,
+    transparent
+  );
+  font-size: 12px;
+}
+.cancellation-task-panel .cancellation-files-empty {
+  margin: 8px 0 0;
+  color: var(--task-muted, var(--muted));
+  font-size: 13px;
+}
+
+/* Documentos */
+.cancellation-task-panel .cancellation-attach {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+.cancellation-task-panel .cancellation-attach:focus-within {
+  outline: 2px solid var(--task-blue, var(--primary));
+  outline-offset: 2px;
+}
+.cancellation-task-panel .cancellation-attach.is-disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.cancellation-task-panel .cancellation-files > div {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.cancellation-task-panel .cancellation-files article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.cancellation-task-panel .cancellation-files article > a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--task-line, var(--line));
+  border-radius: 10px;
+  color: var(--task-blue, var(--primary));
+  text-decoration: none;
+}
+.cancellation-task-panel .cancellation-files article > a > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.cancellation-task-panel .cancellation-files article b {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cancellation-task-panel .cancellation-files article small {
+  color: var(--task-muted, var(--muted));
+  font-size: 12px;
+}
+.cancellation-task-panel .cancellation-files article > button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid color-mix(in srgb, #ef4444 32%, var(--line));
+  border-radius: 10px;
+  color: #dc3545;
+  background: transparent;
+}
+
+/* Avisos de resultado */
+.cancellation-task-panel .cancellation-outcome h3 {
+  font-size: 15px;
+  font-weight: 700;
+}
+.cancellation-task-panel .cancellation-outcome p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Tratativas */
+.cancellation-task-panel .cancellation-contact-type {
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: var(--task-blue, var(--primary));
+  background: color-mix(
+    in srgb,
+    var(--task-blue, var(--primary)) 10%,
+    transparent
+  );
+  font-size: 11px;
+  font-weight: 700;
+}
+.cancellation-task-panel .task-activity-panel > .cancellation-composer {
+  display: grid;
+  gap: 10px;
+  margin-top: auto;
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--task-line, var(--line));
+}
+.cancellation-task-panel .cancellation-composer > select {
+  justify-self: start;
+  width: auto;
+  min-width: 200px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--task-line, var(--line));
+  border-radius: 10px;
+  color: var(--task-ink, var(--ink));
+  background: var(--task-panel, var(--surface));
+  font-size: 13px;
+}
+.cancellation-task-panel .cancellation-composer > small {
+  color: var(--task-muted, var(--muted));
+  font-size: 12px;
+}
+
+/* Gestão e dados do cliente */
+.cancellation-task-panel .cancellation-owner-save {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  margin-top: 12px;
+}
+.cancellation-task-panel .cancellation-client-data {
+  margin-top: 16px;
+}
+.cancellation-task-panel .cancellation-client-data dl {
+  display: grid;
+  margin: 0;
+}
+.cancellation-task-panel .cancellation-client-data dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--task-line, var(--line));
+}
+.cancellation-task-panel .cancellation-client-data dt {
+  flex: none;
+  color: var(--task-muted, var(--muted));
+  font-size: 13px;
+}
+.cancellation-task-panel .cancellation-client-data dd {
+  margin: 0;
+  color: var(--task-ink, var(--ink));
+  font-size: 13px;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.cancellation-task-panel .task-action-fields input[readonly] {
+  width: 100%;
+  border: 1px solid var(--task-line, var(--line));
+  border-radius: 10px;
+}
+.cancellation-task-panel .task-history-content .task-history {
+  max-height: none !important;
+  overflow: visible !important;
+}
+@media (max-width: 720px) {
+  .cancellation-task-panel .task-actions-panel > header {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+}

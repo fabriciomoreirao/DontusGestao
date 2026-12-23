@@ -20,7 +20,12 @@ export function apiResponse(
       );
     });
   let body = upstream.body;
-  if (body && acceptsGzip && upstream.ok) {
+  // No modo dev (Miniflare) o cabeçalho content-encoding é descartado e o corpo chegaria ao navegador
+  // ainda comprimido, quebrando o JSON. Lá a compressão manual fica desligada.
+  const devServer = Boolean(
+    (import.meta as { env?: { DEV?: boolean } }).env?.DEV,
+  );
+  if (body && acceptsGzip && upstream.ok && !devServer) {
     body = body.pipeThrough(new CompressionStream("gzip"));
     headers.set("content-encoding", "gzip");
   }

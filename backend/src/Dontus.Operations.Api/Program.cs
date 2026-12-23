@@ -116,6 +116,21 @@ app.MapWorkspaceFiles();
 app.MapPublicRecruitment();
 app.MapRecordPages();
 
+// O navegador desistiu da requisição (troca de tela, recarga, atualização automática do front em dev):
+// não há para quem responder. Encerra sem registrar erro nem cair no tratador de falhas.
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next(context);
+    }
+    catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+    {
+        if (!context.Response.HasStarted)
+            context.Response.StatusCode = 499;
+    }
+});
+
 app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
 {
     var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
@@ -2172,12 +2187,13 @@ operations.MapPost("", async (
     {
         if (request is { Action: "updateWorkItem", LightResponse: true, Id: { } lightId, ResponsibleUserId: null })
         {
-            // Edição de um único card (comentário de indicação, atualização/comentário do acompanhamento):
+            // Edição de um único card (comentário de indicação, atualização/comentário do acompanhamento,
+            // interação do lead comercial):
             // devolve só o card alterado. A resposta completa remonta todos os clientes, registros, diário e
             // módulo de CS a cada salvamento, o que deixava o envio lento. Troca de responsável fica de fora
             // porque também altera a agenda.
             var lightItem = await service.GetAuthorizedWorkItemAsync(lightId, actor, cancellationToken);
-            if (lightItem?.Module is "referrals" or "cs")
+            if (lightItem?.Module is "referrals" or "cs" or "commercial")
                 return Results.Ok(new Dictionary<string, object?>
                 {
                     ["ok"] = true,

@@ -160,16 +160,14 @@ public sealed class CommercialAndLiaCommissionTests
     }
 
     [Fact]
-    public async Task Lia_final_followup_cannot_be_skipped_or_backdated_and_finishes_after_three_days()
+    public async Task Lia_can_be_completed_directly_and_final_followup_start_cannot_be_backdated()
     {
         await using var db = Context(); var service = new OperationsService(db); var source = new WorkItem { Module = "lia", RecordType = "Projeto LIA", Title = "Clínica", Status = "ConfigurandoCRC", CreatedBy = "test", Description = "{\"kind\":\"liaJourney\"}" }; db.WorkItems.Add(source); await db.SaveChangesAsync();
-        Assert.Equal(409, (await Assert.ThrowsAsync<DomainException>(() => service.TransitionWorkItemAsync(new(source.Id, "Concluida", source.Version, true, true), Manager))).StatusCode);
-        await service.TransitionWorkItemAsync(new(source.Id, "AcompanhamentoFinal", source.Version, true), Manager);
-        Assert.Equal(409, (await Assert.ThrowsAsync<DomainException>(() => service.TransitionWorkItemAsync(new(source.Id, "Concluida", source.Version, true), Manager))).StatusCode);
+        await service.TransitionWorkItemAsync(new(source.Id, "Concluida", source.Version, true, true), Manager); Assert.Equal("Concluida", source.Status);
+        await service.TransitionWorkItemAsync(new(source.Id, "AcompanhamentoFinal", source.Version, true, true), Manager);
         var detail = JsonNode.Parse(source.Description)!.AsObject(); var started = detail["finalFollowupStartedAt"]!.ToString(); detail["finalFollowupStartedAt"] = "2025-01-01T12:00:00Z";
         await service.UpdateWorkItemAsync(new(source.Id, source.Title, source.Owner, 0, detail.ToJsonString(), null, null, source.Version), Manager);
         Assert.Equal(started, JsonNode.Parse(source.Description)!["finalFollowupStartedAt"]!.ToString());
-        detail = JsonNode.Parse(source.Description)!.AsObject(); detail["finalFollowupStartedAt"] = DateTimeOffset.UtcNow.AddDays(-3).ToString("O"); source.Description = detail.ToJsonString(); await db.SaveChangesAsync();
         await service.TransitionWorkItemAsync(new(source.Id, "ConferenciaFinal", source.Version, true), Manager); Assert.Equal("ConferenciaFinal", source.Status);
         await service.TransitionWorkItemAsync(new(source.Id, "Concluida", source.Version, true), Manager); Assert.Equal("Concluida", source.Status);
     }

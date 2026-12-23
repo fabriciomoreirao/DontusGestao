@@ -2635,7 +2635,7 @@ function DevelopmentDrawer({
               <span className="eyebrow">HISTÓRICO</span>
               <h3>Movimentações da demanda</h3>
             </header>
-            <CommentHistory>
+            <CommentHistory variant="history" label="movimentações">
               {detail.history.length === 0 ? (
                 <p>Nenhuma movimentação registrada.</p>
               ) : (
@@ -3137,8 +3137,8 @@ function DevelopmentDrawerV2({
   const [historyLimit, setHistoryLimit] = useState(8);
   const [evidenceText, setEvidenceText] = useState("");
   const editSectionRef = useRef<HTMLElement | null>(null);
-  const save = (next: DevelopmentData, message: string) =>
-    void onSave(item, stamp(next, message, user.displayName), message);
+  const save = (next: DevelopmentData, message: string, notice = message) =>
+    void onSave(item, stamp(next, message, user.displayName), notice);
   const openEditor = () => {
     const section = editSectionRef.current;
     if (!section) return;
@@ -3348,6 +3348,7 @@ function DevelopmentDrawerV2({
                           ],
                         },
                         "Comentário registrado e disponibilizado aos participantes.",
+                        "",
                       );
                       setComment("");
                     }}

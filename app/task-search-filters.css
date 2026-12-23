@@ -394,3 +394,28 @@
   margin: 0 !important;
   accent-color: var(--primary);
 }
+
+/* Oito filtros: colunas iguais, para nenhum campo sobrar esticado na linha de baixo. */
+.app-shell .content .tasks-module .task-search-filters .task-filter-controls {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+.app-shell .content .tasks-module .task-search-filters .task-filter-controls > * {
+  width: 100% !important;
+  min-width: 0 !important;
+}
+@media (min-width: 1800px) {
+  .app-shell .content .tasks-module .task-search-filters .task-filter-controls {
+    grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 900px) {
+  .app-shell .content .tasks-module .task-search-filters .task-filter-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 560px) {
+  .app-shell .content .tasks-module .task-search-filters .task-filter-controls {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}

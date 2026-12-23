@@ -55,6 +55,11 @@ import "./chat-document-modal-refinements.css";
 import "./indicator-filters.css";
 import "./referral-editor.css";
 import "./followup-conversation.css";
+import "./commercial-lead-detail.css";
+import "./lia-detail.css";
+import "./cancellation-detail.css";
+import "./retention-interactions.css";
+import "./record-detail-modals.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"] });
