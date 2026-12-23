@@ -625,11 +625,12 @@ export function LiaClientForms({
     }
   }
   return (
-    <section className="journey-action-card lia-client-forms">
+    <section
+      className={`journey-action-card lia-client-forms${visibleRequests.length <= 10 ? " is-single-page" : ""}`}
+    >
       <header>
         <div>
           <h3>Formulários do cliente</h3>
-          <p>Perguntas e respostas vinculadas a {clientName}.</p>
         </div>
         <div className="button-row">
           <button
@@ -647,7 +648,7 @@ export function LiaClientForms({
               type="button"
               onClick={() => void open()}
             >
-              <Plus size={15} /> Gerar link de formulário
+              <Plus size={15} /> Gerar link
             </button>
           )}
         </div>
@@ -685,9 +686,7 @@ export function LiaClientForms({
                 <span
                   className={`status-pill ${entry.submittedAt ? "positive" : "warning"}`}
                 >
-                  {entry.submittedAt
-                    ? "Formulário respondido"
-                    : "Formulário não respondido"}
+                  {entry.submittedAt ? "Respondido" : "Não respondido"}
                 </span>
                 <small>Link gerado em {stamp(entry.createdAt)}</small>
                 {entry.submittedAt && (
@@ -698,23 +697,27 @@ export function LiaClientForms({
               </div>
               <div className="button-row">
                 <button
-                  className="secondary-button"
+                  className="icon-button"
                   type="button"
+                  title="Copiar link do formulário"
+                  aria-label={`Copiar link de ${entry.formName}`}
                   onClick={() => void copy(liaFormUrl(entry.token))}
                 >
-                  <Copy size={14} /> Copiar link
+                  <Copy size={16} />
                 </button>
                 <a
-                  className="secondary-button"
+                  className="icon-button"
+                  title="Abrir formulário"
+                  aria-label={`Abrir ${entry.formName}`}
                   href={liaFormUrl(entry.token)}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Abrir formulário <ExternalLink size={14} />
+                  <ExternalLink size={16} />
                 </a>
                 {entry.submittedAt && (
                   <a
-                    className="primary-button"
+                    className="secondary-button"
                     href={`/lia-form-responses/${workItemId}`}
                     target="_blank"
                     rel="noopener noreferrer"

@@ -102,12 +102,20 @@ export default function RecordOptionsMenu({
   );
 }
 
-export function RecordCopyLink({ module, id }: { module: string; id: string }) {
+export function RecordCopyLink({
+  module,
+  id,
+  className = "secondary-button card-copy-link",
+}: {
+  module: string;
+  id: string;
+  className?: string;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
-      className="secondary-button card-copy-link"
+      className={className}
       onClick={async () => {
         await navigator.clipboard.writeText(cardShareUrl(module, id));
         setCopied(true);
@@ -123,9 +131,11 @@ export function RecordContextActions({
   context,
   retention = false,
   customerId,
+  recordLabel = retention ? "Ficha do cliente" : "Ficha do paciente",
 }: {
   context: ReminderContext;
   retention?: boolean;
+  recordLabel?: string;
   customerId?: string | null;
 }) {
   const schedule = (
@@ -159,7 +169,7 @@ export function RecordContextActions({
       </button>
       <button type="button" onClick={() => openClientRecord(context)}>
         <FileUser size={18} />
-        {retention ? "Ficha do cliente" : "Ficha do paciente"}
+        {recordLabel}
       </button>
       {!retention && schedule}
     </>

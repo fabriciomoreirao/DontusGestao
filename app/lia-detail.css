@@ -1,0 +1,184 @@
+/* Detalhe do Acompanhamento LIA na estrutura de Tarefas (cabeçalho, coluna principal e gestão). */
+.app-shell .lia-task-panel .task-ideal-header input.lia-name-edit {
+  width: min(100%, 420px);
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 8px;
+  color: #0f172a !important;
+  background: #fff !important;
+  font: inherit;
+  font-size: 18px;
+}
+.lia-task-panel .lia-whatsapp-copy {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.lia-task-panel .lia-whatsapp-copy .icon-button {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  margin: 0;
+  padding: 6px;
+}
+
+.lia-task-panel .task-detail-main-column > .sale-observation {
+  margin: 0;
+}
+
+/* Blocos da etapa e formulários: mesmo cartão das demais seções do detalhe. */
+.lia-task-panel .task-detail-main-column > .journey-action-card {
+  flex: none;
+  margin: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--task-line, var(--line));
+  border-radius: 14px;
+  background: var(--task-panel, var(--surface));
+  box-shadow: none;
+}
+.lia-task-panel .journey-action-card h3 {
+  margin: 0 0 6px;
+  color: var(--task-ink, var(--ink));
+  font-size: 16px;
+  font-weight: 700;
+}
+.lia-task-panel .journey-action-card p {
+  margin: 0 0 12px;
+  color: var(--task-muted, var(--muted));
+  font-size: 13px;
+  line-height: 1.5;
+}
+.lia-task-panel .journey-action-card label {
+  font-size: 13px;
+}
+.lia-task-panel .inline-add button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  width: auto;
+  min-width: 42px;
+  padding: 0 12px;
+}
+
+.lia-task-panel .inline-add button {
+  font-size: 13px;
+  font-weight: 700;
+}
+.lia-task-panel .check-list label > button {
+  flex: none;
+  margin-left: auto;
+}
+.lia-task-panel .issue-row {
+  margin-top: 8px;
+}
+.lia-task-panel .issue-row b {
+  font-size: 12px;
+}
+
+/* Formulários: uma linha por formulário, com as ações ao lado. */
+.lia-task-panel .lia-client-forms > header {
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.lia-task-panel .lia-client-forms > header h3 {
+  margin: 0;
+}
+.lia-task-panel .lia-client-forms .button-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.lia-task-panel .lia-form-request {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+}
+.lia-task-panel .lia-form-request small {
+  font-size: 12px;
+}
+.lia-task-panel .lia-form-request .button-row > .icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--task-line, var(--line));
+  border-radius: 10px;
+  color: var(--task-ink, var(--ink));
+  background: var(--task-panel, var(--surface));
+}
+/* Até 10 formulários cabem numa página: o seletor de quantidade e a paginação só ocupariam espaço. */
+.app-shell
+  .lia-task-panel
+  .lia-client-forms.is-single-page
+  :is(.record-page-size, .record-pagination) {
+  display: none;
+}
+
+.lia-task-panel .task-activity-panel > [data-comment-composer] {
+  margin-top: auto;
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--task-line, var(--line));
+}
+
+/* Gestão do acompanhamento */
+.lia-task-panel .lia-advance-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  margin-top: 12px;
+}
+.lia-task-panel .lia-side-owner {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--task-line, var(--line));
+}
+.lia-task-panel .lia-side-owner > span {
+  color: var(--task-muted, var(--muted));
+  font-size: 13px;
+}
+.lia-task-panel .lia-side-owner > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.lia-task-panel .lia-side-owner strong {
+  min-width: 0;
+  color: var(--task-ink, var(--ink));
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.lia-task-panel .lia-side-owner .icon-button {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+}
+.lia-task-panel .lia-side-stamp {
+  margin: 14px 0 0;
+  color: var(--task-muted, var(--muted));
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .lia-task-panel .lia-form-request {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

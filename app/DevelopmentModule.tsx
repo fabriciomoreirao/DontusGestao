@@ -5,6 +5,11 @@ import {
   developmentVisibleInPeriod,
   groupDevelopmentBoard,
 } from "@/lib/development-board";
+import {
+  announceTask,
+  cardMovedMessage,
+  versionCompletionNotice,
+} from "@/lib/task-quick-notice";
 import "./development-version-board.css";
 
 import CommentHistory from "@/app/CommentHistory";
@@ -627,7 +632,11 @@ export default function DevelopmentModule({
           developmentVersionId: versionId,
           version: item.version,
         },
-        "Versão do dev board alterada.",
+        cardMovedMessage(
+          item.title,
+          activeReleases.find((entry) => entry.id === versionId)?.title ??
+            "outra versão",
+        ),
       );
       if (!changed || detail.processStage === target) return;
       await operate(
@@ -637,7 +646,7 @@ export default function DevelopmentModule({
           developmentStage: target,
           version: item.version + 1,
         },
-        `Tarefa movida para ${target}.`,
+        cardMovedMessage(item.title, target),
       );
       return;
     }
@@ -657,7 +666,7 @@ export default function DevelopmentModule({
           `Movida para a versão ${release.title} pelo kanban.`,
           user.displayName,
         ),
-        `Demanda movida para a versão ${release.title}.`,
+        cardMovedMessage(item.title, release.title),
       );
       return;
     }
@@ -674,14 +683,14 @@ export default function DevelopmentModule({
           developmentStage: target,
           version: item.version,
         },
-        `Tarefa movida para ${target}.`,
+        cardMovedMessage(item.title, target),
       );
       return;
     }
     await save(
       item,
       stamp(next, `Movida para ${target} pelo kanban.`, user.displayName),
-      `Demanda movida para ${target}.`,
+      cardMovedMessage(item.title, target),
     );
   };
   const open = (item: WorkItem) => {
@@ -844,13 +853,10 @@ export default function DevelopmentModule({
           bugReports: current?.bugReports ?? [],
         }),
       },
-      pending === 0
-        ? "Versão concluída."
-        : pending === 1
-          ? "Versão e 1 tarefa concluídas."
-          : `Versão e ${pending} tarefas concluídas.`,
+      pending === 0 ? "Versão concluída." : "",
     );
     if (result) {
+      if (pending > 0) announceTask(versionCompletionNotice(pending));
       setEditingRelease(null);
       setViewingRelease(null);
     }
@@ -2570,7 +2576,7 @@ function DevelopmentDrawer({
                           "Tarefa assumida no desenvolvimento.",
                           user.displayName,
                         ),
-                        "Tarefa movida para desenvolvimento.",
+                        cardMovedMessage(item.title, "Desenvolvimento"),
                       )
                     }
                   >
@@ -2586,7 +2592,7 @@ function DevelopmentDrawer({
                           "Tarefa movida para correção.",
                           user.displayName,
                         ),
-                        "Tarefa movida para correção.",
+                        cardMovedMessage(item.title, "Correção"),
                       )
                     }
                   >
@@ -2635,7 +2641,7 @@ function DevelopmentDrawer({
               <span className="eyebrow">HISTÓRICO</span>
               <h3>Movimentações da demanda</h3>
             </header>
-            <CommentHistory>
+            <CommentHistory variant="history" label="movimentações">
               {detail.history.length === 0 ? (
                 <p>Nenhuma movimentação registrada.</p>
               ) : (
@@ -3137,8 +3143,8 @@ function DevelopmentDrawerV2({
   const [historyLimit, setHistoryLimit] = useState(8);
   const [evidenceText, setEvidenceText] = useState("");
   const editSectionRef = useRef<HTMLElement | null>(null);
-  const save = (next: DevelopmentData, message: string) =>
-    void onSave(item, stamp(next, message, user.displayName), message);
+  const save = (next: DevelopmentData, message: string, notice = message) =>
+    void onSave(item, stamp(next, message, user.displayName), notice);
   const openEditor = () => {
     const section = editSectionRef.current;
     if (!section) return;
@@ -3348,6 +3354,7 @@ function DevelopmentDrawerV2({
                           ],
                         },
                         "Comentário registrado e disponibilizado aos participantes.",
+                        "",
                       );
                       setComment("");
                     }}
@@ -3443,7 +3450,7 @@ function DevelopmentDrawerV2({
                               ? "Recebida"
                               : detail.triageStage,
                         },
-                        `Tarefa movida para ${event.target.value}.`,
+                        cardMovedMessage(item.title, event.target.value),
                       )
                     }
                   >

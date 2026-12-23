@@ -133,21 +133,26 @@ test("mantém lembretes acima dos detalhes e vinculados aos históricos", async 
 });
 
 test("mantém funções nas vagas, interações estratégicas e histórico pendente", async () => {
-  const [operations, reminders, css] = await Promise.all([
+  const [operations, reminders, css, interactions] = await Promise.all([
     readFile(new URL("../app/OperationsApp.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/RemindersModule.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+    readFile(
+      new URL("../app/EnterpriseInteractions.tsx", import.meta.url),
+      "utf8",
+    ),
   ]);
   assertCode.match(operations, /entry\.catalog === "employeeRole"/);
-  assertCode.match(operations, /function EnterpriseInteractionsModal/);
+  assertCode.match(operations, /<EnterpriseInteractions/);
   const lucideImport =
     operations.match(/import\s*\{([\s\S]*?)\}\s*from "lucide-react"/)?.[1] ??
     "";
   assertCode.match(lucideImport, /\bSend\b/);
   assertCode.doesNotMatch(operations, /createPortal\(drawer, document\.body\)/);
-  assertCode.match(operations, /className="enterprise-interactions-drawer"/);
+  assertCode.match(interactions, /Registrar interação/);
+  assertCode.match(interactions, /Agendar compromisso/);
+  assertCode.match(interactions, /splitEnterpriseHistory\(entries\)/);
   assertCode.match(operations, /createAgendaCommitment/);
-  assertCode.match(operations, /> Interações<\/button>/);
   assertCode.match(reminders, /Histórico pendente/);
   assertCode.match(reminders, /Pendentes em todas as funcionalidades/);
   assertCode.match(
@@ -256,7 +261,10 @@ test("mantém os novos fluxos de CRM, evolução, metas e animações", async ()
     operations,
     /commercialArea === "retention" \? functionality === "CRM Retenção" : functionality !== "CRM Retenção"/,
   );
-  assertCode.match(operations, /<label>\{flow === "crm" \? "Funil" : "Funil selecionado"\}<select/);
+  assertCode.match(
+    operations,
+    /<label>\{flow === "crm" \? "Funil" : "Funil selecionado"\}<select/,
+  );
   assertCode.doesNotMatch(
     operations,
     /<section className="commercial-active-funnel"/,
@@ -530,7 +538,7 @@ test("configura clientes, vincula redes e consolida comentários por ID", async 
   assertCode.match(app, /label: "Comentários"/);
   assertCode.match(app, /label: "Alerta"/);
   assertCode.match(app, /structuredClientEvolutions/);
-  assertCode.match(app, /Comentário registrado na evolução do cliente/);
+  assertCode.match(app, /recordType: "Comentário do cliente"/);
   assertCode.match(domain, /Guid\? StrategicNetworkId/);
   assertCode.match(contracts, /strategic_network_id/);
   assertCode.match(service, /Selecione a rede da conta estratégica/);
@@ -707,7 +715,10 @@ test("mantém ficha, lembretes, desenvolvimento e indicadores integrados", async
   assertCode.match(reminders, /confirmedAt/);
   assertCode.match(reminders, /60 minutos/);
   assertCode.match(reminders, /ReminderDetailModal/);
-  assertCode.doesNotMatch(development, /DevelopmentTriageCompletePortal|TaskTriageDrawer/);
+  assertCode.doesNotMatch(
+    development,
+    /DevelopmentTriageCompletePortal|TaskTriageDrawer/,
+  );
   assertCode.match(development, /aria-label="Versão do dev board"/);
   assertCode.match(development, /searchParams\.delete\("subtask"\)/);
   assertCode.match(journeys, /className="standard-kanban lia-kanban"/);
@@ -781,7 +792,10 @@ test("integra chamados públicos, período selecionável e rolagem do chat", asy
   assertCode.match(screens, /serviceFollowup/);
   assertCode.match(compose, /PUBLIC_SERVICE_REQUESTS_API_KEY/);
   assertCode.match(chat, /messagesRef/);
-  assertCode.match(chat, /syncChatEnd\(messages, followingMessages\.current, false\)/);
+  assertCode.match(
+    chat,
+    /syncChatEnd\(messages, followingMessages\.current, false\)/,
+  );
   assertCode.match(css, /\.enterprise-detail-shell>\.drawer-head/);
   assertCode.match(css, /\.public-service-request-page/);
   assertCode.match(css, /\.external-experience-page/);

@@ -39,7 +39,7 @@ public sealed class LiaJourneyTests
         await service.TransitionWorkItemAsync(new(item.Id, "EmTesteCliente", item.Version, true, true), Editor);
         await service.TransitionWorkItemAsync(new(item.Id, "ConfiguracaoInicial", item.Version, true, true), Editor);
         await Assert.ThrowsAsync<DomainException>(
-            () => service.TransitionWorkItemAsync(new(item.Id, "ConferenciaFinal", item.Version, true, true), Editor));
+            () => service.TransitionWorkItemAsync(new(item.Id, "ConferenciaFinal", item.Version - 1, true, true), Editor));
         Assert.Equal("ConfiguracaoInicial", item.Status);
         Assert.Equal(3, JsonNode.Parse(item.Description)!["history"]!.AsArray().Count);
         Assert.Equal(3, await db.Activities.CountAsync(activity => activity.EntityId == item.Id && activity.Kind == "Status alterado"));
@@ -104,7 +104,7 @@ public sealed class LiaJourneyTests
     }
 
     [Fact]
-    public async Task Completed_import_preserves_start_value_plan_and_does_not_enable_bypassing_final_followup()
+    public async Task Completed_import_preserves_start_value_plan_and_can_be_reopened_and_completed_again()
     {
         await using var db = Context(); var service = new OperationsService(db); db.Users.Add(new AppUser { Email = "ana@test", DisplayName = "Ana", CreatedBy = "tests" }); await db.SaveChangesAsync();
         var detail = Detail(); detail["importedCompleted"] = true;
@@ -112,7 +112,9 @@ public sealed class LiaJourneyTests
         var item = await db.WorkItems.SingleAsync(entry => entry.Id == id); var saved = JsonNode.Parse(item.Description)!;
         Assert.Equal("Concluida", item.Status); Assert.Equal(14990, item.AmountCents); Assert.Equal("2026-10-01", saved["startDate"]!.ToString()); Assert.NotNull(saved["completedAt"]);
         await service.TransitionWorkItemAsync(new(id, "AcompanhamentoFinal", item.Version, true, true), Editor);
-        Assert.Equal(409, (await Assert.ThrowsAsync<DomainException>(() => service.TransitionWorkItemAsync(new(id, "Concluida", item.Version, true, true), Editor))).StatusCode);
+        Assert.Null(JsonNode.Parse(item.Description)!["completedAt"]);
+        await service.TransitionWorkItemAsync(new(id, "Concluida", item.Version, true, true), Editor);
+        Assert.NotNull(JsonNode.Parse(item.Description)!["completedAt"]);
     }
 
     [Theory]
@@ -156,22 +158,18 @@ public sealed class LiaJourneyTests
     }
 
     [Fact]
-    public async Task Final_conference_requires_three_days_then_approval_or_justified_rejection_and_keeps_audit_history()
+    public async Task Conference_and_completion_move_freely_and_only_an_approver_records_a_decision()
     {
-        await using var db = Context(); var service = new OperationsService(db); var detail = Detail(); detail["finalFollowupStartedAt"] = DateTimeOffset.UtcNow.ToString("O");
-        var item = new WorkItem { Module = "lia", RecordType = "Projeto LIA", Title = "Clínica", Owner = "Ana", Status = "AcompanhamentoFinal", Description = detail.ToJsonString(), CreatedBy = "tests" }; db.Add(item); await db.SaveChangesAsync();
-        await Assert.ThrowsAsync<DomainException>(() => service.TransitionWorkItemAsync(new(item.Id, "ConferenciaFinal", item.Version, true, true), Editor));
-        detail["finalFollowupStartedAt"] = DateTimeOffset.UtcNow.AddDays(-3).ToString("O"); item.Description = detail.ToJsonString(); await db.SaveChangesAsync();
-        await Assert.ThrowsAsync<DomainException>(() => service.TransitionWorkItemAsync(new(item.Id, "Concluida", item.Version, true, true), Editor));
-        await service.TransitionWorkItemAsync(new(item.Id, "ConferenciaFinal", item.Version, true), Editor);
-        Assert.NotNull(JsonNode.Parse(item.Description)!["finalConferenceSentAt"]);
+        await using var db = Context(); var service = new OperationsService(db); var detail = Detail();
+        var item = new WorkItem { Module = "lia", RecordType = "Projeto LIA", Title = "Clínica", Owner = "Ana", Status = "EmTesteCliente", Description = detail.ToJsonString(), CreatedBy = "tests" }; db.Add(item); await db.SaveChangesAsync();
         var operatorActor = Editor with { Permissions = [new("lia", true, true, true, false, false)] };
-        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.TransitionWorkItemAsync(new(item.Id, "Concluida", item.Version, true), operatorActor))).StatusCode);
-        await Assert.ThrowsAsync<DomainException>(() => service.TransitionWorkItemAsync(new(item.Id, "AcompanhamentoFinal", item.Version, true), Editor));
+        await service.TransitionWorkItemAsync(new(item.Id, "ConferenciaFinal", item.Version, true, true), operatorActor);
+        Assert.NotNull(JsonNode.Parse(item.Description)!["finalConferenceSentAt"]);
+        await service.TransitionWorkItemAsync(new(item.Id, "Concluida", item.Version, true, true), operatorActor);
+        Assert.Null(JsonNode.Parse(item.Description)!["finalReviewDecision"]);
+        await service.TransitionWorkItemAsync(new(item.Id, "ConferenciaFinal", item.Version, true, true), operatorActor);
         await service.TransitionWorkItemAsync(new(item.Id, "AcompanhamentoFinal", item.Version, true, Reason: "Ajustar configuração"), Editor);
         var rejected = JsonNode.Parse(item.Description)!; Assert.Equal("rejected", rejected["finalReviewDecision"]!.ToString()); Assert.Equal("Ana", rejected["finalReviewedBy"]!.ToString()); Assert.Contains(rejected["history"]!.AsArray(), entry => entry?["text"]?.ToString().Contains("Ajustar configuração") == true);
-        Assert.True(DateTimeOffset.Parse(rejected["finalFollowupStartedAt"]!.ToString()) > DateTimeOffset.UtcNow.AddMinutes(-1));
-        var next = rejected.AsObject(); next["finalFollowupStartedAt"] = DateTimeOffset.UtcNow.AddDays(-3).ToString("O"); item.Description = next.ToJsonString(); await db.SaveChangesAsync();
         await service.TransitionWorkItemAsync(new(item.Id, "ConferenciaFinal", item.Version, true), Editor);
         await service.TransitionWorkItemAsync(new(item.Id, "Concluida", item.Version, true), Editor);
         var approved = JsonNode.Parse(item.Description)!; Assert.Equal("approved", approved["finalReviewDecision"]!.ToString()); Assert.Equal(2, approved["finalReviews"]!.AsArray().Count); Assert.Equal("Concluida", item.Status);

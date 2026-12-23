@@ -1,0 +1,991 @@
+/* Modais de ficha do CRM (retenção e comercial): dados ao lado, registro e histórico juntos. */
+.app-shell .retention-detail-page .retention-detail-grid.rdm-layout {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  align-items: start !important;
+  gap: 16px !important;
+  overflow-y: auto !important;
+}
+.app-shell .retention-detail-page .rdm-layout > .rdm-side {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 0;
+  overflow: visible;
+}
+.app-shell .retention-detail-page .rdm-card {
+  min-width: 0;
+  margin: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.app-shell .retention-detail-page .rdm-card > h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 15px;
+}
+.app-shell .retention-detail-page .rdm-card > h3 > svg {
+  color: var(--primary);
+}
+.rdm-count {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 12px;
+}
+.app-shell .retention-detail-page .rdm-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 12px;
+  margin: 0;
+}
+.app-shell .retention-detail-page .rdm-facts > div {
+  min-width: 0;
+}
+.app-shell .retention-detail-page .rdm-facts dt {
+  margin: 0 0 3px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.app-shell .retention-detail-page .rdm-facts dd {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* Registro (comum aos dois modais) */
+.app-shell .rdm-composer {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+.app-shell .rdm-composer label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+.app-shell .rdm-composer select {
+  width: 100%;
+  min-height: 40px;
+}
+.app-shell .rdm-composer-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 20px;
+}
+.app-shell .rdm-composer-options > label {
+  flex: 1 1 200px;
+}
+.app-shell .rdm-composer-options fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.app-shell .rdm-composer-options legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+.app-shell .rdm-composer-options fieldset > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: 40px;
+}
+.app-shell .rdm-composer-options fieldset label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+/* Histórico: uma linha do tempo na largura toda, sem balões encolhidos. */
+.app-shell .rdm-timeline .shared-comment-rows {
+  display: grid;
+  gap: 10px;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+}
+.app-shell .rdm-timeline .shared-comment-rows > article {
+  width: 100% !important;
+  max-width: 100% !important;
+  gap: 8px !important;
+  padding: 12px 14px !important;
+  border-radius: 12px !important;
+  background: var(--surface) !important;
+  box-shadow: none !important;
+}
+.app-shell .rdm-timeline article > header {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.app-shell .rdm-timeline article > header > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.app-shell .rdm-timeline article > header time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.app-shell .rdm-timeline article > p {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+  font-size: 13.5px;
+}
+.app-shell .rdm-timeline article > footer {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* CRM comercial: duas colunas só onde cabem; abaixo disso tudo empilha. */
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content:has(.commercial-campaign-profile) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-auto-rows: max-content;
+  align-items: start !important;
+  align-content: start;
+  gap: 16px !important;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content:has(.commercial-campaign-profile)
+  > * {
+  grid-column: 1 / -1 !important;
+  grid-row: auto !important;
+  width: auto !important;
+  min-width: 0;
+  margin: 0 !important;
+}
+@media (min-width: 1001px) {
+  .app-shell
+    .content
+    .reference-commercial-modal
+    .commercial-lead-drawer-content:has(.commercial-campaign-profile) {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) !important;
+  }
+  .app-shell
+    .content
+    .reference-commercial-modal
+    .commercial-lead-drawer-content:has(.commercial-campaign-profile)
+    > .commercial-interactions {
+    grid-column: 1 !important;
+    grid-row: 2 / span 2 !important;
+  }
+  .app-shell
+    .content
+    .reference-commercial-modal
+    .commercial-lead-drawer-content:has(.commercial-campaign-profile)
+    > .commercial-campaign-profile {
+    grid-column: 2 !important;
+    grid-row: 2 !important;
+  }
+  .app-shell
+    .content
+    .reference-commercial-modal
+    .commercial-lead-drawer-content:has(.commercial-campaign-profile)
+    > .lead-network-panel {
+    grid-column: 2 !important;
+    grid-row: 3 !important;
+  }
+}
+.app-shell .rdm-activity-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+}
+.app-shell .rdm-activity-header > h3 {
+  margin: 0 !important;
+}
+.app-shell .rdm-activity-header > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+.app-shell .rdm-activity-header select {
+  min-width: 190px;
+  min-height: 38px;
+}
+.app-shell .rdm-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.app-shell .rdm-tabs > button {
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.app-shell .rdm-tabs > button[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+.app-shell .rdm-fields {
+  display: grid;
+  gap: 12px;
+}
+.app-shell .rdm-fields .drawer-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+}
+
+@media (max-width: 800px) {
+  .app-shell .retention-detail-page .rdm-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .app-shell .rdm-activity-header > label,
+  .app-shell .rdm-activity-header select {
+    width: 100%;
+  }
+}
+
+/* modal-theme-polish usa !important dentro de uma camada; só a mesma camada consegue sobrepor. */
+@layer modal-polish {
+  .app-shell .rdm-timeline .shared-comment-rows > article {
+    width: 100% !important;
+    max-width: 100% !important;
+    gap: 6px !important;
+    padding: 12px 14px !important;
+    border-radius: 12px !important;
+    background: var(--surface) !important;
+    box-shadow: none !important;
+  }
+  .app-shell .rdm-timeline .shared-comment-rows > article > p {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
+  }
+  .app-shell .rdm-timeline .shared-comment-rows .comment-text {
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
+  }
+}
+.app-shell .rdm-timeline .comment-content > .comment-text {
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+}
+.app-shell .rdm-timeline article > footer :is(span, small) {
+  font-size: 12px;
+}
+.app-shell .retention-detail-page .rdm-facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.app-shell .retention-detail-page .rdm-facts dd > svg {
+  flex: none;
+}
+.app-shell .retention-detail-page .rdm-layout .rdm-facts dd {
+  display: flex !important;
+  flex-direction: row !important;
+}
+.app-shell .retention-detail-page .retention-detail-grid.rdm-layout {
+  grid-auto-rows: max-content;
+}
+.app-shell .retention-detail-page .rdm-layout > :is(.rdm-side, .rdm-activity) {
+  height: auto !important;
+  min-height: max-content !important;
+  max-height: none !important;
+}
+.app-shell .rdm-activity-header > label {
+  flex-direction: row !important;
+  white-space: nowrap;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  :is(
+    .commercial-campaign-profile > h3,
+    .rdm-activity-header > h3,
+    .lead-network-panel h3
+  ) {
+  font-size: 15px !important;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-campaign-profile
+  > h3
+  > svg {
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 600px) {
+  /* O texto ganha a linha inteira; emoji, anexo e enviar ficam embaixo. */
+  .app-shell .rdm-composer .comment-composer-bar {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-end;
+  }
+  .app-shell
+    .rdm-composer
+    .comment-composer-bar
+    > :not(button, label, .comment-emoji-menu) {
+    order: -1;
+    flex: 1 1 100% !important;
+    width: 100%;
+    min-width: 0;
+  }
+  .app-shell .rdm-composer .comment-emoji-button {
+    margin-right: auto;
+  }
+}
+
+.app-shell .content .rdm-activity-header > label {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+}
+.app-shell .content .rdm-composer .rdm-tabs > button {
+  width: auto !important;
+  min-width: 0 !important;
+  color: var(--muted) !important;
+  background: var(--surface) !important;
+}
+.app-shell .content .rdm-composer .rdm-tabs > button[aria-pressed="true"] {
+  color: #fff !important;
+  background: var(--primary) !important;
+}
+@media (max-width: 600px) {
+  .app-shell .content .rdm-activity-header > label {
+    flex-direction: column !important;
+    align-items: stretch;
+    width: 100%;
+  }
+  .app-shell .content .reference-commercial-modal .commercial-campaign-fields,
+  .app-shell .content .rdm-composer .lead-control-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Retenção: o histórico rola sozinho para o campo de comentário ficar sempre à mão. */
+.app-shell .retention-detail-page .rdm-timeline {
+  max-height: clamp(180px, calc(100dvh - 650px), 420px);
+  overflow-y: auto;
+}
+.app-shell .retention-detail-page .rdm-activity > .rdm-composer {
+  margin: 14px 0 0;
+}
+.app-shell .rdm-composer > h4 {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* Retenção: título e utilitários na primeira linha do cabeçalho, ações da ficha na segunda. */
+@layer modal-polish {
+  .app-shell
+    .content
+    :is(.reference-retention-modal, .reference-commercial-modal)
+    > header.standard-record-header {
+    min-height: 0 !important;
+    padding: 18px !important;
+  }
+  .app-shell
+    .content
+    :is(.reference-retention-modal, .reference-commercial-modal)
+    > header.standard-record-header
+    .reference-record-icon {
+    top: 18px !important;
+    bottom: auto !important;
+    transform: none !important;
+  }
+  .app-shell
+    .content
+    :is(.reference-retention-modal, .reference-commercial-modal)
+    > header.standard-record-header
+    [data-header-heading] {
+    min-height: 56px;
+    width: auto !important;
+    margin-right: 340px !important;
+  }
+  .app-shell
+    .content
+    :is(.reference-retention-modal, .reference-commercial-modal)
+    > header.standard-record-header
+    [data-header-control="copy"] {
+    inset: 24px 200px auto auto !important;
+    transform: none !important;
+    height: 44px !important;
+  }
+  .app-shell
+    .content
+    :is(.reference-retention-modal, .reference-commercial-modal)
+    > header.standard-record-header
+    [data-header-control="options"] {
+    inset: 24px 72px auto auto !important;
+    top: 24px !important;
+  }
+  .app-shell
+    .content
+    :is(.reference-retention-modal, .reference-commercial-modal)
+    > header.standard-record-header
+    [data-header-control="close"] {
+    inset: 26px 18px auto auto !important;
+  }
+  .app-shell
+    .content
+    :is(.reference-retention-modal, .reference-commercial-modal)
+    > header.standard-record-header
+    .rdm-header-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .app-shell
+    .content
+    :is(.reference-retention-modal, .reference-commercial-modal)
+    > header.standard-record-header
+    .rdm-header-toolbar
+    :is(button.secondary-button, summary) {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: auto !important;
+    min-height: 40px !important;
+    margin: 0 !important;
+    padding: 8px 14px !important;
+    border: 0 !important;
+    border-radius: 10px;
+    background: #fff !important;
+    color: #0b4a86 !important;
+    font-size: 13px !important;
+    font-weight: 700;
+  }
+  .app-shell
+    .content
+    :is(.reference-retention-modal, .reference-commercial-modal)
+    > header.standard-record-header
+    .rdm-header-toolbar
+    :is(summary)
+    * {
+    color: #0b4a86 !important;
+  }
+  .app-shell
+    .content
+    :is(.reference-retention-modal, .reference-commercial-modal)
+    > header.standard-record-header
+    .rdm-header-toolbar
+    button.danger-action {
+    margin-left: auto !important;
+    color: #c62828 !important;
+  }
+  @media (max-width: 700px) {
+    .app-shell
+      .content
+      :is(.reference-retention-modal, .reference-commercial-modal)
+      > header.standard-record-header
+      [data-header-heading] {
+      margin-right: 48px !important;
+    }
+    .app-shell
+      .content
+      :is(.reference-retention-modal, .reference-commercial-modal)
+      > header.standard-record-header
+      [data-header-control="close"] {
+      inset: 14px 14px auto auto !important;
+    }
+    .app-shell
+      .content
+      :is(.reference-retention-modal, .reference-commercial-modal)
+      > header.standard-record-header
+      .reference-record-actions {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px !important;
+      margin: 12px 0 0 !important;
+    }
+    .app-shell
+      .content
+      :is(.reference-retention-modal, .reference-commercial-modal)
+      > header.standard-record-header
+      :is([data-header-control="copy"], [data-header-control="options"]) {
+      position: static !important;
+      width: 100% !important;
+    }
+    .app-shell
+      .content
+      :is(.reference-retention-modal, .reference-commercial-modal)
+      > header.standard-record-header
+      .rdm-header-toolbar {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin-top: 8px;
+    }
+    .app-shell
+      .content
+      :is(.reference-retention-modal, .reference-commercial-modal)
+      > header.standard-record-header
+      .rdm-header-toolbar
+      > * {
+      min-width: 0;
+      margin: 0 !important;
+    }
+    .app-shell
+      .content
+      :is(.reference-retention-modal, .reference-commercial-modal)
+      > header.standard-record-header
+      .rdm-header-toolbar
+      :is(button.secondary-button, summary) {
+      width: 100% !important;
+      padding: 8px !important;
+      font-size: 12px !important;
+    }
+  }
+}
+.app-shell .content .retention-detail-page .rdm-layout .rdm-facts dd {
+  flex-wrap: nowrap !important;
+}
+
+/* CRM comercial: resumo em uma faixa, campanha e rede compactas. */
+.rdm-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  > .lead-summary-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  padding: 12px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  > .lead-summary-grid
+  > div {
+  display: flex !important;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  > .lead-summary-grid
+  .record-summary-icon {
+  display: none;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  > .lead-summary-grid
+  :is(span, strong, small) {
+  margin: 0;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  > .lead-summary-grid
+  strong {
+  font-size: 15px;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  .commercial-campaign-profile
+  .commercial-campaign-fields {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 10px !important;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  .lead-network-panel
+  :is(header, .lead-network-controls) {
+  margin: 0 0 10px;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  .lead-network-panel
+  .lead-network-controls {
+  flex-wrap: wrap;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  .lead-network-panel
+  .lead-network-controls
+  > label {
+  flex: 1 1 200px;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  .lead-network-help:empty {
+  display: none;
+}
+.app-shell .content .rdm-composer-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.app-shell .content .rdm-composer .rdm-composer-top > select {
+  width: auto !important;
+  min-width: 180px;
+}
+.app-shell .content .commercial-interactions > .rdm-composer {
+  margin: 14px 0 0;
+}
+@layer modal-polish {
+  .app-shell
+    .content
+    .reference-commercial-modal
+    > header.standard-record-header
+    .rdm-header-toolbar
+    > label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: #fff !important;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .app-shell
+    .content
+    .reference-commercial-modal
+    > header.standard-record-header
+    .rdm-header-toolbar
+    select {
+    min-width: 200px;
+    min-height: 40px;
+    border: 0;
+    border-radius: 10px;
+    background-color: #fff !important;
+    color: #0b4a86 !important;
+    font-weight: 700;
+  }
+  .app-shell
+    .content
+    .reference-commercial-modal
+    > header.standard-record-header
+    .rdm-header-toolbar
+    .record-outcome-actions {
+    display: flex;
+    gap: 8px;
+    margin: 0 0 0 auto !important;
+  }
+  @media (max-width: 700px) {
+    .app-shell
+      .content
+      .reference-commercial-modal
+      > header.standard-record-header
+      .rdm-header-toolbar
+      > * {
+      grid-column: 1 / -1;
+    }
+    .app-shell
+      .content
+      .reference-commercial-modal
+      > header.standard-record-header
+      .rdm-header-toolbar
+      > label {
+      flex-wrap: wrap;
+    }
+    .app-shell
+      .content
+      .reference-commercial-modal
+      > header.standard-record-header
+      .rdm-header-toolbar
+      select,
+    .app-shell
+      .content
+      .reference-commercial-modal
+      > header.standard-record-header
+      .rdm-header-toolbar
+      .record-outcome-actions
+      > button {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+  }
+}
+@media (max-width: 600px) {
+  .app-shell
+    .content
+    .reference-commercial-modal
+    .commercial-lead-drawer-content
+    > .lead-summary-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px !important;
+  }
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  > .lead-summary-grid
+  > div {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  > .lead-summary-grid {
+  padding: 12px 18px !important;
+  border: 1px solid var(--line) !important;
+  background: var(--surface) !important;
+}
+@media (min-width: 701px) {
+  .app-shell
+    .content
+    .reference-commercial-modal
+    > header
+    .rdm-header-toolbar
+    > label {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    white-space: nowrap;
+  }
+}
+/* record-header.css posiciona Ganho/Perdido de forma absoluta; aqui eles entram na segunda linha. */
+@layer modal-polish {
+  .app-shell
+    .content
+    .reference-commercial-modal
+    > header.standard-record-header
+    .rdm-header-toolbar
+    .record-outcome-actions {
+    position: static !important;
+    inset: auto !important;
+    transform: none !important;
+  }
+}
+@media (max-width: 1000px) {
+  .app-shell
+    .content
+    .reference-commercial-modal
+    .commercial-lead-drawer-content
+    > .commercial-interactions {
+    order: 1;
+  }
+  .app-shell
+    .content
+    .reference-commercial-modal
+    .commercial-lead-drawer-content
+    > :is(.commercial-campaign-profile, .lead-network-panel) {
+    order: 2;
+  }
+}
+@layer modal-polish {
+  @media (max-width: 700px) {
+    .app-shell
+      .content
+      .reference-commercial-modal
+      > header.standard-record-header
+      .rdm-header-toolbar
+      .record-outcome-actions {
+      width: 100%;
+      margin: 0 !important;
+    }
+    .app-shell
+      .content
+      .reference-commercial-modal
+      > header.standard-record-header
+      .rdm-header-toolbar
+      .record-outcome-actions
+      > button {
+      width: auto !important;
+    }
+  }
+}
+
+/* CRM comercial: cabeçalho em uma linha e menu de três pontos no canto do resumo. */
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  > .lead-summary-grid {
+  position: relative;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto !important;
+  overflow: visible;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  > .lead-summary-grid
+  > .record-options-menu {
+  align-self: center;
+  justify-self: end;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  > .lead-summary-grid
+  > .record-options-menu
+  > summary {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--primary);
+  cursor: pointer;
+}
+.app-shell
+  .content
+  .reference-commercial-modal
+  .commercial-lead-drawer-content
+  > .lead-summary-grid
+  > .record-options-menu
+  > summary
+  > span {
+  display: none;
+}
+@media (max-width: 600px) {
+  .app-shell
+    .content
+    .reference-commercial-modal
+    .commercial-lead-drawer-content
+    > .lead-summary-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .app-shell
+    .content
+    .reference-commercial-modal
+    .commercial-lead-drawer-content
+    > .lead-summary-grid
+    > .record-options-menu {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+  }
+}
+@layer modal-polish {
+  @media (min-width: 1101px) {
+    .app-shell
+      .content
+      .reference-commercial-modal
+      > header.standard-record-header
+      [data-header-heading] {
+      margin-right: 660px !important;
+    }
+    .app-shell
+      .content
+      .reference-commercial-modal
+      > header.standard-record-header
+      [data-header-control="copy"] {
+      inset: 30px 74px auto auto !important;
+    }
+    .app-shell
+      .content
+      .reference-commercial-modal
+      > header.standard-record-header
+      [data-header-control="close"] {
+      inset: 32px 18px auto auto !important;
+    }
+    .app-shell
+      .content
+      .reference-commercial-modal
+      > header.standard-record-header
+      .rdm-header-toolbar {
+      position: absolute;
+      top: 30px;
+      right: 216px;
+      flex-wrap: nowrap;
+      margin: 0;
+    }
+  }
+}

@@ -1837,13 +1837,14 @@ html:has(.app-shell .task-reference-overlay.task-detail-overlay) {
 .comment-input-field.is-chat-composer .comment-composer-bar {
   position: relative;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 44px;
+  /* Mesma ordem do campo de Tarefas: texto (com o B), emoji, anexo e enviar. */
+  grid-template-columns: minmax(0, 1fr) 40px 40px 44px;
   gap: 9px;
   align-items: end;
   width: 100%;
 }
 .comment-input-field.is-chat-composer .comment-editor {
-  grid-column: 2;
+  grid-column: 1;
   grid-row: 1;
   min-width: 0;
 }
@@ -1856,7 +1857,7 @@ html:has(.app-shell .task-reference-overlay.task-detail-overlay) {
   field-sizing: content;
   overflow-y: auto;
   width: 100%;
-  padding: 10px 76px 10px 12px !important;
+  padding: 10px 44px 10px 12px !important;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
@@ -1868,27 +1869,29 @@ html:has(.app-shell .task-reference-overlay.task-detail-overlay) {
 .comment-input-field.is-chat-composer .comment-bold-button {
   top: auto;
   bottom: 5px;
-  right: 35px;
+  right: 8px;
 }
 .comment-input-field.is-chat-composer .comment-paperclip {
-  position: absolute;
-  right: 58px;
-  bottom: 5px;
+  position: relative;
+  grid-column: 3;
+  grid-row: 1;
   display: grid !important;
   place-items: center;
-  width: 28px;
-  min-width: 28px;
-  height: 30px;
-  min-height: 30px;
-  padding: 4px;
-  border: 0;
-  background: transparent;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
   color: var(--ink);
+  cursor: pointer;
 }
 .comment-input-field.is-chat-composer .comment-emoji-button {
   display: grid;
   place-items: center;
-  grid-column: 1;
+  grid-column: 2;
   grid-row: 1;
   width: 40px;
   min-width: 40px;
@@ -1903,7 +1906,7 @@ html:has(.app-shell .task-reference-overlay.task-detail-overlay) {
 .comment-input-field.is-chat-composer .comment-send-button {
   display: grid;
   place-items: center;
-  grid-column: 3;
+  grid-column: 4;
   grid-row: 1;
   width: 44px;
   min-width: 44px;
@@ -1917,7 +1920,7 @@ html:has(.app-shell .task-reference-overlay.task-detail-overlay) {
 }
 .comment-input-field.is-chat-composer .comment-emoji-menu {
   position: absolute;
-  left: 0;
+  right: 0;
   bottom: 48px;
   z-index: 30;
   display: flex;

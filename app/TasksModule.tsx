@@ -1,4 +1,5 @@
 "use client";
+import { cardMovedMessage } from "@/lib/task-quick-notice";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import { taskVisibleInPeriod } from "@/lib/task-visibility";
 import PaginatedItems from "@/app/PaginatedItems";
@@ -69,6 +70,7 @@ import {
   RotateCcw,
   Rocket,
   Settings,
+  Tag,
   Smile,
   UploadCloud,
   Trash2,
@@ -460,6 +462,7 @@ export default function TasksModule({
   const [query, setQuery] = useState("");
   const [department, setDepartment] = useState<string>();
   const [priority, setPriority] = useState("");
+  const [taskType, setTaskType] = useState("");
   const [assignee, setAssignee] = useState<string>();
   const [onlyMine, setOnlyMine] = useState(false);
   const [onlyPriority, setOnlyPriority] = useState(false);
@@ -544,6 +547,21 @@ export default function TasksModule({
   )
     ? priority
     : "";
+  // Tarefas transferidas mantêm o tipo do setor de origem, que também precisa aparecer.
+  const typeOptions = module.types.filter(
+    (type) =>
+      type.active &&
+      (!departmentFilter ||
+        type.departmentIds.includes(departmentFilter) ||
+        module.tasks.some(
+          (task) =>
+            task.typeId === type.id &&
+            task.currentDepartmentId === departmentFilter,
+        )),
+  );
+  const typeFilter = typeOptions.some((type) => type.id === taskType)
+    ? taskType
+    : "";
   const assignees = taskAssigneesForDepartment(
     module.collaborators,
     departmentFilter,
@@ -594,6 +612,7 @@ export default function TasksModule({
               task.approverUserId === approvalFilter))) &&
         (!onlyPriority || Boolean(taskPriorityRequest(task.history))) &&
         (!priorityFilter || task.priorityId === priorityFilter) &&
+        (!typeFilter || task.typeId === typeFilter) &&
         (!assigneeFilter || task.assigneeUserId === assigneeFilter) &&
         (clientNotice === "Todos" ||
           task.clientNotificationState === clientNotice) &&
@@ -610,6 +629,7 @@ export default function TasksModule({
     query,
     departmentFilter,
     priorityFilter,
+    typeFilter,
     assigneeFilter,
     clientNotice,
     onlyMine,
@@ -676,7 +696,7 @@ export default function TasksModule({
           justification,
           version: task.version,
         },
-        "Tarefa movida para " + target.name + ".",
+        cardMovedMessage(task.title, target.name),
       );
       if (result) setLastMovedTaskId(task.id);
     } finally {
@@ -765,6 +785,24 @@ export default function TasksModule({
                 {availableDepartments.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="task-type-control">
+              <span>
+                <Tag size={17} aria-hidden="true" />
+                Tipo de tarefa
+              </span>
+              <select
+                aria-label="Filtrar por tipo de tarefa"
+                value={typeFilter}
+                onChange={(event) => setTaskType(event.target.value)}
+              >
+                <option value="">Todos os tipos</option>
+                {typeOptions.map((type) => (
+                  <option value={type.id} key={type.id}>
+                    {type.name}
                   </option>
                 ))}
               </select>
@@ -890,6 +928,7 @@ export default function TasksModule({
                 setQuery("");
                 setDepartment("");
                 setPriority("");
+                setTaskType("");
                 setAssignee("");
                 setClientNotice("Todos");
                 setOnlyMine(false);
@@ -971,6 +1010,7 @@ export default function TasksModule({
               departmentFilter,
               assigneeFilter,
               priorityFilter,
+              typeFilter,
               onlyMine,
               onlyPriority,
               clientNotice,
@@ -2990,7 +3030,12 @@ export function TaskDetail({
                           {h.actorName} · {dt(h.createdAt)}
                         </small>
                         {h.justification && (
-                          <p>Justificativa: {h.justification}</p>
+                          <p>
+                            {h.eventType === "client_communication"
+                              ? "Orientação"
+                              : "Justificativa"}
+                            : {h.justification}
+                          </p>
                         )}
                       </div>
                     </article>
@@ -3150,7 +3195,8 @@ export function TaskDetail({
                           taskId: task.id,
                           version: task.version,
                         },
-                        "Aviso de prioridade enviado ao responsável, aprovador e coordenadores do setor.",
+                        // Sem aviso para quem pediu: o quadro passa a sinalizar a prioridade.
+                        "",
                       )
                     }
                   >
@@ -3321,17 +3367,24 @@ export function TaskDetail({
                       const justification = target?.requiresJustification
                         ? window.prompt("Justificativa obrigatória:")
                         : "";
-                      if (!target?.requiresJustification || justification)
-                        await operate(
-                          {
-                            action: "changeTaskStatus",
-                            taskId: task.id,
-                            statusId: e.target.value,
-                            justification,
-                            version: task.version,
-                          },
-                          "Status atualizado.",
-                        );
+                      if (target?.requiresJustification && !justification)
+                        return;
+                      const result = await operate(
+                        {
+                          action: "changeTaskStatus",
+                          taskId: task.id,
+                          statusId: e.target.value,
+                          justification,
+                          version: task.version,
+                        },
+                        "Status atualizado.",
+                      );
+                      if (
+                        result &&
+                        target?.isFinal &&
+                        !/cancel/i.test(target.name)
+                      )
+                        onClose();
                     }}
                   >
                     {availableStatuses.map((s) => (
@@ -3406,8 +3459,8 @@ export function TaskDetail({
                     className="task-complete-button"
                     type="button"
                     disabled={busy}
-                    onClick={() =>
-                      void operate(
+                    onClick={async () => {
+                      const result = await operate(
                         {
                           action: "changeTaskStatus",
                           taskId: task.id,
@@ -3420,8 +3473,9 @@ export function TaskDetail({
                         directComplete
                           ? "Tarefa concluída com sucesso."
                           : "Tarefa aprovada e concluída com sucesso.",
-                      )
-                    }
+                      );
+                      if (result) onClose();
+                    }}
                   >
                     <CheckCircle2 size={17} />{" "}
                     {directComplete ? "Concluir tarefa" : "Aprovar e concluir"}
@@ -3828,9 +3882,7 @@ function TaskCommentComposer({
               commentHasAttachments: commentFiles.length > 0,
               commentAttachmentCount: commentFiles.length,
             },
-            commentFiles.length
-              ? "Preparando anexos…"
-              : "Comentário registrado.",
+            "",
           );
       if (!result) return;
       if (commentFiles.length) {
@@ -3858,7 +3910,7 @@ function TaskCommentComposer({
         if (
           !(await operate(
             { action: "publishTaskComment", taskId, id: result.id },
-            "Comentário enviado com os anexos.",
+            "",
           ))
         ) {
           setCommentError(

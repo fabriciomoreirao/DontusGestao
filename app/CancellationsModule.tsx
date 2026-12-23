@@ -1,4 +1,5 @@
 "use client";
+import { cardMovedMessage } from "@/lib/task-quick-notice";
 import {
   buildCancellationStages,
   cancellationStageLabel,
@@ -12,7 +13,12 @@ import { workspaceFileUrl } from "@/lib/workspace-upload";
 
 import CustomerSelect from "@/app/CustomerSelect";
 
-import CommentHistory from "@/app/CommentHistory";
+import RecordOptionsMenu, {
+  RecordContextActions,
+  RecordCopyLink,
+} from "@/app/RecordOptionsMenu";
+import { commentTime } from "@/lib/comment-time";
+import { splitCancellationHistory } from "@/lib/cancellation-history";
 import PhoneLink, { PhoneInput } from "@/app/PhoneLink";
 import { cancellationMonthlyCents } from "@/lib/cancellation-finance";
 import { parseMoneyInput } from "@/lib/money";
@@ -31,6 +37,12 @@ import { useReminderFilter } from "@/app/ReminderFilters";
 
 import {
   AlertTriangle,
+  ChevronDown,
+  History,
+  Layers,
+  Paperclip,
+  Phone,
+  UserRoundX,
   ArrowRight,
   BarChart3,
   CalendarDays,
@@ -75,7 +87,6 @@ import {
   CANCELLATION_MIN_DATE,
   cancellationDate,
   cancellationDateError,
-  cancellationDateTime,
   cancellationMonthLabel,
   cancellationPhoneError,
 } from "@/lib/cancellation-dates";
@@ -200,7 +211,6 @@ const ROUTE_LABELS: Record<CancellationRoute, string> = {
 const today = () => new Date().toISOString().slice(0, 10);
 const monthLabel = cancellationMonthLabel;
 const date = cancellationDate;
-const dateTime = cancellationDateTime;
 const money = (cents: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
     cents / 100,
@@ -593,7 +603,10 @@ export default function CancellationsModule({
         confirmed: true,
         boardMove: true,
       },
-      `Cancelamento movido para ${cancellationStageLabel(next)}.`,
+      cardMovedMessage(
+        item.customer_name || item.title,
+        cancellationStageLabel(next),
+      ),
     );
     if (moved) {
       const detail = parse(
@@ -1364,12 +1377,8 @@ export default function CancellationsModule({
           canEdit={canEdit}
           onClose={() => setSelected(null)}
           onMove={(next) => move(selected, next)}
-          onSave={async (detail) => {
-            const result = await saveDetail(
-              selected,
-              detail,
-              "Cancelamento atualizado.",
-            );
+          onSave={async (detail, success = "Cancelamento atualizado.") => {
+            const result = await saveDetail(selected, detail, success);
             if (result)
               setSelected({
                 ...selected,
@@ -2131,6 +2140,16 @@ export function CancellationEntryModal({
   );
 }
 
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
+
+/** Detalhe do cancelamento na mesma estrutura do detalhe de Tarefas. */
 function CancellationDrawer({
   item,
   detail,
@@ -2157,7 +2176,7 @@ function CancellationDrawer({
   canEdit: boolean;
   onClose: () => void;
   onMove: (stage: string) => Promise<void>;
-  onSave: (detail: CancellationDetail) => Promise<boolean>;
+  onSave: (detail: CancellationDetail, success?: string) => Promise<boolean>;
   onConverted: () => void | Promise<void>;
   onCancelled: () => Promise<void>;
   onCreateTask?: () => void;
@@ -2171,8 +2190,10 @@ function CancellationDrawer({
     () => setReversalOwner(cancellationReversalOwner(detail, item.owner)),
     [detail.reversalOwner, item.owner],
   );
-  const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
   const [attachmentError, setAttachmentError] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [treatmentLimit, setTreatmentLimit] = useState(5);
+  const [historyLimit, setHistoryLimit] = useState(5);
   const communicationTypes = catalogs
     .filter(
       (entry) =>
@@ -2181,19 +2202,22 @@ function CancellationDrawer({
     .map((entry) => entry.name);
   const addComment = async () => {
     if (!comment.trim() || !commentType) return;
-    const saved = await onSave({
-      ...detail,
-      history: [
-        ...detail.history,
-        {
-          id: createLocalId(),
-          type: commentType,
-          text: comment,
-          at: new Date().toISOString(),
-          author: currentUser.displayName,
-        },
-      ],
-    });
+    const saved = await onSave(
+      {
+        ...detail,
+        history: [
+          ...detail.history,
+          {
+            id: createLocalId(),
+            type: commentType,
+            text: comment,
+            at: new Date().toISOString(),
+            author: currentUser.displayName,
+          },
+        ],
+      },
+      "",
+    );
     if (saved) {
       setComment("");
       setCommentType("");
@@ -2235,8 +2259,7 @@ function CancellationDrawer({
           },
         ],
       });
-      if (saved) setAttachmentFiles([]);
-      else
+      if (!saved)
         setAttachmentError(
           "Não foi possível salvar os arquivos. Selecione novamente para tentar outra vez.",
         );
@@ -2246,351 +2269,540 @@ function CancellationDrawer({
       );
     }
   };
+  const currentOwner = cancellationReversalOwner(detail, item.owner);
+  const reason = cancellationReasonLabel(detail, catalogs);
+  const { treatments, history } = splitCancellationHistory(detail.history);
+  const visibleTreatments = treatments.slice(-treatmentLimit);
+  const linkedTask = (entry: CancellationDetail["history"][number]) =>
+    entry.taskId ? (
+      <a
+        className="cancellation-linked-task"
+        href={`/?mod=tasks&task=${encodeURIComponent(entry.taskId)}`}
+      >
+        <ClipboardPlus size={14} /> Abrir tarefa{" "}
+        {entry.taskProtocol || "vinculada"}
+        <ExternalLink size={13} />
+      </a>
+    ) : null;
   return (
     <div
-      className="drawer-backdrop"
+      className="task-overlay task-side-overlay task-detail-overlay task-reference-overlay task-detail-workspace task-modern-reference"
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
-      <aside
-        className="journey-drawer cancellation-drawer"
-        onMouseDown={(event) => event.stopPropagation()}
+      <div
+        className="task-modal wide task-side-panel cancellation-task-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Cancelamento de ${detail.customerName || item.title}`}
+        data-reminder-enhanced="true"
+        data-detail-enhancement="disabled"
+        data-reminder-source-module="cancellations"
+        data-reminder-source-entity-id={item.id}
+        data-reminder-source-client-id={detail.clientId}
+        data-reminder-source-customer-name={detail.customerName || item.title}
+        data-reminder-source-title={item.title}
       >
-        <header data-card-detail-id={item.id}>
-          <div className="cancellation-record-heading">
-            <div className="cancellation-title-line">
-              <h2>{detail.customerName || item.title}</h2>
-              {detail.protocol && (
-                <span className="cancellation-protocol">
-                  <FileText size={14} /> Protocolo{" "}
-                  <strong>{detail.protocol}</strong>
-                </span>
-              )}
-            </div>
-            <p>
-              {cancellationReasonLabel(detail, catalogs) ||
-                "Motivo não informado"}{" "}
-              · {money(detail.monthlyValueCents)}/mês
-            </p>
-            <span className="eyebrow cancellation-client-code">
-              Cancelamento · ID {detail.clientId}
+        <header className="task-ideal-header" data-layout-owned="task">
+          <div className="task-ideal-title">
+            <span className="task-reference-title-icon">
+              <UserRoundX size={24} />
             </span>
+            <div>
+              <span className="eyebrow">CANCELAMENTO</span>
+              <h2>{detail.customerName || item.title}</h2>
+              <div className="task-header-meta-line">
+                <span className="task-title-accessories">
+                  <span className="task-current-status">
+                    <i />
+                    {cancellationStageLabel(item.status)}
+                  </span>
+                </span>
+                <p className="task-detail-subtitle">
+                  {detail.protocol ? `Protocolo ${detail.protocol} · ` : ""}ID{" "}
+                  {detail.clientId}
+                </p>
+              </div>
+            </div>
           </div>
-          <div
-            className="detail-header-actions cancellation-header-actions"
-            role="group"
-            aria-label="Ações do cancelamento"
+          <RecordCopyLink
+            module="cancellations"
+            id={item.id}
+            className="copy-task-link card-copy-link"
+          />
+          <button
+            type="button"
+            className="task-ideal-close"
+            aria-label="Fechar"
+            onClick={onClose}
           >
-            {onCreateTask && (
-              <button
-                type="button"
-                className="cancellation-create-task-button"
-                disabled={busy}
-                onClick={onCreateTask}
-              >
-                <ClipboardPlus size={15} /> Criar tarefa
-              </button>
-            )}
-          </div>
-          <button className="icon-button" aria-label="Fechar" onClick={onClose}>
-            <X />
+            <X size={21} />
           </button>
         </header>
-        <div className="journey-drawer-body">
-          <section className="cancellation-detail-grid">
-            {detail.protocol && (
-              <div>
-                <small>Protocolo de cancelamento</small>
-                <strong>{detail.protocol}</strong>
+        <div className="task-modal-body">
+          <div className="task-detail-layout">
+            <main className="task-detail-main-column">
+              <div className="task-content-card">
+                <dl
+                  className="task-overview-strip"
+                  aria-label="Resumo do cancelamento"
+                >
+                  <div>
+                    <dt>
+                      <CircleDollarSign size={18} /> Mensalidade
+                    </dt>
+                    <dd>{money(detail.monthlyValueCents)}</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <Layers size={18} /> Plano
+                    </dt>
+                    <dd>{detail.plan || "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <CalendarDays size={18} /> Solicitação
+                    </dt>
+                    <dd>{date(detail.requestDate)}</dd>
+                  </div>
+                  <div title="Telefone da solicitação">
+                    <dt>
+                      <Phone size={18} /> Telefone
+                    </dt>
+                    <dd>
+                      <PhoneLink phone={detail.requesterPhone || "—"} />
+                    </dd>
+                  </div>
+                </dl>
               </div>
-            )}
-            <div>
-              <small>Solicitação</small>
-              <strong>{date(detail.requestDate)}</strong>
-            </div>
-            <div>
-              <small>Adesão</small>
-              <strong>{date(detail.adhesionDate)}</strong>
-            </div>
-            <div>
-              <small>Permanência</small>
-              <strong>{detail.stayRange || "—"}</strong>
-            </div>
-            <div>
-              <small>Plano</small>
-              <strong>{detail.plan || "—"}</strong>
-            </div>
-            <div>
-              <small>Vendedor</small>
-              <strong>{detail.seller || "—"}</strong>
-            </div>
-            <div>
-              <small>Responsável CS</small>
-              <strong>{detail.csOwner || "—"}</strong>
-            </div>
-            <div>
-              <small>Responsável pela reversão</small>
-              <strong>
-                {cancellationReversalOwner(detail, item.owner) ||
-                  "Não informado"}
-              </strong>
-            </div>
-            <div>
-              <small>Telefone da solicitação</small>
-              <strong>
-                <PhoneLink phone={detail.requesterPhone || "—"} />
-              </strong>
-            </div>
-          </section>
-          <section className="journey-action-card">
-            <h3>Resumo da solicitação</h3>
-            <p>{detail.notes || "Nenhuma observação informada."}</p>
-          </section>
-          <section className="journey-action-card cancellation-attachments">
-            <h3>
-              <FileText size={16} /> Documentos anexados
-            </h3>
-            {detail.attachments.length ? (
-              <div
-                className={
-                  detail.attachments.length > 1 ? "multiple" : "single"
-                }
-              >
-                {detail.attachments.map((file) => (
-                  <article data-reminder-entity-id={file.id} key={file.id}>
-                    <a
-                      href={file.dataUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        openFile({
-                          name: file.name,
-                          type: file.contentType,
-                          size: file.sizeBytes,
-                          dataUrl: file.dataUrl,
-                        });
-                      }}
+              {item.status === "Convertido" && canEdit && (
+                <section className="cancellation-outcome converted">
+                  <RotateCcw />
+                  <div>
+                    <h3>Cliente decidiu permanecer</h3>
+                    <p>
+                      O responsável do acompanhamento foi avisado e o processo
+                      normal foi mantido. Use o encaminhamento somente se
+                      precisar reiniciar outro onboarding.
+                    </p>
+                  </div>
+                  <button
+                    className="primary-button"
+                    disabled={busy || Boolean(detail.actionCompletedAt)}
+                    onClick={() => void onConverted()}
+                  >
+                    <ArrowRight size={15} />
+                    {detail.actionCompletedAt
+                      ? "Encaminhado"
+                      : "Iniciar outro onboarding"}
+                  </button>
+                </section>
+              )}
+              {item.status === "Não convertido" && (
+                <section className="cancellation-outcome lost">
+                  <AlertTriangle />
+                  <div>
+                    <h3>Aguardando conferência</h3>
+                    <p>
+                      O acompanhamento foi enviado automaticamente para a
+                      coordenação. A aprovação moverá o cliente para Cancelados.
+                    </p>
+                  </div>
+                </section>
+              )}
+
+              <section className="cancellation-card-block">
+                <header>
+                  <h3>
+                    <FileText size={18} /> Resumo da solicitação
+                  </h3>
+                  <span className="cancellation-reason-tag">
+                    {reason || "Motivo não informado"}
+                  </span>
+                </header>
+                <p className="cancellation-notes">
+                  {detail.notes || "Nenhuma observação informada."}
+                </p>
+              </section>
+              <section className="cancellation-card-block cancellation-files">
+                <header>
+                  <h3>
+                    <Paperclip size={18} /> Documentos anexados{" "}
+                    <span className="cancellation-count">
+                      {detail.attachments.length}
+                    </span>
+                  </h3>
+                  {canEdit && (
+                    <label
+                      className={`secondary-button cancellation-attach${busy ? " is-disabled" : ""}`}
+                      title="Até 10 arquivos de 5 MB cada"
                     >
-                      <FileText size={14} />
-                      <span>
-                        <b>{file.name}</b>
-                        <small>
-                          {Math.max(1, Math.round(file.sizeBytes / 1024))} KB ·{" "}
-                          {file.uploadedBy}
+                      <Plus size={15} /> Anexar
+                      <input
+                        type="file"
+                        multiple
+                        className="sr-only"
+                        aria-label="Anexar documentos (até 10 arquivos de 5 MB cada)"
+                        disabled={busy}
+                        onChange={(event) => {
+                          const files = Array.from(
+                            event.currentTarget.files ?? [],
+                          );
+                          event.currentTarget.value = "";
+                          void addAttachments(files);
+                        }}
+                      />
+                    </label>
+                  )}
+                </header>
+                {detail.attachments.length ? (
+                  <div
+                    className={
+                      detail.attachments.length > 1 ? "multiple" : "single"
+                    }
+                  >
+                    {detail.attachments.map((file) => (
+                      <article data-reminder-entity-id={file.id} key={file.id}>
+                        <a
+                          href={file.dataUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(event) => {
+                            event.preventDefault();
+                            openFile({
+                              name: file.name,
+                              type: file.contentType,
+                              size: file.sizeBytes,
+                              dataUrl: file.dataUrl,
+                            });
+                          }}
+                        >
+                          <FileText size={14} />
+                          <span>
+                            <b>{file.name}</b>
+                            <small>
+                              {Math.max(1, Math.round(file.sizeBytes / 1024))}{" "}
+                              KB · {file.uploadedBy}
+                            </small>
+                          </span>
+                          <ExternalLink size={13} />
+                        </a>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void onSave({
+                                ...detail,
+                                attachments: detail.attachments.filter(
+                                  (entry) => entry.id !== file.id,
+                                ),
+                              })
+                            }
+                            aria-label={`Excluir ${file.name}`}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="cancellation-files-empty">
+                    Nenhum documento anexado.
+                  </p>
+                )}
+
+                {attachmentError && (
+                  <p className="form-error" role="alert">
+                    {attachmentError}
+                  </p>
+                )}
+              </section>
+              <section className="task-conversation-card">
+                <div
+                  className="task-activity-tabs"
+                  role="tablist"
+                  aria-label="Atividade do cancelamento"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!historyOpen}
+                    onClick={() => setHistoryOpen(false)}
+                  >
+                    <MessageSquareText size={18} /> Tratativas{" "}
+                    <span>{treatments.length}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={historyOpen}
+                    onClick={() => setHistoryOpen(true)}
+                  >
+                    <History size={18} /> Histórico{" "}
+                    <span>{history.length}</span>
+                  </button>
+                </div>
+                <div
+                  className="task-activity-panel"
+                  role="tabpanel"
+                  hidden={historyOpen}
+                >
+                  <div className="task-comments">
+                    {treatments.length > treatmentLimit && (
+                      <button
+                        type="button"
+                        className="task-older-messages"
+                        onClick={() => setTreatmentLimit((value) => value + 10)}
+                      >
+                        <History size={15} /> Ver mensagens anteriores (
+                        {treatments.length - treatmentLimit})
+                      </button>
+                    )}
+                    {!treatments.length ? (
+                      <div className="task-empty-message">
+                        <MessageSquareText size={48} />
+                        <strong>Nenhuma tratativa registrada.</strong>
+                        {canEdit && (
+                          <span>
+                            Registre o primeiro contato com o cliente.
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      visibleTreatments.map((entry) => (
+                        <article
+                          key={entry.id}
+                          data-reminder-entity-id={entry.id}
+                          className={`task-comment-entry${entry.author === currentUser.displayName ? " own" : ""}`}
+                        >
+                          <span className="task-assignee-avatar">
+                            {initials(entry.author || "Equipe")}
+                          </span>
+                          <div>
+                            <header className="task-comment-head">
+                              <b>{entry.author || "Equipe"}</b>
+                              <time>{commentTime(entry.at)}</time>
+                              <span className="cancellation-contact-type">
+                                {entry.type}
+                              </span>
+                            </header>
+                            <p>
+                              <CommentContent text={entry.text} />
+                            </p>
+                          </div>
+                        </article>
+                      ))
+                    )}
+                  </div>
+                  {canEdit && (
+                    <div
+                      data-comment-composer="true"
+                      className="cancellation-composer"
+                    >
+                      <select
+                        aria-label="Tipo de comunicação"
+                        value={commentType}
+                        onChange={(event) => setCommentType(event.target.value)}
+                      >
+                        <option value="">Tipo de comunicação</option>
+                        {communicationTypes.map((value) => (
+                          <option key={value}>{value}</option>
+                        ))}
+                      </select>
+                      <CommentInput
+                        disabled={busy}
+                        data-comment-input="true"
+                        value={comment}
+                        onChange={(event) => setComment(event.target.value)}
+                        placeholder="Registre contato, proposta ou retorno do cliente"
+                      />
+                      <button
+                        type="button"
+                        className="primary-button"
+                        data-comment-submit="true"
+                        disabled={busy || !commentType || !comment.trim()}
+                        onClick={() => void addComment()}
+                      >
+                        Registrar comentário
+                      </button>
+                      {comment.trim() && !commentType && (
+                        <small role="status">
+                          Escolha o tipo de comunicação para enviar.
                         </small>
-                      </span>
-                      <ExternalLink size={13} />
-                    </a>
-                    {canEdit && (
+                      )}
+                    </div>
+                  )}
+                </div>
+                <section
+                  className="task-history-card task-activity-panel"
+                  role="tabpanel"
+                  hidden={!historyOpen}
+                >
+                  <div className="task-history-content">
+                    <div className="task-history">
+                      {history.slice(0, historyLimit).map((entry) => (
+                        <article
+                          key={entry.id}
+                          data-reminder-entity-id={entry.id}
+                        >
+                          <i />
+                          <div>
+                            <b>{entry.type || "Registro"}</b>
+                            <small>
+                              {entry.author || "Sistema"} ·{" "}
+                              {commentTime(entry.at)}
+                            </small>
+                            <p>
+                              <CommentContent text={entry.text} />
+                            </p>
+                            {linkedTask(entry)}
+                          </div>
+                        </article>
+                      ))}
+                      {!history.length && (
+                        <p>Nenhuma movimentação registrada.</p>
+                      )}
+                    </div>
+                    {history.length > historyLimit && (
+                      <button
+                        type="button"
+                        className="task-see-more"
+                        onClick={() => setHistoryLimit((value) => value + 5)}
+                      >
+                        <ChevronDown size={15} /> Ver mais histórico (
+                        {history.length - historyLimit})
+                      </button>
+                    )}
+                  </div>
+                </section>
+              </section>
+            </main>
+            <aside className="task-detail-side-column">
+              <section className="task-actions-panel">
+                <header>
+                  <h3>
+                    <Settings size={19} /> Gestão do cancelamento
+                  </h3>
+                  <RecordOptionsMenu label="" name="Opções do cancelamento">
+                    {onCreateTask && (
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() =>
-                          void onSave({
-                            ...detail,
-                            attachments: detail.attachments.filter(
-                              (entry) => entry.id !== file.id,
-                            ),
-                          })
-                        }
-                        aria-label={`Excluir ${file.name}`}
+                        onClick={onCreateTask}
                       >
-                        <Trash2 size={13} />
+                        <ClipboardPlus size={18} /> Criar tarefa
                       </button>
                     )}
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <p className="empty-copy">Nenhum documento anexado.</p>
-            )}
-            {canEdit && (
-              <div className="cancellation-attachment-upload">
-                <MediaUploadField
-                  className="compact"
-                  label="Adicionar documentos"
-                  multiple
-                  selectedFiles={attachmentFiles}
-                  selectedText={
-                    attachmentFiles.length
-                      ? `${attachmentFiles.length} arquivo(s) selecionado(s)`
-                      : undefined
-                  }
-                  hint="Selecione os arquivos para anexar. Até 10 arquivos de 5 MB cada."
-                  disabled={busy}
-                  onChange={(event) => {
-                    const files = Array.from(event.currentTarget.files ?? []);
-                    event.currentTarget.value = "";
-                    void addAttachments(files);
-                  }}
-                />
-                {attachmentError && (
-                  <p className="form-error">{attachmentError}</p>
-                )}
-              </div>
-            )}
-          </section>
-          {canEdit && (
-            <section className="journey-action-card cancellation-controls">
-              <label>
-                Etapa
-                <select
-                  value={item.status}
-                  disabled={busy}
-                  onChange={(event) => void onMove(event.target.value)}
-                >
-                  {stages.map((value) => (
-                    <option key={value} value={value}>
-                      {cancellationStageLabel(value)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Responsável pela reversão
-                <SearchablePeopleSelect
-                  searchLabel="Responsável pela reversão"
-                  required
-                  value={reversalOwner}
-                  disabled={busy}
-                  onChange={(event) => setReversalOwner(event.target.value)}
-                >
-                  {employees.map((employee) => (
-                    <option key={employee.id}>{employee.displayName}</option>
-                  ))}
-                </SearchablePeopleSelect>
-              </label>
-              <button
-                className="secondary-button"
-                disabled={
-                  busy ||
-                  !reversalOwner.trim() ||
-                  reversalOwner ===
-                    cancellationReversalOwner(detail, item.owner)
-                }
-                onClick={() =>
-                  void onSave({
-                    ...detail,
-                    reversalOwner,
-                    history: [
-                      ...detail.history,
-                      {
-                        id: crypto.randomUUID(),
-                        type: "Alteração de responsável",
-                        text: `Responsável pela reversão alterado de ${cancellationReversalOwner(detail, item.owner) || "Não informado"} para ${reversalOwner}.`,
-                        at: new Date().toISOString(),
-                        author: currentUser.displayName,
-                      },
-                    ],
-                  })
-                }
-              >
-                <Save size={14} /> Atualizar responsável
-              </button>
-            </section>
-          )}
-          {item.status === "Convertido" && canEdit && (
-            <section className="cancellation-outcome converted">
-              <RotateCcw />
-              <div>
-                <h3>Cliente decidiu permanecer</h3>
-                <p>
-                  O responsável do acompanhamento foi avisado e o processo
-                  normal foi mantido. Use o encaminhamento somente se precisar
-                  reiniciar outro onboarding.
-                </p>
-              </div>
-              <button
-                className="primary-button"
-                disabled={busy || Boolean(detail.actionCompletedAt)}
-                onClick={() => void onConverted()}
-              >
-                <ArrowRight size={15} />
-                {detail.actionCompletedAt
-                  ? "Encaminhado"
-                  : "Iniciar outro onboarding"}
-              </button>
-            </section>
-          )}
-          {item.status === "Não convertido" && (
-            <section className="cancellation-outcome lost">
-              <AlertTriangle />
-              <div>
-                <h3>Aguardando conferência</h3>
-                <p>
-                  O acompanhamento foi enviado automaticamente para a
-                  coordenação. A aprovação moverá o cliente para Cancelados.
-                </p>
-              </div>
-            </section>
-          )}
-          <section className="cancellation-history">
-            <h3>
-              <MessageSquareText size={16} /> Histórico e tratativas
-            </h3>
-            {canEdit && (
-              <div
-                data-comment-composer="true"
-                className="cancellation-comment-form"
-              >
-                <select
-                  value={commentType}
-                  onChange={(event) => setCommentType(event.target.value)}
-                >
-                  <option value="">Tipo de comunicação</option>
-                  {communicationTypes.map((value) => (
-                    <option key={value}>{value}</option>
-                  ))}
-                </select>
-                <CommentInput
-                  disabled={busy}
-                  data-comment-input="true"
-                  rows={3}
-                  value={comment}
-                  onChange={(event) => setComment(event.target.value)}
-                  placeholder="Registre contato, proposta ou retorno do cliente"
-                />
-                <button
-                  className="primary-button"
-                  disabled={busy || !commentType || !comment.trim()}
-                  onClick={() => void addComment()}
-                >
-                  Registrar comentário
-                </button>
-              </div>
-            )}
-            <div>
-              <CommentHistory>
-                {detail.history
-                  .slice()
-                  .reverse()
-                  .map((entry) => (
-                    <article data-reminder-entity-id={entry.id} key={entry.id}>
-                      <span>
-                        <strong>{entry.type || entry.author}</strong>
-                        <small>{dateTime(entry.at)}</small>
-                      </span>
-                      <p>
-                        <CommentContent text={entry.text} />
-                      </p>
-                      {entry.taskId && (
-                        <a
-                          className="cancellation-linked-task"
-                          href={`/?mod=tasks&task=${encodeURIComponent(entry.taskId)}`}
-                        >
-                          <ClipboardPlus size={14} /> Abrir tarefa{" "}
-                          {entry.taskProtocol || "vinculada"}
-                          <ExternalLink size={13} />
-                        </a>
-                      )}
-                      <em>por {entry.author}</em>
-                    </article>
-                  ))}
-              </CommentHistory>
-            </div>
-          </section>
+                    <RecordContextActions
+                      context={{
+                        module: "cancellations",
+                        entityId: item.id,
+                        clientId: detail.clientId,
+                        customerName: detail.customerName || item.title,
+                        title: item.title,
+                      }}
+                    />
+                  </RecordOptionsMenu>
+                </header>
+                <div className="task-action-fields">
+                  <label>
+                    <span>Etapa</span>
+                    <select
+                      value={item.status}
+                      disabled={busy || !canEdit}
+                      onChange={(event) => void onMove(event.target.value)}
+                    >
+                      {stages.map((value) => (
+                        <option key={value} value={value}>
+                          {cancellationStageLabel(value)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {canEdit ? (
+                    <label>
+                      <span>Responsável pela reversão</span>
+                      <SearchablePeopleSelect
+                        searchLabel="Responsável pela reversão"
+                        required
+                        value={reversalOwner}
+                        disabled={busy}
+                        onChange={(event) =>
+                          setReversalOwner(event.target.value)
+                        }
+                      >
+                        {employees.map((employee) => (
+                          <option key={employee.id}>
+                            {employee.displayName}
+                          </option>
+                        ))}
+                      </SearchablePeopleSelect>
+                    </label>
+                  ) : (
+                    <label>
+                      <span>Responsável pela reversão</span>
+                      <input value={currentOwner || "Não informado"} readOnly />
+                    </label>
+                  )}
+                </div>
+                {canEdit &&
+                  reversalOwner.trim() &&
+                  reversalOwner !== currentOwner && (
+                    <button
+                      type="button"
+                      className="primary-button cancellation-owner-save"
+                      disabled={busy}
+                      onClick={() =>
+                        void onSave({
+                          ...detail,
+                          reversalOwner,
+                          history: [
+                            ...detail.history,
+                            {
+                              id: crypto.randomUUID(),
+                              type: "Alteração de responsável",
+                              text: `Responsável pela reversão alterado de ${cancellationReversalOwner(detail, item.owner) || "Não informado"} para ${reversalOwner}.`,
+                              at: new Date().toISOString(),
+                              author: currentUser.displayName,
+                            },
+                          ],
+                        })
+                      }
+                    >
+                      <Save size={14} /> Atualizar responsável
+                    </button>
+                  )}
+              </section>
+              <section className="task-actions-panel cancellation-client-data">
+                <header>
+                  <h3>
+                    <UserRound size={19} /> Dados do cliente
+                  </h3>
+                </header>
+                <dl>
+                  <div>
+                    <dt>Adesão</dt>
+                    <dd>{date(detail.adhesionDate)}</dd>
+                  </div>
+                  <div>
+                    <dt>Permanência</dt>
+                    <dd>{detail.stayRange || "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>Vendedor</dt>
+                    <dd>{detail.seller || "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>Responsável CS</dt>
+                    <dd>{detail.csOwner || "—"}</dd>
+                  </div>
+                </dl>
+              </section>
+            </aside>
+          </div>
         </div>
-      </aside>
+      </div>
     </div>
   );
 }

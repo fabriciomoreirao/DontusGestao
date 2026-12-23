@@ -1,4 +1,5 @@
 "use client";
+import { commentTime } from "@/lib/comment-time";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import { inDateRange, dateKey, dateRangeLabel } from "@/lib/date-range";
 
@@ -790,7 +791,7 @@ function ReferralDrawer({
   const [comment, setComment] = useState("");
   const [reason, setReason] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [commentLimit, setCommentLimit] = useState(10);
+  const [commentLimit, setCommentLimit] = useState(5);
   const usage = catalogs.filter(
     (entry) => entry.active && entry.catalog === "referralUsageStatus",
   );
@@ -820,7 +821,7 @@ function ReferralDrawer({
         },
       ],
     };
-    const result = await onSave(next, "Comentário registrado.", true);
+    const result = await onSave(next, "", true);
     if (result) {
       setDraft(next);
       setComment("");
@@ -1184,7 +1185,7 @@ function ReferralDrawer({
                             <div>
                               <header className="task-comment-head">
                                 <b>{entry.by}</b>
-                                <time>{date(entry.at)}</time>
+                                <time>{commentTime(entry.at)}</time>
                               </header>
                               <p>
                                 <CommentContent text={entry.text} />

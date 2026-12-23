@@ -1,4 +1,7 @@
 "use client";
+import { commentTime } from "@/lib/comment-time";
+import { isLeadSystemEvent } from "@/lib/lead-history";
+import RetentionInteractions from "@/app/RetentionInteractions";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import { inDateRange, dateRangeLabel } from "@/lib/date-range";
 import {
@@ -23,7 +26,10 @@ import { OperationsContextProvider, BaseAccessButton } from "@/app/BaseAccess";
 import { recordBaseIdentification } from "@/lib/base-access";
 import { mergeRecordPage } from "@/lib/record-pages";
 
-import EnterpriseNetworkInsights from "@/app/EnterpriseNetworkInsights";
+import CardLinkEnhancer, { cardShareUrl } from "@/app/CardLinkEnhancer";
+import EnterpriseInteractions, {
+  type EnterpriseInteractionDraft,
+} from "@/app/EnterpriseInteractions";
 import CommentHistory from "@/app/CommentHistory";
 import { sendSuggestionFiles } from "@/lib/suggestion-upload";
 import PhoneLink, { PhoneInput } from "@/app/PhoneLink";
@@ -113,7 +119,14 @@ import { commercialIndicatorFlow } from "@/lib/commercial-indicators";
 import { recordSearchText } from "@/lib/record-search";
 import KanbanDragSupport from "@/app/KanbanDragSupport";
 import CommentEnterSupport from "@/app/CommentEnterSupport";
-import TaskPriorityNotice from "@/app/TaskPriorityNotice";
+import TaskQuickNotice from "@/app/TaskQuickNotice";
+import {
+  announceTask,
+  cardMovedMessage,
+  isTaskClientNotice,
+  TASK_QUICK_NOTICE_DURATION_MS,
+  taskStatusNotice,
+} from "@/lib/task-quick-notice";
 import QueueArrivalNotice from "@/app/QueueArrivalNotice";
 import { queueArrivals, QUEUE_ARRIVAL_EVENT } from "@/lib/queue-arrival";
 import { chatTypingStore } from "@/lib/chat-typing";
@@ -129,6 +142,8 @@ import {
 import SearchablePeopleSelect from "@/app/SearchablePeopleSelect";
 
 import {
+  History,
+  Phone,
   Building2,
   Layers,
   Tag,
@@ -191,6 +206,8 @@ import {
   UsersRound,
   X,
   XCircle,
+  Thermometer,
+  ShieldAlert,
 } from "lucide-react";
 import Image from "next/image";
 import WorkspaceExperience, {
@@ -212,6 +229,7 @@ import {
 } from "@/lib/workspace-navigation";
 import {
   buildNotifications,
+  isEventNotice,
   newlyReceived,
   ownMutationNotificationIds,
   type AppNotification,
@@ -348,7 +366,6 @@ import WaitingQueueModule, {
   parseWaitingQueue,
   type WaitingQueueDirectory,
 } from "@/app/WaitingQueueModule";
-import CardLinkEnhancer from "@/app/CardLinkEnhancer";
 import PortalDontus, { DispatchModal } from "@/app/PortalDontus";
 import ReferralsModule, { ReferralSettingsPage } from "@/app/ReferralsModule";
 import EmployeeProfileDrawer from "@/app/EmployeeProfileDrawer";
@@ -393,7 +410,7 @@ import {
   followupValidationAccess,
   FOLLOWUP_VALIDATION_SCREEN,
 } from "@/lib/followup-validation";
-import { hasTrainingPending } from "@/lib/followup-insights";
+import {} from "@/lib/followup-insights";
 import {
   enterpriseUnitScore,
   enterpriseHealthScore,
@@ -405,8 +422,6 @@ import {
   strategicTracking,
   pendingStrategicUnits,
   lastStrategicInteraction,
-  enterpriseInteractionTypes,
-  splitEnterpriseHistory,
 } from "@/lib/enterprise-tracking";
 const RetentionIndicatorsBoard = lazy(
   () => import("@/app/RetentionIndicatorsBoard"),
@@ -1248,7 +1263,8 @@ export default function OperationsApp() {
   const [toast, setToast] = useState<Toast>(null);
   useEffect(() => {
     if (!toast) return;
-    const duration = toast.kind === "error" ? 8000 : 3500;
+    const duration =
+      toast.kind === "error" ? 8000 : TASK_QUICK_NOTICE_DURATION_MS;
     const timer = window.setTimeout(() => setToast(null), duration);
     return () => window.clearTimeout(timer);
   }, [toast]);
@@ -1314,6 +1330,11 @@ export default function OperationsApp() {
   const [backgroundModalOpen, setBackgroundModalOpen] = useState(false);
   const [notificationCenterOpen, setNotificationCenterOpen] = useState(false);
   const [notificationsPageOpen, setNotificationsPageOpen] = useState(false);
+  // Lidas nesta sessão: saem da contagem do sino na hora e não voltam se os dados carregados
+  // ainda forem anteriores à leitura.
+  const [locallyReadIds, setLocallyReadIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [dismissedNotificationIds, setDismissedNotificationIds] = useState<
     Set<string>
   >(() => new Set());
@@ -2414,6 +2435,7 @@ export default function OperationsApp() {
     const previousSaleItem = dataRef.current?.items.find(
       (item) => item.id === payload.id,
     );
+    const statusNotice = taskStatusNotice(payload, dataRef.current?.taskModule);
     mutationRevision.current += 1;
     setBusy(true);
     try {
@@ -2540,7 +2562,12 @@ export default function OperationsApp() {
       });
       setModal(null);
       setSelectedItem(null);
-      setToast({ kind: "success", message: success });
+      // Mensagem vazia = operação sem aviso: o comentário enviado já aparece na conversa.
+      // Concluir e retomar tarefa mostram o nome dela no lugar da mensagem comum.
+      setToast(
+        success && !statusNotice ? { kind: "success", message: success } : null,
+      );
+      if (statusNotice) announceTask(statusNotice);
       return result as { id?: string; createdProtocol?: string };
     } catch (caught) {
       setToast({
@@ -2571,7 +2598,9 @@ export default function OperationsApp() {
         onUploaded?.(sent);
       });
       mutationRevision.current += 1;
-      if (!commentId) await load(true);
+      // Anexo enviado junto de um comentário não gera aviso próprio.
+      if (commentId) return true;
+      await load(true);
       setToast({
         kind: "success",
         message:
@@ -3048,6 +3077,7 @@ export default function OperationsApp() {
         notice.active &&
         notice.visibleToCurrentUser &&
         !notice.isRead &&
+        !isTaskClientNotice(notice) &&
         (noticeSnoozedUntil[notice.id] ?? 0) <= reminderClock,
     ) ?? null;
 
@@ -3224,17 +3254,23 @@ export default function OperationsApp() {
       );
     },
   );
+  // Tarefas, avisos e lembretes têm a leitura gravada no servidor; o resto, neste navegador.
+  // Lembrete de quem não pode editá-lo também fica só no navegador.
+  const readOnServer = (entry: AppNotification) =>
+    entry.category === "task" ||
+    (entry.category === "notice" && !isEventNotice(entry)) ||
+    (entry.category === "reminder" && userCan(data.user, "reminders", "edit"));
   const notificationEntries = policyNotifications.filter(
     (entry) =>
-      /^(task|chat|notice|reminder)-/.test(entry.id) ||
-      !dismissedNotificationIds.has(entry.id),
+      !locallyReadIds.has(entry.id) &&
+      (readOnServer(entry) || !dismissedNotificationIds.has(entry.id)),
   );
   // Notificações já lidas, mais recentes primeiro, para o painel mostrar as últimas mesmo
   // depois de marcadas: as lidas no servidor (tarefas, avisos, lembretes) e as dispensadas
   // neste navegador (chegadas, comentários, agenda).
   const notificationHistory = recordNotificationHistory
     .filter((entry) =>
-      /^(task|notice|reminder)-/.test(entry.id)
+      readOnServer(entry)
         ? entry.read === true
         : dismissedNotificationIds.has(entry.id),
     )
@@ -3480,13 +3516,20 @@ export default function OperationsApp() {
       userCan(data.user, item.module, "edit")
     );
   };
+  // O menu (e os submenus) segue a ordem alfabética, seja qual for a ordem em NAV_GROUPS.
+  const byLabel = (a: NavigationItem, b: NavigationItem) =>
+    a.label.localeCompare(b.label, "pt-BR");
   const navigationGroups = NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.flatMap((item) => {
-      const children = item.children?.filter(canSeeNavigationItem);
-      const candidate = children ? { ...item, children } : item;
-      return canSeeNavigationItem(candidate) ? [candidate] : [];
-    }),
+    items: group.items
+      .flatMap((item) => {
+        const children = item.children
+          ?.filter(canSeeNavigationItem)
+          .sort(byLabel);
+        const candidate = children ? { ...item, children } : item;
+        return canSeeNavigationItem(candidate) ? [candidate] : [];
+      })
+      .sort(byLabel),
   })).filter((group) => group.items.length > 0);
   const workspaceTargets: Array<
     WorkspaceDestination & { route: WorkspaceRoute }
@@ -3562,7 +3605,7 @@ export default function OperationsApp() {
           notificationId: entry.id.slice("task-".length),
         })),
       ...selected
-        .filter((entry) => entry.category === "notice")
+        .filter((entry) => entry.category === "notice" && !isEventNotice(entry))
         .map((entry) => ({
           action: "markNoticeRead",
           id: entry.sourceId,
@@ -3633,29 +3676,57 @@ export default function OperationsApp() {
       }
       return next;
     });
-  // Leitura automática do painel (3 s visível) e clique numa notificação: marca só as
-  // escolhidas, em segundo plano, sem travar a tela nem fechar o painel.
+  // Leitura automática do painel e clique numa notificação: marca só as escolhidas, em
+  // segundo plano. As de chat saem do sino, mas a conversa continua não lida no chat interno.
   const markNotificationsRead = async (selected: AppNotification[]) => {
+    dismissNotificationsLocally(
+      selected
+        .filter((entry) => entry.category === "chat" && entry.messageId)
+        .map((entry) => entry.id),
+    );
     const readable = selected.filter((entry) => entry.category !== "chat");
     if (!readable.length) return;
     const ids = readable.map((entry) => entry.id);
-    const requests = notificationReadRequests(readable);
     dismissNotificationsLocally(ids);
-    if (!requests.length) return;
-    try {
-      await postNotificationReads(requests);
-      await load(true);
-    } catch {
-      setDismissedNotificationIds((current) => {
-        const next = new Set(current);
-        ids.forEach((id) => next.delete(id));
-        return next;
-      });
-      setToast({
-        kind: "error",
-        message: "Não foi possível marcar a notificação como lida.",
-      });
-    }
+    const queue = readable
+      .map((entry) => ({
+        id: entry.id,
+        requests: notificationReadRequests([entry]),
+      }))
+      .filter((entry) => entry.requests.length > 0);
+    if (!queue.length) return;
+    setLocallyReadIds((current) => new Set([...current, ...ids]));
+    // Cada leitura é independente: a falha de uma não desfaz as outras.
+    const failed: string[] = [];
+    const worker = async () => {
+      for (let next = queue.shift(); next; next = queue.shift())
+        try {
+          await postNotificationReads(next.requests);
+        } catch {
+          failed.push(next.id);
+        }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    mutationRevision.current += 1;
+    void load(true);
+    if (!failed.length) return;
+    setLocallyReadIds((current) => {
+      const next = new Set(current);
+      failed.forEach((id) => next.delete(id));
+      return next;
+    });
+    setDismissedNotificationIds((current) => {
+      const next = new Set(current);
+      failed.forEach((id) => next.delete(id));
+      return next;
+    });
+    setToast({
+      kind: "error",
+      message:
+        failed.length === 1
+          ? "Não foi possível marcar uma notificação como lida."
+          : `Não foi possível marcar ${failed.length} notificações como lidas.`,
+    });
   };
   // Abrir uma notificação também a marca como lida (as de chat são lidas ao abrir a conversa).
   const openNotificationEntry = (entry: AppNotification) => {
@@ -4396,6 +4467,7 @@ export default function OperationsApp() {
                           }
                           canCreate={userCan(data.user, "customers", "create")}
                           canEdit={userCan(data.user, "customers", "edit")}
+                          canOpenNetworks={userCanNavigate(data.user, "cs")}
                           busy={busy}
                           operate={operate}
                         />
@@ -4685,7 +4757,10 @@ export default function OperationsApp() {
                                 confirmed: true,
                                 boardMove: true,
                               },
-                              `Registro movido para ${status}.`,
+                              cardMovedMessage(
+                                item.customer_name || item.title,
+                                status,
+                              ),
                             )
                           }
                         />
@@ -5623,20 +5698,12 @@ export default function OperationsApp() {
                 }}
               />
             )}
-            <TaskPriorityNotice
+            <TaskQuickNotice
+              key={`task-notice-${data.user.email}`}
               notifications={data.taskModule?.notifications ?? []}
-              busy={busy}
-              onOpen={async (notice) => {
-                const result = await operate(
-                  {
-                    action: "markTaskNotificationRead",
-                    notificationId: notice.id,
-                  },
-                  "Aviso de prioridade visualizado.",
-                );
-                if (result)
-                  window.location.href = `/?mod=tasks&task=${encodeURIComponent(notice.taskId)}`;
-              }}
+              email={data.user.email}
+              toast={toast}
+              onCloseToast={() => setToast(null)}
             />
             <ChatNotifications
               alerts={chatAlerts}
@@ -5657,29 +5724,6 @@ export default function OperationsApp() {
               }}
             />
             <GlobalImagePreview />
-            {toast &&
-              createPortal(
-                <div
-                  className={`toast ${toast.kind}`}
-                  role={toast.kind === "error" ? "alert" : "status"}
-                  aria-live={toast.kind === "error" ? "assertive" : "polite"}
-                >
-                  {toast.kind === "success" ? (
-                    <CheckCircle2 size={18} />
-                  ) : (
-                    <AlertTriangle size={18} />
-                  )}
-                  <span>{toast.message}</span>
-                  <button
-                    type="button"
-                    aria-label="Fechar aviso"
-                    onClick={() => setToast(null)}
-                  >
-                    <X size={17} />
-                  </button>
-                </div>,
-                document.body,
-              )}
           </div>
         </ReminderFilterProvider>
       </RecordPagesProvider>
@@ -5988,7 +6032,8 @@ function ClientHistoryPage({
     return (
       <NetworkCustomerRecord
         item={networkRecord}
-        network={networkDetail}
+        network={enterpriseNetworkFor(networkRecord, data.items)}
+        canOpenAccount={userCanNavigate(data.user, "cs")}
         onClose={onClose}
         page
       />
@@ -6406,7 +6451,7 @@ function ClientHistoryPage({
           ],
         }),
       },
-      "Comentário registrado na evolução do cliente.",
+      "",
     );
     if (result) setComment("");
   };
@@ -9462,6 +9507,7 @@ export function CustomersView({
   onOpenSettings,
   canCreate,
   canEdit,
+  canOpenNetworks,
   busy,
   operate,
 }: {
@@ -9474,6 +9520,7 @@ export function CustomersView({
   onOpenSettings?: () => void;
   canCreate: boolean;
   canEdit: boolean;
+  canOpenNetworks: boolean;
   busy: boolean;
   operate: (
     payload: Record<string, unknown>,
@@ -9763,7 +9810,7 @@ export function CustomersView({
                     /finaliz|conclu/i.test(unit.status),
                   ).length;
                   const active = network.units.filter(
-                    (unit) => unit.active,
+                    isEnterpriseUnitActive,
                   ).length;
                   const score = enterpriseHealthScore(network.units);
                   return (
@@ -9834,7 +9881,8 @@ export function CustomersView({
       {selectedNetwork && (
         <NetworkCustomerRecord
           item={selectedNetwork}
-          network={enterpriseNetworkFor(selectedNetwork)}
+          network={enterpriseNetworkFor(selectedNetwork, items)}
+          canOpenAccount={canOpenNetworks}
           onClose={() => setSelectedNetwork(null)}
         />
       )}
@@ -10060,259 +10108,298 @@ function NetworkCustomerRecord({
   network,
   onClose,
   page = false,
+  canOpenAccount = false,
 }: {
   item: WorkItem;
   network: EnterpriseNetwork;
   onClose: () => void;
   page?: boolean;
+  canOpenAccount?: boolean;
 }) {
+  const [limit, setLimit] = useState(10);
   const total = network.units.length;
+  const activeCount = network.units.filter(isEnterpriseUnitActive).length;
   const finalized = network.units.filter((unit) =>
     /finaliz|conclu/i.test(unit.status),
   ).length;
   const inProgress = network.units.filter(
     (unit) => unit.active && !/finaliz|conclu|cancel|inativ/i.test(unit.status),
   ).length;
-  const utilization = enterpriseHealthScore(network.units);
   const completion = total ? Math.round((finalized / total) * 100) : 0;
-  if (page)
-    return (
-      <section className="network-customer-record network-customer-record-page">
-        <header className="drawer-head simple">
-          <button className="icon-button" onClick={onClose} aria-label="Voltar">
-            <ArrowLeft size={20} />
-          </button>
-          <div>
-            <span className="eyebrow">FICHA · REDE E FRANQUIA</span>
-            <h2>{item.title}</h2>
-            <p>
-              {network.status} · Responsável {item.owner || "não informado"}
-            </p>
-          </div>
-        </header>
-        <div className="network-customer-record-body">
-          <section className="network-record-kpis">
-            <article>
-              <small>Total de unidades</small>
-              <strong>{total}</strong>
-              <span>
-                {network.units.filter((unit) => unit.active).length} ativas
-              </span>
-            </article>
-            <article>
-              <small>Em acompanhamento</small>
-              <strong>{inProgress}</strong>
-              <span>processos em andamento</span>
-            </article>
-            <article>
-              <small>Finalizadas</small>
-              <strong>{finalized}</strong>
-              <span>{completion}% da rede</span>
-            </article>
-            <article>
-              <small>Utilização média</small>
-              <strong>{utilization}%</strong>
-              <span>features em uso</span>
-            </article>
-          </section>
-          <section className="network-record-progress">
-            <header>
-              <span>
-                <strong>Processo de acompanhamento</strong>
-                <small>
-                  {finalized} de {total} unidade(s) finalizada(s)
-                </small>
-              </span>
-              <b>{completion}%</b>
-            </header>
-            <div>
-              <i style={{ width: `${completion}%` }} />
-            </div>
-          </section>
-          <section className="network-record-units">
-            <header>
-              <span>
-                <strong>Unidades da rede</strong>
-                <small>Status, utilização e evolução de cada unidade.</small>
-              </span>
-            </header>
-            <div>
-              {total === 0 ? (
-                <EmptyState
-                  compact
-                  text="Nenhuma unidade cadastrada nesta rede."
-                />
-              ) : (
-                <PaginatedItems label="unidades">
-                  {network.units.map((unit) => {
-                    const score = enterpriseUnitScore(unit);
-                    return (
-                      <article key={unit.id}>
-                        <span
-                          className={`network-unit-state ${enterpriseTone(score, unit.active)}`}
-                        />
-                        <span>
-                          <strong>{unit.name}</strong>
-                          <small>
-                            {[unit.city, unit.state]
-                              .filter(Boolean)
-                              .join(" · ") ||
-                              `ID ${unit.externalId || "não informado"}`}
-                          </small>
-                        </span>
-                        <span>
-                          <small>Status</small>
-                          <b
-                            className={`status-pill ${statusTone(unit.status)}`}
-                          >
-                            {unit.status}
-                          </b>
-                        </span>
-                        <span>
-                          <small>Utilização</small>
-                          <strong>
-                            {score}% · {unit.usageStatus}
-                          </strong>
-                        </span>
-                        <span>
-                          <small>Última análise</small>
-                          <time>{unit.lastAnalysis || "Não realizada"}</time>
-                        </span>
-                      </article>
-                    );
-                  })}
-                </PaginatedItems>
-              )}
-            </div>
-          </section>
-        </div>
-      </section>
-    );
-  return (
+  const accountUrl = () => {
+    const url = new URL(cardShareUrl("cs", item.id, { csFlow: "enterprise" }));
+    url.searchParams.set("network", "open");
+    return url.toString();
+  };
+  const panel = (
     <div
-      className="drawer-backdrop"
-      onMouseDown={(event) => event.currentTarget === event.target && onClose()}
+      role={page ? undefined : "dialog"}
+      aria-modal={page ? undefined : true}
+      aria-label={`Ficha da rede ${item.title}`}
+      className={`task-modal wide task-side-panel network-task-panel network-record-panel${page ? " network-customer-record-page" : ""}`}
+      data-reminder-enhanced="true"
+      data-detail-enhancement="disabled"
     >
-      <aside
-        className="drawer network-customer-record"
-        role="dialog"
-        aria-modal="true"
-        aria-label={item.title}
-      >
-        <header className="drawer-head simple">
+      <header className="task-ideal-header" data-layout-owned="task">
+        <div className="task-ideal-title">
+          {page ? (
+            <button
+              type="button"
+              className="network-record-back"
+              onClick={onClose}
+              aria-label="Voltar"
+              title="Voltar"
+            >
+              <ArrowLeft size={21} />
+            </button>
+          ) : (
+            <span className="task-reference-title-icon">
+              <Building2 size={24} />
+            </span>
+          )}
           <div>
             <span className="eyebrow">FICHA · REDE E FRANQUIA</span>
             <h2>{item.title}</h2>
-            <p>
-              {network.status} · Responsável {item.owner || "não informado"}
-            </p>
+            <div className="task-header-meta-line">
+              <span className="task-title-accessories">
+                <span className="task-current-status">
+                  {!/^\p{Extended_Pictographic}/u.test(network.status) && <i />}
+                  {network.status || "Sem status"}
+                </span>
+              </span>
+              <p className="task-detail-subtitle">Ficha da rede</p>
+            </div>
           </div>
+        </div>
+        {canOpenAccount && (
           <button
-            className="icon-button"
+            type="button"
+            className="network-record-open"
+            onClick={() => window.location.assign(accountUrl())}
+            title="Abrir em Contas estratégicas"
+          >
+            <ExternalLink size={18} /> Abrir em Contas estratégicas
+          </button>
+        )}
+        <RecordCopyLink
+          module="cs"
+          id={item.id}
+          className="copy-task-link card-copy-link"
+        />
+        {!page && (
+          <button
+            type="button"
+            className="task-ideal-close"
             onClick={onClose}
             aria-label="Fechar ficha"
           >
-            <X size={20} />
+            <X size={21} />
           </button>
-        </header>
-        <div className="network-customer-record-body">
-          <section className="network-record-kpis">
-            <article>
-              <small>Total de unidades</small>
-              <strong>{total}</strong>
-              <span>
-                {network.units.filter((unit) => unit.active).length} ativas
-              </span>
-            </article>
-            <article>
-              <small>Em acompanhamento</small>
-              <strong>{inProgress}</strong>
-              <span>processos em andamento</span>
-            </article>
-            <article>
-              <small>Finalizadas</small>
-              <strong>{finalized}</strong>
-              <span>{completion}% da rede</span>
-            </article>
-            <article>
-              <small>Utilização média</small>
-              <strong>{utilization}%</strong>
-              <span>features em uso</span>
-            </article>
-          </section>
-          <section className="network-record-progress">
-            <header>
-              <span>
-                <strong>Processo de acompanhamento</strong>
-                <small>
-                  {finalized} de {total} unidade(s) finalizada(s)
-                </small>
-              </span>
-              <b>{completion}%</b>
-            </header>
-            <div>
-              <i style={{ width: `${completion}%` }} />
-            </div>
-          </section>
-          <section className="network-record-units">
-            <header>
-              <span>
-                <strong>Unidades da rede</strong>
-                <small>Status, utilização e evolução de cada unidade.</small>
-              </span>
-            </header>
-            <div>
+        )}
+      </header>
+      <div className="task-modal-body">
+        <div className="task-detail-layout">
+          <main className="task-detail-main-column">
+            {total > 0 && (
+              <div className="task-content-card">
+                <dl className="task-overview-strip" aria-label="Resumo da rede">
+                  <div>
+                    <dt>
+                      <Building2 size={18} /> Unidades
+                    </dt>
+                    <dd>
+                      {total} · {activeCount}{" "}
+                      {activeCount === 1 ? "ativa" : "ativas"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <Activity size={18} /> Em acompanhamento
+                    </dt>
+                    <dd>{inProgress}</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <CheckCircle2 size={18} /> Finalizadas
+                    </dt>
+                    <dd>
+                      {finalized} de {total} ({completion}%)
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <ChartNoAxesCombined size={18} /> Utilização média
+                    </dt>
+                    <dd>{enterpriseHealthScore(network.units)}%</dd>
+                  </div>
+                </dl>
+              </div>
+            )}
+            <section className="network-units">
+              <header>
+                <h3>
+                  <Building2 size={19} /> Unidades <span>{total}</span>
+                </h3>
+              </header>
               {total === 0 ? (
-                <EmptyState
-                  compact
-                  text="Nenhuma unidade cadastrada nesta rede."
-                />
+                <p className="network-units-empty">
+                  Nenhuma unidade cadastrada nesta rede.
+                </p>
               ) : (
-                <PaginatedItems label="unidades">
-                  {network.units.map((unit) => {
-                    const score = enterpriseUnitScore(unit);
-                    return (
-                      <article key={unit.id}>
-                        <span
-                          className={`network-unit-state ${enterpriseTone(score, unit.active)}`}
-                        />
-                        <span>
-                          <strong>{unit.name}</strong>
-                          <small>
-                            {[unit.city, unit.state]
-                              .filter(Boolean)
-                              .join(" · ") ||
-                              `ID ${unit.externalId || "não informado"}`}
-                          </small>
-                        </span>
-                        <span>
-                          <small>Status</small>
-                          <b
-                            className={`status-pill ${statusTone(unit.status)}`}
-                          >
-                            {unit.status}
-                          </b>
-                        </span>
-                        <span>
-                          <small>Utilização</small>
-                          <strong>
-                            {score}% · {unit.usageStatus}
-                          </strong>
-                        </span>
-                        <span>
-                          <small>Última análise</small>
-                          <time>{unit.lastAnalysis || "Não realizada"}</time>
-                        </span>
-                      </article>
-                    );
-                  })}
-                </PaginatedItems>
+                <table className="network-record-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Unidade</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Utilização</th>
+                      <th scope="col">Última análise</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {network.units.slice(0, limit).map((unit) => {
+                      const score = enterpriseUnitScore(unit);
+                      const active = isEnterpriseUnitActive(unit);
+                      return (
+                        <tr key={unit.id}>
+                          <td>
+                            <span className="network-unit-name">
+                              <strong>{unit.name}</strong>
+                              <small>
+                                {[unit.city, unit.state]
+                                  .filter(Boolean)
+                                  .join(" · ") ||
+                                  `ID ${unit.externalId || "não informado"}`}
+                              </small>
+                            </span>
+                          </td>
+                          <td data-label="Status">
+                            <b
+                              className={`status-pill ${enterpriseStatusTone(unit)}`}
+                            >
+                              {unit.active ? unit.status : "Inativa"}
+                            </b>
+                          </td>
+                          <td data-label="Utilização">
+                            <span
+                              className="network-unit-score"
+                              data-tone={enterpriseTone(score, active)}
+                            >
+                              <span className="network-record-usage">
+                                {score}% <small>{unit.usageStatus}</small>
+                              </span>
+                              <span aria-hidden="true">
+                                <i
+                                  style={{ width: `${Math.min(100, score)}%` }}
+                                />
+                              </span>
+                            </span>
+                          </td>
+                          <td data-label="Última análise">
+                            {unit.lastAnalysis
+                              ? enterpriseDay(
+                                  // Com hora, usa o dia de Brasília; sem hora, já é o próprio dia.
+                                  unit.lastAnalysis.length > 10
+                                    ? new Date(
+                                        unit.lastAnalysis,
+                                      ).toLocaleDateString("en-CA", {
+                                        timeZone: "America/Sao_Paulo",
+                                      })
+                                    : unit.lastAnalysis,
+                                )
+                              : "Não realizada"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               )}
-            </div>
-          </section>
+              {total > limit && (
+                <button
+                  type="button"
+                  className="network-units-more"
+                  onClick={() => setLimit((value) => value + 10)}
+                >
+                  Ver mais unidades ({total - limit})
+                </button>
+              )}
+            </section>
+          </main>
+          <aside className="task-detail-side-column">
+            <section className="task-actions-panel network-data">
+              <header>
+                <h3>
+                  <Building2 size={19} /> Dados da rede
+                </h3>
+              </header>
+              <EnterpriseNetworkData item={item} network={network} />
+            </section>
+          </aside>
         </div>
-      </aside>
+      </div>
     </div>
+  );
+  if (page)
+    return (
+      <div className="task-detail-overlay task-reference-overlay task-detail-workspace task-modern-reference network-record-inline">
+        {panel}
+      </div>
+    );
+  return (
+    <div
+      className="task-overlay task-side-overlay task-detail-overlay task-reference-overlay task-detail-workspace task-modern-reference"
+      onMouseDown={(event) => event.currentTarget === event.target && onClose()}
+    >
+      {panel}
+    </div>
+  );
+}
+
+/** Contato e responsáveis da rede, iguais no detalhe e na ficha. */
+function EnterpriseNetworkData({
+  item,
+  network,
+}: {
+  item: WorkItem;
+  network: EnterpriseNetwork;
+}) {
+  return (
+    <>
+      <dl>
+        <div>
+          <dt>Responsável principal</dt>
+          <dd>{network.contact || "Não informado"}</dd>
+        </div>
+        <div>
+          <dt>Telefone</dt>
+          <dd>
+            <PhoneLink phone={network.phone || "Não informado"} />
+          </dd>
+        </div>
+        <div>
+          <dt>E-mail</dt>
+          <dd>{network.email || "Não informado"}</dd>
+        </div>
+        <div>
+          <dt>Responsável interno</dt>
+          <dd>{item.owner || "Não informado"}</dd>
+        </div>
+        <div>
+          <dt>Em acompanhamento desde</dt>
+          <dd>
+            {network.startedAt
+              ? enterpriseDay(network.startedAt)
+              : "Não informado"}
+          </dd>
+        </div>
+      </dl>
+      {network.notes.trim() && (
+        <div className="network-notes">
+          <strong>Observações</strong>
+          <p>{network.notes}</p>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -13322,7 +13409,7 @@ function CommercialLeadsModule({
       },
       completesRetentionReturn
         ? "Contato concluído e retorno ao acompanhamento iniciado."
-        : "Lead movido com sucesso.",
+        : cardMovedMessage(leadItem.customer_name || leadItem.title, nextStage),
     );
     if (moved && flow === "crm" && targetStage?.won) setSelected(leadItem);
     if (!moved || !completesRetentionReturn) return;
@@ -14089,7 +14176,7 @@ function CommercialLeadsModule({
           details={activeFunnel?.details}
           onClose={closeSelectedLead}
           onMoveStage={(stage) => moveLeadToStage(selected, stage)}
-          onSave={async (payload) => {
+          onSave={async ({ skipCustomerSync, ...payload }) => {
             const result = await operate(
               {
                 action: "updateWorkItem",
@@ -14100,9 +14187,10 @@ function CommercialLeadsModule({
                 version: selected.version,
                 ...payload,
               },
-              "Lead atualizado com sucesso.",
+              skipCustomerSync ? "" : "Lead atualizado com sucesso.",
             );
-            if (result && selected.customer_id) {
+            // Interações não alteram o cadastro do cliente: não precisam sincronizá-lo.
+            if (result && selected.customer_id && !skipCustomerSync) {
               const detail = parseCommercialLead(
                 String(payload.description ?? selected.description),
               );
@@ -16839,9 +16927,11 @@ function CommercialLeadDrawer({
   const [transferFunnelId, setTransferFunnelId] = useState("");
   const [transferStage, setTransferStage] = useState("");
   const [showTransfer, setShowTransfer] = useState(false);
-  const [followText, setFollowText] = useState("");
   const [followType, setFollowType] = useState("");
-  const [commentText, setCommentText] = useState("");
+  const [recordKind, setRecordKind] = useState<"follow" | "comment">("follow");
+  const [interactionText, setInteractionText] = useState("");
+  const [interactionLimit, setInteractionLimit] = useState(5);
+  const [leadHistoryOpen, setLeadHistoryOpen] = useState(false);
   const [leadCampaignProfile, setLeadCampaignProfile] = useState({
     qualification: lead.leadQualification ?? "",
     postUrl: lead.postUrl ?? "",
@@ -17009,8 +17099,11 @@ function CommercialLeadDrawer({
     }
     return days;
   })();
-  const saveLead = async (next: CommercialLead) =>
-    onSave({ description: JSON.stringify(next) });
+  const saveLead = async (next: CommercialLead, commentOnly = false) =>
+    onSave({
+      description: JSON.stringify(next),
+      ...(commentOnly ? { skipCustomerSync: true } : {}),
+    });
   const saveCampaignProfile = async () => {
     const campaignName =
       publishedCampaigns.find(
@@ -17406,18 +17499,66 @@ function CommercialLeadDrawer({
         )}
       </>
     );
+  // Eventos gravados pelo sistema (movimentação, campanha, transferência...) ficam no Histórico;
+  // a aba Interações mostra só o que as pessoas registraram.
+  const leadInteractions = [
+    ...lead.follows
+      .filter((entry) => !isLeadSystemEvent(entry.type))
+      .map((entry) => ({ ...entry, internal: false })),
+    ...lead.comments.map((entry) => ({ ...entry, internal: true })),
+  ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const leadHistory = lead.follows
+    .filter((entry) => isLeadSystemEvent(entry.type))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const visibleInteractions = leadInteractions.slice(-interactionLimit);
+  const interactionKind =
+    recordKind === "comment"
+      ? "__comment"
+      : followType || followTypes[0]?.name || "";
+  const sendInteraction = async () => {
+    const text = interactionText.trim();
+    if (!text) return;
+    const now = new Date().toISOString();
+    const author = currentUserName || item.owner;
+    const next =
+      recordKind === "comment"
+        ? {
+            ...lead,
+            comments: [...lead.comments, { text, author, createdAt: now }],
+          }
+        : {
+            ...lead,
+            follows: [
+              ...lead.follows,
+              {
+                type: interactionKind || "Atualização",
+                text,
+                author,
+                createdAt: now,
+              },
+            ],
+          };
+    // Registro de interação não muda o cliente: resposta leve e sem sincronizar o cadastro.
+    const saved = await onSave({
+      description: JSON.stringify(next),
+      lightResponse: true,
+      skipCustomerSync: true,
+    });
+    if (saved) setInteractionText("");
+  };
+  const legacyScope = "lead-legacy-scope";
   return (
     <div
-      className="drawer-backdrop"
+      className="task-overlay task-side-overlay task-detail-overlay task-reference-overlay task-detail-workspace task-modern-reference"
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
-      <aside
-        className={`drawer commercial-lead-drawer ${flow === "crm" ? "commercial-original-layout reference-commercial-modal reference-record-modal" : ""}`}
-        data-reminder-enhanced={flow === "crm" ? "true" : undefined}
-        data-detail-enhancement={flow === "crm" ? "disabled" : undefined}
+      <div
+        className="task-modal wide task-side-panel lead-task-panel"
         role="dialog"
         aria-modal="true"
         aria-label="Detalhes da oportunidade comercial"
+        data-reminder-enhanced="true"
+        data-detail-enhancement="disabled"
         data-reminder-source-module="commercial"
         data-reminder-source-entity-id={item.id}
         data-reminder-source-client-id={
@@ -17428,20 +17569,13 @@ function CommercialLeadDrawer({
         }
         data-reminder-source-title={item.title}
       >
-        <header
-          className="drawer-head simple reference-record-header"
-          data-layout-owned={flow === "crm" ? "commercial" : undefined}
-        >
-          {flow === "crm" && (
-            <span className="reference-record-icon">
-              <UsersRound size={32} />
+        <header className="task-ideal-header" data-layout-owned="task">
+          <div className="task-ideal-title">
+            <span className="task-reference-title-icon">
+              <UsersRound size={24} />
             </span>
-          )}
-          <div className="reference-record-heading">
-            <span className="eyebrow">
-              {commercialFlowLabel(flow)} · {lead.stage || "Sem etapa"}
-            </span>
-            <div className="crm-editable-name">
+            <div>
+              <span className="eyebrow">{commercialFlowLabel(flow)}</span>
               {inlineEdit === "name" ? (
                 <form
                   className="crm-inline-identity"
@@ -17473,1174 +17607,1260 @@ function CommercialLeadDrawer({
                   </button>
                 </form>
               ) : (
-                <>
-                  <h2>{item.title}</h2>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label="Editar nome"
-                      onClick={() => {
-                        setIdentityName(item.title);
-                        setInlineEdit("name");
-                      }}
-                    >
-                      <Pencil size={15} />
-                    </button>
-                  )}
-                </>
+                <h2 title={item.title}>{item.title}</h2>
               )}
-            </div>
-            <p>{lead.customer || "Lead sem cliente vinculado"}</p>
-          </div>
-          {flow === "crm" ? (
-            <div className="lead-header-actions reference-record-actions">
-              <button
-                className="secondary-button commercial-copy-link"
-                type="button"
-                onClick={() => void copyLeadLink()}
-              >
-                <ClipboardCheck size={18} />
-                {linkCopied ? "Link copiado" : "Copiar link"}
-              </button>
-              <div className="record-outcome-actions">
-                <button
-                  type="button"
-                  className="record-won-button"
-                  disabled={!canEdit || busy}
-                  onClick={() => void markWon()}
-                >
-                  <CheckCircle2 size={18} />
-                  Ganho
-                </button>
-                <button
-                  type="button"
-                  className="record-lost-button"
-                  disabled={!canEdit || busy}
-                  onClick={() => setLossPrompt(true)}
-                >
-                  <XCircle size={18} />
-                  Perdido
-                </button>
+              <div className="task-header-meta-line">
+                <span className="task-title-accessories">
+                  <span className="task-current-status">
+                    <i />
+                    {lead.stage || "Sem etapa"}
+                  </span>
+                </span>
+                <p className="task-detail-subtitle">
+                  {lead.customer || "Lead sem cliente vinculado"}
+                  {lead.source ? ` · ${lead.source}` : ""}
+                </p>
               </div>
-              <RecordOptionsMenu name="Opções do CRM comercial">
-                <RecordContextActions context={recordContext} />
-                <button
-                  type="button"
-                  disabled={!canEdit || busy || !labelCatalogs.length}
-                  onClick={() => setLabelPicker(true)}
-                >
-                  <Tag size={18} />
-                  Etiquetar
-                </button>
-                <button
-                  type="button"
-                  disabled={!canEdit || busy}
-                  onClick={() => {
-                    setShowAvailability(true);
-                    setCheckingSlots(true);
-                    setClientIdError("");
-                  }}
-                >
-                  <CalendarDays size={18} />
-                  Verificar horários CS
-                </button>
-                <button
-                  type="button"
-                  disabled={!canEdit || busy}
-                  onClick={() => setShowTransfer(true)}
-                >
-                  <ArrowRightLeft size={18} />
-                  Transferir CRM
-                </button>
-                <button
-                  type="button"
-                  disabled={!canEdit || busy}
-                  onClick={() => setEditing(true)}
-                >
-                  <Pencil size={18} />
-                  Editar
-                </button>
-                <button
-                  type="button"
-                  className="danger-action"
-                  disabled={!canDelete || busy}
-                  onClick={() => void onDelete()}
-                >
-                  <Trash2 size={18} />
-                  Excluir
-                </button>
-              </RecordOptionsMenu>
-              <button
-                type="button"
-                className="icon-button reference-record-close"
-                onClick={onClose}
-                aria-label="Fechar"
-              >
-                <X size={26} />
-              </button>
             </div>
-          ) : (
-            <div className="lead-header-actions">
-              {
-                <details className="crm-actions-menu">
-                  <summary>
-                    Ações <ChevronDown size={15} />
-                  </summary>
-                  <div
-                    onClick={(event) => {
-                      if ((event.target as HTMLElement).closest("button"))
-                        event.currentTarget
-                          .closest("details")
-                          ?.removeAttribute("open");
-                    }}
-                  >
-                    {canEdit && (
-                      <button
-                        className="secondary-button commercial-transfer-trigger"
-                        type="button"
-                        aria-expanded={showTransfer}
-                        onClick={() => setShowTransfer((current) => !current)}
-                      >
-                        <ArrowRightLeft size={15} /> Transferir CRM
-                      </button>
-                    )}
-                    {canEdit && (
-                      <button
-                        className="secondary-button"
-                        onClick={() => setEditing(true)}
-                      >
-                        <Pencil size={15} /> Editar
-                      </button>
-                    )}
-                    {canDelete && (
-                      <button
-                        className="secondary-button danger-action"
-                        disabled={busy}
-                        onClick={() => void onDelete()}
-                      >
-                        <Trash2 size={15} /> Excluir
-                      </button>
-                    )}
-                  </div>
-                </details>
-              }
-              <button
-                className="secondary-button commercial-copy-link"
-                type="button"
-                onClick={() => void copyLeadLink()}
-              >
-                <ClipboardCheck size={15} />{" "}
-                {linkCopied ? "Link copiado" : "Copiar link"}
-              </button>
-              <button
-                className="icon-button"
-                onClick={onClose}
-                aria-label="Fechar"
-              >
-                <X size={20} />
-              </button>
-            </div>
-          )}
+          </div>
+          <button
+            type="button"
+            className="copy-task-link card-copy-link"
+            title="Copiar link do lead"
+            aria-label="Copiar link do lead"
+            onClick={() => void copyLeadLink()}
+          >
+            <ClipboardCheck size={16} />{" "}
+            {linkCopied ? "Link copiado" : "Copiar link"}
+          </button>
+          <button
+            type="button"
+            className="task-ideal-close"
+            onClick={onClose}
+            aria-label="Fechar"
+          >
+            <X size={21} />
+          </button>
         </header>
-        <div className="commercial-lead-drawer-content">
-          <section className="lead-summary-grid">
-            <div>
-              <UsersRound className="record-summary-icon" size={30} />
-              <span>Contato</span>
-              <div className="crm-contact-inline">
-                {inlineEdit === "phone" ? (
-                  <form
-                    className="crm-inline-identity"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void saveIdentity("phone");
+        <div className="task-modal-body">
+          <div className="task-detail-layout">
+            <main className="task-detail-main-column">
+              <div className="task-content-card">
+                <dl className="task-overview-strip" aria-label="Resumo do lead">
+                  <div>
+                    <dt>
+                      <Phone size={18} /> Contato
+                    </dt>
+                    <dd className="crm-contact-inline">
+                      {inlineEdit === "phone" ? (
+                        <form
+                          className="crm-inline-identity"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            void saveIdentity("phone");
+                          }}
+                        >
+                          <PhoneInput
+                            aria-label="Contato do lead"
+                            required
+                            autoFocus
+                            value={identityPhone}
+                            onChange={(event) =>
+                              setIdentityPhone(event.target.value)
+                            }
+                          />
+                          <button
+                            type="submit"
+                            disabled={busy}
+                            aria-label="Salvar contato"
+                          >
+                            <Check size={18} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setInlineEdit(null)}
+                            aria-label="Cancelar edição do contato"
+                          >
+                            <X size={16} />
+                          </button>
+                        </form>
+                      ) : (
+                        <>
+                          <strong>
+                            <PhoneLink phone={lead.phone || "Não informado"} />
+                          </strong>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              className="icon-button"
+                              aria-label="Editar contato"
+                              onClick={() => {
+                                setIdentityPhone(lead.phone);
+                                setInlineEdit("phone");
+                              }}
+                            >
+                              <Pencil size={14} />
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <UserRound size={18} /> Responsável
+                    </dt>
+                    <dd>{crmResponsible(item) || "Não definido"}</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <Layers size={18} /> Valor estimado
+                    </dt>
+                    <dd>
+                      {item.amount_cents ? formatMoney(item.amount_cents) : "—"}
+                    </dd>
+                  </div>
+                  {flow !== "crm" &&
+                    (lead.clientId || lead.onboarding?.clientId) && (
+                      <div>
+                        <dt>
+                          <ClipboardCheck size={18} /> ID do cliente
+                        </dt>
+                        <dd>
+                          <button
+                            type="button"
+                            className="lead-copy-client-id"
+                            title="Copiar ID do cliente"
+                            onClick={() =>
+                              void navigator.clipboard?.writeText(
+                                lead.clientId ||
+                                  lead.onboarding?.clientId ||
+                                  "",
+                              )
+                            }
+                          >
+                            {lead.clientId || lead.onboarding?.clientId}
+                            <Copy size={14} />
+                          </button>
+                        </dd>
+                      </div>
+                    )}
+                </dl>
+              </div>
+              <div className={legacyScope}>
+                {flow === "qualification" && (
+                  <section className="lead-drawer-section commercial-outcome-section">
+                    <span className="eyebrow">VALIDAÇÃO</span>
+                    <h3>Qualificação do lead</h3>
+                    {!qualifying && !lossPrompt ? (
+                      <div className="drawer-actions">
+                        <button
+                          className="secondary-button danger-action"
+                          disabled={!canEdit || busy}
+                          onClick={() => setLossPrompt(true)}
+                        >
+                          Desqualificado
+                        </button>
+                        <button
+                          className="primary-button"
+                          disabled={!canEdit || busy}
+                          onClick={() => setQualifying(true)}
+                        >
+                          Qualificado (com envio para CRM)
+                        </button>
+                      </div>
+                    ) : qualifying ? (
+                      <div className="lead-control-grid">
+                        <label className="wide">
+                          Enviar para o CRM
+                          <select
+                            value={targetFunnelId}
+                            onChange={(event) =>
+                              setTargetFunnelId(event.target.value)
+                            }
+                          >
+                            <option value="">Selecione o CRM</option>
+                            {crmFunnels.map(({ entry }) => (
+                              <option key={entry.id} value={entry.id}>
+                                {entry.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <div className="drawer-actions wide">
+                          <button
+                            className="secondary-button"
+                            onClick={() => setQualifying(false)}
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            className="primary-button"
+                            disabled={!targetFunnelId || busy}
+                            onClick={() => void qualifyAndCopy()}
+                          >
+                            Enviar para o CRM
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </section>
+                )}
+                {lossPrompt && (
+                  <ModalShell
+                    className="record-action-dialog"
+                    title="Motivo da perda"
+                    eyebrow={commercialFlowLabel(flow)}
+                    subtitle="Selecione o motivo para registrar o resultado da oportunidade."
+                    onClose={() => setLossPrompt(false)}
+                  >
+                    <div className="lead-control-grid">
+                      <label className="wide">
+                        Motivo da perda
+                        <select
+                          autoFocus
+                          value={lossReason}
+                          onChange={(event) =>
+                            setLossReason(event.target.value)
+                          }
+                        >
+                          <option value="">Selecione o motivo</option>
+                          {lossReasons.map((entry) => (
+                            <option key={entry.id}>{entry.name}</option>
+                          ))}
+                        </select>
+                        {lossReasons.length === 0 && (
+                          <small>
+                            Cadastre os motivos em Comercial › Configuração ›
+                            Motivos de perda.
+                          </small>
+                        )}
+                      </label>
+                      <div className="drawer-actions wide">
+                        <button
+                          className="secondary-button"
+                          onClick={() => setLossPrompt(false)}
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          className="secondary-button danger-action"
+                          disabled={!lossReason || busy}
+                          onClick={() => void confirmLoss()}
+                        >
+                          Confirmar perda
+                        </button>
+                      </div>
+                    </div>
+                  </ModalShell>
+                )}
+                {flow === "crm" && (showOnboarding || showAvailability) && (
+                  <ModalShell
+                    className="record-action-dialog commercial-routing-dialog"
+                    eyebrow={commercialFlowLabel(flow)}
+                    subtitle="Defina o acompanhamento e consulte os horários disponíveis."
+                    title={
+                      showOnboarding
+                        ? "Direcionar acompanhamento"
+                        : "Horários do CS"
+                    }
+                    onClose={() => {
+                      setShowOnboarding(false);
+                      setShowAvailability(false);
+                      setCheckingSlots(false);
                     }}
                   >
-                    <PhoneInput
-                      aria-label="Contato do lead"
-                      required
-                      autoFocus
-                      value={identityPhone}
-                      onChange={(event) => setIdentityPhone(event.target.value)}
-                    />
-                    <button
-                      type="submit"
-                      disabled={busy}
-                      aria-label="Salvar contato"
-                    >
-                      <Check size={18} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setInlineEdit(null)}
-                      aria-label="Cancelar edição do contato"
-                    >
-                      <X size={16} />
-                    </button>
-                  </form>
-                ) : (
-                  <>
-                    <strong>
-                      <PhoneLink phone={lead.phone || "Não informado"} />
-                    </strong>
-                    {canEdit && (
+                    {" "}
+                    <div className="commercial-routing-grid">
+                      <label className="commercial-followup-track">
+                        Tipo de acompanhamento *
+                        <select
+                          value={followUpTrack}
+                          onChange={(event) => {
+                            setFollowUpTrack(
+                              event.target.value as FollowUpTrack,
+                            );
+                            setSlot("");
+                            setClientIdError("");
+                          }}
+                        >
+                          <option value="activation">
+                            Acompanhamento Ativação
+                          </option>
+                          <option value="retention">
+                            Acompanhamento Retenção
+                          </option>
+                          {showOnboarding && (
+                            <option value="lia">Acompanhamento LIA</option>
+                          )}
+                        </select>
+                      </label>
+                      {showOnboarding && (
+                        <label className="wide">
+                          Observação comercial
+                          <textarea
+                            rows={3}
+                            value={commercialObservation}
+                            onChange={(event) =>
+                              setCommercialObservation(event.target.value)
+                            }
+                            disabled={busy || routingBusy}
+                            placeholder="Informações para o time de acompanhamento."
+                          />
+                        </label>
+                      )}
+                    </div>
+                    <p>
+                      {!showOnboarding
+                        ? "Consulte os horários disponíveis do CS antes de fechar a oportunidade."
+                        : lead.onboarding?.status === "scheduled"
+                          ? `Agendado para ${lead.onboarding.date} às ${lead.onboarding.time}.`
+                          : "Selecione o destino e reserve um horário para encaminhar o cliente à fila correta."}
+                    </p>
+                    {clientIdError && (
+                      <p className="commercial-schedule-error" role="alert">
+                        {clientIdError}
+                      </p>
+                    )}
+                    {showOnboarding && (
+                      <div className="drawer-actions">
+                        <button
+                          className="secondary-button"
+                          disabled={busy || routingBusy}
+                          onClick={() =>
+                            void sendToOnboarding()
+                              .then((sent) => {
+                                if (sent) onClose();
+                              })
+                              .catch((error: unknown) =>
+                                setClientIdError(
+                                  error instanceof Error
+                                    ? error.message
+                                    : "Não foi possível encaminhar o cliente.",
+                                ),
+                              )
+                          }
+                        >
+                          {routingBusy ? "Enviando…" : "Enviar sem agendamento"}
+                        </button>
+                        <button
+                          className="primary-button"
+                          disabled={busy}
+                          onClick={() => {
+                            setCheckingSlots(true);
+                            setClientIdError("");
+                          }}
+                        >
+                          Verificar horários disponíveis
+                        </button>
+                      </div>
+                    )}
+                    {!activationCalendar && (
+                      <p role="status">
+                        Nenhuma agenda do CS disponível para consulta.
+                      </p>
+                    )}
+                    {checkingSlots && activationCalendar && (
+                      <div className="commercial-schedule-controls">
+                        <p className="commercial-schedule-rule">
+                          Disponibilidade: segunda a sexta, exceto feriados e
+                          períodos bloqueados. Cada horário aceita no máximo 3
+                          compromissos.
+                        </p>
+                        <label>
+                          Data disponível a partir de hoje
+                          <input
+                            type="date"
+                            min={minimumScheduleDate}
+                            value={slotDate}
+                            onChange={(event) => {
+                              setSlotDate(event.target.value);
+                              setSlot("");
+                              setClientIdError("");
+                            }}
+                          />
+                        </label>
+                        <div>
+                          <span>Horários disponíveis</span>
+                          <div className="commercial-slot-list">
+                            {availableSlots.map((candidate) => (
+                              <button
+                                type="button"
+                                key={candidate}
+                                className={slot === candidate ? "selected" : ""}
+                                onClick={() => {
+                                  setSlot(candidate);
+                                  setClientIdError("");
+                                }}
+                              >
+                                {candidate}
+                              </button>
+                            ))}
+                          </div>
+                          {availableSlots.length === 0 && (
+                            <small>
+                              Não há vaga neste dia. Veja os próximos cinco dias
+                              úteis.
+                            </small>
+                          )}
+                        </div>
+                        <div className="commercial-next-slots">
+                          <span>Próximos 5 dias úteis</span>
+                          {nextAvailableDays.map((day) => (
+                            <div key={day.date}>
+                              <b>
+                                {new Intl.DateTimeFormat("pt-BR", {
+                                  weekday: "short",
+                                  day: "2-digit",
+                                  month: "2-digit",
+                                }).format(new Date(`${day.date}T12:00:00`))}
+                              </b>
+                              {day.slots.length ? (
+                                day.slots.map((candidate) => (
+                                  <button
+                                    type="button"
+                                    key={candidate}
+                                    onClick={() => {
+                                      setSlotDate(day.date);
+                                      setSlot(candidate);
+                                      setClientIdError("");
+                                    }}
+                                  >
+                                    {candidate}
+                                  </button>
+                                ))
+                              ) : (
+                                <small>Sem vagas</small>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                        {showOnboarding && slot && (
+                          <button
+                            type="button"
+                            className="primary-button commercial-schedule-submit"
+                            disabled={busy || routingBusy}
+                            onClick={() => setShowScheduleModal(true)}
+                          >
+                            Agendar e enviar
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {!showOnboarding && (
                       <button
                         type="button"
-                        className="icon-button"
-                        aria-label="Editar contato"
-                        onClick={() => {
-                          setIdentityPhone(lead.phone);
-                          setInlineEdit("phone");
+                        className="secondary-button"
+                        onClick={() => setShowAvailability(false)}
+                      >
+                        Fechar consulta
+                      </button>
+                    )}
+                  </ModalShell>
+                )}
+                {flow === "crm" && showTransfer && canEdit && (
+                  <ModalShell
+                    className="record-action-dialog"
+                    title="Transferir CRM"
+                    eyebrow={commercialFlowLabel(flow)}
+                    subtitle="Selecione o CRM e a etapa de destino."
+                    onClose={() => setShowTransfer(false)}
+                  >
+                    {" "}
+                    <div className="commercial-transfer-controls">
+                      <label>
+                        CRM / funil de destino
+                        <select
+                          value={transferFunnelId}
+                          onChange={(event) =>
+                            setTransferFunnelId(event.target.value)
+                          }
+                        >
+                          <option value="">Selecionar CRM</option>
+                          {transferableFunnels.map(
+                            ({ entry, details: targetDetails }) => (
+                              <option key={entry.id} value={entry.id}>
+                                {targetDetails.functionality} · {entry.name}
+                              </option>
+                            ),
+                          )}
+                        </select>
+                      </label>
+                      <label>
+                        Etapa de destino
+                        <select
+                          value={transferStage}
+                          disabled={!transferFunnelId}
+                          onChange={(event) =>
+                            setTransferStage(event.target.value)
+                          }
+                        >
+                          <option value="">Selecionar etapa</option>
+                          {transferStages.map((entry) => (
+                            <option key={entry.name} value={entry.name}>
+                              {entry.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        className="primary-button"
+                        disabled={busy || !transferFunnelId || !transferStage}
+                        onClick={() => void transferLead()}
+                      >
+                        Confirmar transferência <ChevronRight size={16} />
+                      </button>
+                    </div>
+                  </ModalShell>
+                )}
+                {flow !== "crm" && showTransfer && (canEdit || canDelete) && (
+                  <section
+                    className={`lead-drawer-section commercial-drawer-management${showTransfer ? " transfer-open" : ""}`}
+                  >
+                    {showTransfer && (
+                      <div className="commercial-transfer-controls">
+                        <label>
+                          CRM / funil de destino
+                          <select
+                            value={transferFunnelId}
+                            onChange={(event) =>
+                              setTransferFunnelId(event.target.value)
+                            }
+                          >
+                            <option value="">Selecionar CRM</option>
+                            {transferableFunnels.map(
+                              ({ entry, details: targetDetails }) => (
+                                <option key={entry.id} value={entry.id}>
+                                  {targetDetails.functionality} · {entry.name}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                        </label>
+                        <label>
+                          Etapa de destino
+                          <select
+                            value={transferStage}
+                            disabled={!transferFunnelId}
+                            onChange={(event) =>
+                              setTransferStage(event.target.value)
+                            }
+                          >
+                            <option value="">Selecionar etapa</option>
+                            {transferStages.map((entry) => (
+                              <option key={entry.name} value={entry.name}>
+                                {entry.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <button
+                          type="button"
+                          className="primary-button"
+                          disabled={busy || !transferFunnelId || !transferStage}
+                          onClick={() => void transferLead()}
+                        >
+                          Confirmar transferência <ChevronRight size={16} />
+                        </button>
+                      </div>
+                    )}
+                  </section>
+                )}
+              </div>
+              <section className="task-conversation-card lead-conversation">
+                <div
+                  className="task-activity-tabs"
+                  role="tablist"
+                  aria-label="Atividade do lead"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!leadHistoryOpen}
+                    tabIndex={leadHistoryOpen ? -1 : 0}
+                    onClick={() => setLeadHistoryOpen(false)}
+                  >
+                    <MessageSquareText size={18} /> Interações{" "}
+                    <span>{leadInteractions.length}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={leadHistoryOpen}
+                    tabIndex={leadHistoryOpen ? 0 : -1}
+                    onClick={() => setLeadHistoryOpen(true)}
+                  >
+                    <History size={18} /> Histórico{" "}
+                    <span>{leadHistory.length}</span>
+                  </button>
+                </div>
+                <div
+                  className="task-activity-panel"
+                  role="tabpanel"
+                  hidden={leadHistoryOpen}
+                >
+                  {leadInteractions.length === 0 ? (
+                    <div className="task-empty-message">
+                      <MessageSquareText size={44} />
+                      <strong>Nenhuma interação registrada.</strong>
+                      <span>
+                        Registre o primeiro contato com o lead e o próximo
+                        passo.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="task-comments">
+                      {leadInteractions.length > interactionLimit && (
+                        <button
+                          type="button"
+                          className="task-older-messages"
+                          onClick={() =>
+                            setInteractionLimit((value) => value + 10)
+                          }
+                        >
+                          <History size={15} /> Ver interações anteriores (
+                          {leadInteractions.length - interactionLimit})
+                        </button>
+                      )}
+                      {visibleInteractions.map((entry, index) => {
+                        const author =
+                          entry.author || item.owner || "Colaborador";
+                        return (
+                          <article
+                            className={`task-comment-entry${author === currentUserName ? " own" : ""}`}
+                            key={`${entry.createdAt}-${index}`}
+                          >
+                            <span className="task-assignee-avatar">
+                              {author
+                                .split(/\s+/)
+                                .filter(Boolean)
+                                .slice(0, 2)
+                                .map((part) => part[0])
+                                .join("")
+                                .toUpperCase()}
+                            </span>
+                            <div>
+                              <header className="task-comment-head">
+                                <b>{author}</b>
+                                <span
+                                  className={`lead-interaction-kind${entry.internal ? " internal" : ""}`}
+                                >
+                                  {entry.internal
+                                    ? "Comentário interno"
+                                    : entry.type || "Follow-up"}
+                                </span>
+                                <time>{commentTime(entry.createdAt)}</time>
+                              </header>
+                              <p>
+                                <CommentContent text={entry.text} />
+                              </p>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {canEdit && (
+                    <div
+                      className="lead-interaction-composer"
+                      data-comment-composer="true"
+                    >
+                      <select
+                        aria-label="Tipo da interação"
+                        value={interactionKind}
+                        disabled={busy}
+                        onChange={(event) => {
+                          if (event.target.value === "__comment") {
+                            setRecordKind("comment");
+                          } else {
+                            setRecordKind("follow");
+                            setFollowType(event.target.value);
+                          }
                         }}
                       >
-                        <Pencil size={14} />
+                        {followTypes.length === 0 && (
+                          <option value="">Follow-up</option>
+                        )}
+                        {followTypes.map((entry) => (
+                          <option key={entry.id} value={entry.name}>
+                            {entry.name}
+                          </option>
+                        ))}
+                        <option value="__comment">Comentário interno</option>
+                      </select>
+                      <CommentInput
+                        disabled={busy}
+                        data-comment-input="true"
+                        data-comment-kind={
+                          recordKind === "comment" ? undefined : "follow"
+                        }
+                        value={interactionText}
+                        onChange={(event) =>
+                          setInteractionText(event.target.value)
+                        }
+                        placeholder={
+                          recordKind === "comment"
+                            ? "Observação interna para a equipe…"
+                            : "O que aconteceu e qual o próximo passo?"
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="primary-button"
+                        data-comment-submit="true"
+                        disabled={!interactionText.trim() || busy}
+                        onClick={() => void sendInteraction()}
+                      >
+                        Registrar
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <section
+                  className="task-history-card task-activity-panel"
+                  role="tabpanel"
+                  hidden={!leadHistoryOpen}
+                >
+                  <div className="task-history-content">
+                    <div className="task-history">
+                      {leadHistory.map((entry, index) => (
+                        <article key={`${entry.createdAt}-${index}`}>
+                          <i />
+                          <div>
+                            <b>{entry.type}</b>
+                            <small>
+                              {entry.author || "Sistema"} ·{" "}
+                              {dateTime(entry.createdAt)}
+                            </small>
+                            <p>
+                              <CommentContent text={entry.text} />
+                            </p>
+                          </div>
+                        </article>
+                      ))}
+                      {leadHistory.length === 0 && (
+                        <p className="lead-history-empty">
+                          Nenhuma movimentação registrada.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              </section>
+            </main>
+            <aside className="task-detail-side-column">
+              <section className="task-actions-panel">
+                <header>
+                  <h3>
+                    <Settings size={19} /> Gestão do lead
+                  </h3>
+                  <RecordOptionsMenu label="" name="Opções do lead">
+                    {canEdit && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setIdentityName(item.title);
+                          setInlineEdit("name");
+                        }}
+                      >
+                        <Pencil size={18} />
+                        Editar nome
                       </button>
                     )}
-                  </>
-                )}
-              </div>
-              <small>{lead.source || "Origem não definida"}</small>
-            </div>
-            <div>
-              <UserRound className="record-summary-icon" size={30} />
-              <span>Responsável</span>
-              <strong>{crmResponsible(item) || "Não definido"}</strong>
-              <small>{lead.temperature || "Sem temperatura"}</small>
-            </div>
-            <div>
-              <Layers className="record-summary-icon" size={30} />
-              <span>Valor estimado</span>
-              <strong>
-                {item.amount_cents ? formatMoney(item.amount_cents) : "—"}
-              </strong>
-              <small>Score {"★".repeat(lead.score || 0) || "—"}</small>
-            </div>
-            {flow !== "crm" && (lead.clientId || lead.onboarding?.clientId) && (
-              <div className="lead-client-id-summary">
-                <span>ID do cliente</span>
-                <strong>{lead.clientId || lead.onboarding?.clientId}</strong>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void navigator.clipboard?.writeText(
-                      lead.clientId || lead.onboarding?.clientId || "",
-                    )
-                  }
-                >
-                  Copiar ID
-                </button>
-              </div>
-            )}
-          </section>
-          {flow === "crm" && (
-            <section className="lead-drawer-section commercial-campaign-profile">
-              <h3 className="record-section-heading">
-                <Target size={28} /> Origem da campanha
-              </h3>
-              <h4>Qualificação e atribuição do lead</h4>
-              <p>
-                Classifique o lead e relacione a campanha publicada que gerou a
-                oportunidade.
-              </p>
-              <div className="commercial-campaign-fields">
-                <label>
-                  Qualificação do lead
-                  <select
-                    value={leadCampaignProfile.qualification}
-                    onChange={(event) =>
-                      setLeadCampaignProfile((current) => ({
-                        ...current,
-                        qualification: event.target.value as
-                          "" | "qualified" | "not-qualified",
-                      }))
-                    }
-                  >
-                    <option value="">Selecionar</option>
-                    <option value="qualified">Qualificado</option>
-                    <option value="not-qualified">Não qualificado</option>
-                  </select>
-                </label>
-                <label>
-                  Link do post
-                  <input
-                    type="url"
-                    value={leadCampaignProfile.postUrl}
-                    onChange={(event) =>
-                      setLeadCampaignProfile((current) => ({
-                        ...current,
-                        postUrl: event.target.value,
-                      }))
-                    }
-                    placeholder="https://..."
-                  />
-                </label>
-                <label>
-                  Região
-                  <select
-                    value={leadCampaignProfile.region}
-                    onChange={(event) =>
-                      setLeadCampaignProfile((current) => ({
-                        ...current,
-                        region: event.target.value,
-                      }))
-                    }
-                  >
-                    <option value="">Selecionar</option>
-                    <option>Norte</option>
-                    <option>Nordeste</option>
-                    <option>Centro-Oeste</option>
-                    <option>Sudeste</option>
-                    <option>Sul</option>
-                    <option>Internacional</option>
-                  </select>
-                </label>
-                <label>
-                  Campanha
-                  <select
-                    value={leadCampaignProfile.campaignId}
-                    onChange={(event) =>
-                      setLeadCampaignProfile((current) => ({
-                        ...current,
-                        campaignId: event.target.value,
-                      }))
-                    }
-                  >
-                    <option value="">
-                      {publishedCampaigns.length
-                        ? "Selecionar campanha publicada"
-                        : "Sem campanhas publicadas"}
-                    </option>
-                    {publishedCampaigns.map((campaign) => (
-                      <option key={campaign.id} value={campaign.id}>
-                        {campaign.name}
-                      </option>
-                    ))}
-                  </select>
-                  {publishedCampaigns.length === 0 && (
-                    <small>Nenhuma campanha publicada no Marketing.</small>
-                  )}
-                </label>
-              </div>
-              <div className="drawer-actions">
-                <button
-                  type="button"
-                  className="primary-button"
-                  disabled={!canEdit || busy}
-                  onClick={() => void saveCampaignProfile()}
-                >
-                  <Save size={15} /> Salvar dados da campanha
-                </button>
-              </div>
-            </section>
-          )}
-          {flow !== "crm" && (
-            <section className="lead-drawer-section lead-labels-section">
-              <div className="panel-header">
-                <div>
-                  <span className="eyebrow">ETIQUETAS</span>
-                  <h3>Classificar lead</h3>
-                  <p>As etiquetas selecionadas ficam visíveis no card.</p>
-                </div>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  disabled={!canEdit || busy || labelCatalogs.length === 0}
-                  onClick={() => setLabelPicker(true)}
-                >
-                  <Plus size={15} /> Selecionar etiquetas
-                </button>
-              </div>
-              {lead.labels.length > 0 && (
-                <div className="selected-label-list">
-                  {lead.labels.map((label) => (
-                    <span
-                      key={label}
-                      style={
-                        {
-                          "--label-color": commercialLabelColor(label),
-                        } as CSSProperties
-                      }
-                    >
-                      <i />
-                      {label}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-          {flow === "crm" && (
-            <section
-              className="lead-network-panel"
-              aria-labelledby="lead-network-title"
-            >
-              <header>
-                <span className="lead-network-icon">
-                  <UsersRound size={21} />
-                </span>
-                <div>
-                  <span className="eyebrow">CONTA ESTRATÉGICA</span>
-                  <h3 id="lead-network-title">Vincular cliente a uma rede</h3>
-                  <p>
-                    Direcione este cliente para uma conta estratégica e mantenha
-                    o vínculo no acompanhamento.
-                  </p>
-                </div>
-              </header>
-              <div className="lead-network-controls">
-                <label htmlFor={`lead-network-${item.id}`}>
-                  Rede estratégica
-                  <select
-                    id={`lead-network-${item.id}`}
-                    value={strategicNetworkId}
-                    disabled={!canEdit || busy || !linkedCustomer}
-                    onChange={(event) =>
-                      setStrategicNetworkId(event.target.value)
-                    }
-                    aria-describedby="lead-network-help"
-                  >
-                    <option value="">Selecione uma rede estratégica</option>
-                    {strategicNetworks.map((network) => (
-                      <option key={network.id} value={network.id}>
-                        {network.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="primary-button"
-                  disabled={
-                    !canEdit ||
-                    busy ||
-                    !linkedCustomer ||
-                    strategicNetworkId ===
-                      (lead.strategicNetworkId ||
-                        linkedCustomer?.strategic_network_id ||
-                        "")
-                  }
-                  onClick={() => {
-                    if (!strategicNetworkId) {
-                      void saveStrategicNetwork();
-                      return;
-                    }
-                    setNetworkTraining("");
-                    setNetworkObservation("");
-                    setNetworkLinkOpen(true);
-                  }}
-                >
-                  <UsersRound size={17} />
-                  Vincular rede
-                </button>
-              </div>
-              <p id="lead-network-help" className="lead-network-help">
-                {!linkedCustomer ? (
-                  "Vincule um cliente ao lead para selecionar a rede."
-                ) : strategicNetworkId ? (
-                  <>
-                    Rede selecionada:{" "}
-                    <strong>
-                      {strategicNetworks.find(
-                        (network) => network.id === strategicNetworkId,
-                      )?.title || "Rede vinculada"}
-                    </strong>
-                    {linkedCustomer.document_masked && (
+                    {flow === "crm" ? (
                       <>
-                        {" "}
-                        · ID do cliente:{" "}
-                        <strong>{linkedCustomer.document_masked}</strong>
+                        <RecordContextActions context={recordContext} />
+                        <button
+                          type="button"
+                          disabled={!canEdit || busy || !labelCatalogs.length}
+                          onClick={() => setLabelPicker(true)}
+                        >
+                          <Tag size={18} />
+                          Etiquetar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!canEdit || busy}
+                          onClick={() => {
+                            setShowAvailability(true);
+                            setCheckingSlots(true);
+                            setClientIdError("");
+                          }}
+                        >
+                          <CalendarDays size={18} />
+                          Verificar horários CS
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!canEdit || busy}
+                          onClick={() => setShowTransfer(true)}
+                        >
+                          <ArrowRightLeft size={18} />
+                          Transferir CRM
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!canEdit || busy}
+                          onClick={() => setEditing(true)}
+                        >
+                          <Pencil size={18} />
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          className="danger-action"
+                          disabled={!canDelete || busy}
+                          onClick={() => void onDelete()}
+                        >
+                          <Trash2 size={18} />
+                          Excluir
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={!canEdit || busy}
+                          onClick={() => setShowTransfer((current) => !current)}
+                        >
+                          <ArrowRightLeft size={18} />
+                          Transferir CRM
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!canEdit || busy}
+                          onClick={() => setEditing(true)}
+                        >
+                          <Pencil size={18} />
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          className="danger-action"
+                          disabled={!canDelete || busy}
+                          onClick={() => void onDelete()}
+                        >
+                          <Trash2 size={18} />
+                          Excluir
+                        </button>
                       </>
                     )}
-                  </>
-                ) : (
-                  "Escolha a rede na lista e clique em Vincular rede para confirmar."
-                )}
-              </p>
-            </section>
-          )}
-          {flow === "qualification" && (
-            <section className="lead-drawer-section commercial-outcome-section">
-              <span className="eyebrow">VALIDAÇÃO</span>
-              <h3>Qualificação do lead</h3>
-              {!qualifying && !lossPrompt ? (
-                <div className="drawer-actions">
-                  <button
-                    className="secondary-button danger-action"
-                    disabled={!canEdit || busy}
-                    onClick={() => setLossPrompt(true)}
-                  >
-                    Desqualificado
-                  </button>
-                  <button
-                    className="primary-button"
-                    disabled={!canEdit || busy}
-                    onClick={() => setQualifying(true)}
-                  >
-                    Qualificado (com envio para CRM)
-                  </button>
-                </div>
-              ) : qualifying ? (
-                <div className="lead-control-grid">
-                  <label className="wide">
-                    Enviar para o CRM
+                  </RecordOptionsMenu>
+                </header>
+                <div className="task-action-fields">
+                  <label>
+                    <span>Etapa</span>
                     <select
-                      value={targetFunnelId}
+                      value={lead.stage}
+                      disabled={busy || !canEdit}
+                      aria-label="Movimentar para nova etapa"
                       onChange={(event) =>
-                        setTargetFunnelId(event.target.value)
+                        void selectLeadStage(event.target.value)
                       }
+                      id={`lead-stage-${item.id}`}
                     >
-                      <option value="">Selecione o CRM</option>
-                      {crmFunnels.map(({ entry }) => (
-                        <option key={entry.id} value={entry.id}>
-                          {entry.name}
+                      {!stages.some((entry) => entry.name === lead.stage) && (
+                        <option value={lead.stage}>
+                          {lead.stage || "Selecionar etapa"}
                         </option>
+                      )}
+                      {stages.map((entry) => (
+                        <option key={entry.name}>{entry.name}</option>
                       ))}
                     </select>
                   </label>
-                  <div className="drawer-actions wide">
+                </div>
+                {flow === "crm" && (
+                  <div className="lead-outcome-buttons">
                     <button
-                      className="secondary-button"
-                      onClick={() => setQualifying(false)}
+                      type="button"
+                      className="lead-won-button"
+                      disabled={!canEdit || busy}
+                      onClick={() => void markWon()}
                     >
-                      Cancelar
+                      <CheckCircle2 size={17} />
+                      Ganho
                     </button>
                     <button
-                      className="primary-button"
-                      disabled={!targetFunnelId || busy}
-                      onClick={() => void qualifyAndCopy()}
+                      type="button"
+                      className="lead-lost-button"
+                      disabled={!canEdit || busy}
+                      onClick={() => setLossPrompt(true)}
                     >
-                      Enviar para o CRM
+                      <XCircle size={17} />
+                      Perdido
                     </button>
                   </div>
+                )}
+                <dl className="lead-side-facts">
+                  <div>
+                    <dt>Temperatura</dt>
+                    <dd>{lead.temperature || "Sem temperatura"}</dd>
+                  </div>
+                  <div>
+                    <dt>Score</dt>
+                    <dd className="lead-score">
+                      {"★".repeat(lead.score || 0) || "—"}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+              {flow === "crm" && (
+                <section className="task-actions-panel lead-side-panel">
+                  <header>
+                    <h3>
+                      <Target size={19} /> Origem da campanha
+                    </h3>
+                  </header>
+                  <div className="task-action-fields">
+                    <label>
+                      Qualificação do lead
+                      <select
+                        value={leadCampaignProfile.qualification}
+                        onChange={(event) =>
+                          setLeadCampaignProfile((current) => ({
+                            ...current,
+                            qualification: event.target.value as
+                              "" | "qualified" | "not-qualified",
+                          }))
+                        }
+                      >
+                        <option value="">Selecionar</option>
+                        <option value="qualified">Qualificado</option>
+                        <option value="not-qualified">Não qualificado</option>
+                      </select>
+                    </label>
+                    <label>
+                      Link do post
+                      <input
+                        type="url"
+                        value={leadCampaignProfile.postUrl}
+                        onChange={(event) =>
+                          setLeadCampaignProfile((current) => ({
+                            ...current,
+                            postUrl: event.target.value,
+                          }))
+                        }
+                        placeholder="https://..."
+                      />
+                    </label>
+                    <label>
+                      Região
+                      <select
+                        value={leadCampaignProfile.region}
+                        onChange={(event) =>
+                          setLeadCampaignProfile((current) => ({
+                            ...current,
+                            region: event.target.value,
+                          }))
+                        }
+                      >
+                        <option value="">Selecionar</option>
+                        <option>Norte</option>
+                        <option>Nordeste</option>
+                        <option>Centro-Oeste</option>
+                        <option>Sudeste</option>
+                        <option>Sul</option>
+                        <option>Internacional</option>
+                      </select>
+                    </label>
+                    <label>
+                      Campanha
+                      <select
+                        value={leadCampaignProfile.campaignId}
+                        onChange={(event) =>
+                          setLeadCampaignProfile((current) => ({
+                            ...current,
+                            campaignId: event.target.value,
+                          }))
+                        }
+                      >
+                        <option value="">
+                          {publishedCampaigns.length
+                            ? "Selecionar campanha publicada"
+                            : "Sem campanhas publicadas"}
+                        </option>
+                        {publishedCampaigns.map((campaign) => (
+                          <option key={campaign.id} value={campaign.id}>
+                            {campaign.name}
+                          </option>
+                        ))}
+                      </select>
+                      {publishedCampaigns.length === 0 && (
+                        <small>Nenhuma campanha publicada no Marketing.</small>
+                      )}
+                    </label>
+                  </div>
+                  <div className="lead-side-actions">
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={!canEdit || busy}
+                      onClick={() => void saveCampaignProfile()}
+                    >
+                      <Save size={15} /> Salvar dados da campanha
+                    </button>
+                  </div>
+                </section>
+              )}
+              {flow === "crm" && (
+                <section
+                  className="task-actions-panel lead-side-panel lead-network-side"
+                  aria-labelledby="lead-network-title"
+                >
+                  <header>
+                    <h3 id="lead-network-title">
+                      <UsersRound size={19} /> Rede estratégica
+                    </h3>
+                  </header>
+                  <div className="lead-network-controls">
+                    <label htmlFor={`lead-network-${item.id}`}>
+                      <span className="rdm-sr">Rede estratégica</span>
+                      <select
+                        id={`lead-network-${item.id}`}
+                        value={strategicNetworkId}
+                        disabled={!canEdit || busy || !linkedCustomer}
+                        onChange={(event) =>
+                          setStrategicNetworkId(event.target.value)
+                        }
+                        aria-describedby="lead-network-help"
+                      >
+                        <option value="">Selecione uma rede estratégica</option>
+                        {strategicNetworks.map((network) => (
+                          <option key={network.id} value={network.id}>
+                            {network.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={
+                        !canEdit ||
+                        busy ||
+                        !linkedCustomer ||
+                        strategicNetworkId ===
+                          (lead.strategicNetworkId ||
+                            linkedCustomer?.strategic_network_id ||
+                            "")
+                      }
+                      onClick={() => {
+                        if (!strategicNetworkId) {
+                          void saveStrategicNetwork();
+                          return;
+                        }
+                        setNetworkTraining("");
+                        setNetworkObservation("");
+                        setNetworkLinkOpen(true);
+                      }}
+                    >
+                      <UsersRound size={17} />
+                      Vincular rede
+                    </button>
+                  </div>
+                  <p id="lead-network-help" className="lead-network-help">
+                    {!linkedCustomer ? (
+                      "Vincule um cliente ao lead para selecionar a rede."
+                    ) : strategicNetworkId ? (
+                      <>
+                        Rede selecionada:{" "}
+                        <strong>
+                          {strategicNetworks.find(
+                            (network) => network.id === strategicNetworkId,
+                          )?.title || "Rede vinculada"}
+                        </strong>
+                        {linkedCustomer.document_masked && (
+                          <>
+                            {" "}
+                            · ID do cliente:{" "}
+                            <strong>{linkedCustomer.document_masked}</strong>
+                          </>
+                        )}
+                      </>
+                    ) : null}
+                  </p>
+                </section>
+              )}
+              {flow !== "crm" && (
+                <div className={legacyScope}>
+                  <section className="lead-drawer-section lead-labels-section">
+                    <div className="panel-header">
+                      <div>
+                        <span className="eyebrow">ETIQUETAS</span>
+                        <h3>Classificar lead</h3>
+                        <p>As etiquetas selecionadas ficam visíveis no card.</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={
+                          !canEdit || busy || labelCatalogs.length === 0
+                        }
+                        onClick={() => setLabelPicker(true)}
+                      >
+                        <Plus size={15} /> Selecionar etiquetas
+                      </button>
+                    </div>
+                    {lead.labels.length > 0 && (
+                      <div className="selected-label-list">
+                        {lead.labels.map((label) => (
+                          <span
+                            key={label}
+                            style={
+                              {
+                                "--label-color": commercialLabelColor(label),
+                              } as CSSProperties
+                            }
+                          >
+                            <i />
+                            {label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </section>
                 </div>
-              ) : null}
-            </section>
+              )}
+            </aside>
+          </div>
+        </div>
+        <div className={legacyScope}>
+          {labelPicker && (
+            <LeadLabelPicker
+              selected={lead.labels}
+              labels={labelCatalogs}
+              busy={busy}
+              onClose={() => setLabelPicker(false)}
+              onChange={(labels) => {
+                void saveLead({ ...lead, labels }).then((saved) => {
+                  if (saved) setLabelPicker(false);
+                });
+              }}
+            />
           )}
-          {lossPrompt && (
+          {showScheduleModal && slot && activationCalendar && (
+            <CommercialAgendaScheduleModal
+              types={agendaModule?.types ?? []}
+              calendarName={activationCalendar.name}
+              date={slotDate}
+              time={slot}
+              initialClientId={clientId}
+              initialVersion={releaseVersion}
+              initialObservation={commercialObservation}
+              busy={busy || routingBusy}
+              onClose={() => setShowScheduleModal(false)}
+              onConfirm={async (details) => {
+                setClientId(details.clientId);
+                setReleaseVersion(details.version);
+                setCommercialObservation(details.observation);
+                const saved = await scheduleOnboarding({
+                  description: details.description,
+                  customerId: details.clientId,
+                  version: details.version,
+                  agendaTypeId: details.agendaTypeId,
+                  observation: details.observation,
+                });
+                if (saved) {
+                  setShowScheduleModal(false);
+                  onClose();
+                }
+              }}
+            />
+          )}
+          {networkLinkOpen && (
             <ModalShell
-              className="record-action-dialog"
-              title="Motivo da perda"
-              eyebrow={commercialFlowLabel(flow)}
-              subtitle="Selecione o motivo para registrar o resultado da oportunidade."
-              onClose={() => setLossPrompt(false)}
+              title="Vincular cliente à rede"
+              eyebrow="CONTA ESTRATÉGICA"
+              subtitle={
+                strategicNetworks.find(
+                  (entry) => entry.id === strategicNetworkId,
+                )?.title || "Confirme os dados da unidade."
+              }
+              className="strategic-network-link-modal"
+              onClose={() => !busy && setNetworkLinkOpen(false)}
             >
-              <div className="lead-control-grid">
-                <label className="wide">
-                  Motivo da perda
+              <form
+                className="form-grid"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  if (!networkTraining || busy) return;
+                  const saved = await saveStrategicNetwork(
+                    networkTraining === "yes",
+                    networkObservation,
+                  );
+                  if (saved) setNetworkLinkOpen(false);
+                }}
+              >
+                <label className="span-2">
+                  O cliente vai precisar de treinamento? *
                   <select
-                    autoFocus
-                    value={lossReason}
-                    onChange={(event) => setLossReason(event.target.value)}
+                    required
+                    value={networkTraining}
+                    disabled={busy}
+                    onChange={(event) => setNetworkTraining(event.target.value)}
                   >
-                    <option value="">Selecione o motivo</option>
-                    {lossReasons.map((entry) => (
-                      <option key={entry.id}>{entry.name}</option>
-                    ))}
+                    <option value="">Selecione</option>
+                    <option value="yes">Sim</option>
+                    <option value="no">Não</option>
                   </select>
-                  {lossReasons.length === 0 && (
-                    <small>
-                      Cadastre os motivos em Comercial › Configuração › Motivos
-                      de perda.
-                    </small>
-                  )}
                 </label>
-                <div className="drawer-actions wide">
+                <label className="span-2">
+                  Observação comercial
+                  <textarea
+                    rows={4}
+                    maxLength={4000}
+                    value={networkObservation}
+                    disabled={busy}
+                    onChange={(event) =>
+                      setNetworkObservation(event.target.value)
+                    }
+                    placeholder="Informações para o acompanhamento nas contas estratégicas."
+                  />
+                </label>
+                <div className="form-actions">
                   <button
+                    type="button"
                     className="secondary-button"
-                    onClick={() => setLossPrompt(false)}
+                    disabled={busy}
+                    onClick={() => setNetworkLinkOpen(false)}
                   >
                     Cancelar
                   </button>
                   <button
-                    className="secondary-button danger-action"
-                    disabled={!lossReason || busy}
-                    onClick={() => void confirmLoss()}
+                    type="submit"
+                    className="primary-button"
+                    disabled={busy || !networkTraining}
                   >
-                    Confirmar perda
+                    Confirmar vínculo
                   </button>
                 </div>
-              </div>
+              </form>
             </ModalShell>
           )}
-          {flow === "crm" && (showOnboarding || showAvailability) && (
-            <ModalShell
-              className="record-action-dialog commercial-routing-dialog"
-              eyebrow={commercialFlowLabel(flow)}
-              subtitle="Defina o acompanhamento e consulte os horários disponíveis."
-              title={
-                showOnboarding ? "Direcionar acompanhamento" : "Horários do CS"
-              }
-              onClose={() => {
-                setShowOnboarding(false);
-                setShowAvailability(false);
-                setCheckingSlots(false);
+          {editing && (
+            <CommercialLeadEditModal
+              sellers={sellers}
+              item={item}
+              lead={lead}
+              catalogs={catalogs}
+              stages={stages}
+              busy={busy}
+              onClose={() => setEditing(false)}
+              onSave={async (payload) => {
+                const saved = await onSave({
+                  ...payload,
+                  requireConfirmation: true,
+                });
+                if (saved) setEditing(false);
+                return saved;
               }}
-            >
-              {" "}
-              <div className="commercial-routing-grid">
-                <label className="commercial-followup-track">
-                  Tipo de acompanhamento *
-                  <select
-                    value={followUpTrack}
-                    onChange={(event) => {
-                      setFollowUpTrack(event.target.value as FollowUpTrack);
-                      setSlot("");
-                      setClientIdError("");
-                    }}
-                  >
-                    <option value="activation">Acompanhamento Ativação</option>
-                    <option value="retention">Acompanhamento Retenção</option>
-                    {showOnboarding && (
-                      <option value="lia">Acompanhamento LIA</option>
-                    )}
-                  </select>
-                </label>
-                {showOnboarding && (
-                  <label className="wide">
-                    Observação comercial
-                    <textarea
-                      rows={3}
-                      value={commercialObservation}
-                      onChange={(event) =>
-                        setCommercialObservation(event.target.value)
-                      }
-                      disabled={busy || routingBusy}
-                      placeholder="Informações para o time de acompanhamento."
-                    />
-                  </label>
-                )}
-              </div>
-              <p>
-                {!showOnboarding
-                  ? "Consulte os horários disponíveis do CS antes de fechar a oportunidade."
-                  : lead.onboarding?.status === "scheduled"
-                    ? `Agendado para ${lead.onboarding.date} às ${lead.onboarding.time}.`
-                    : "Selecione o destino e reserve um horário para encaminhar o cliente à fila correta."}
-              </p>
-              {clientIdError && (
-                <p className="commercial-schedule-error" role="alert">
-                  {clientIdError}
-                </p>
-              )}
-              {showOnboarding && (
-                <div className="drawer-actions">
-                  <button
-                    className="secondary-button"
-                    disabled={busy || routingBusy}
-                    onClick={() =>
-                      void sendToOnboarding()
-                        .then((sent) => {
-                          if (sent) onClose();
-                        })
-                        .catch((error: unknown) =>
-                          setClientIdError(
-                            error instanceof Error
-                              ? error.message
-                              : "Não foi possível encaminhar o cliente.",
-                          ),
-                        )
-                    }
-                  >
-                    {routingBusy ? "Enviando…" : "Enviar sem agendamento"}
-                  </button>
-                  <button
-                    className="primary-button"
-                    disabled={busy}
-                    onClick={() => {
-                      setCheckingSlots(true);
-                      setClientIdError("");
-                    }}
-                  >
-                    Verificar horários disponíveis
-                  </button>
-                </div>
-              )}
-              {!activationCalendar && (
-                <p role="status">
-                  Nenhuma agenda do CS disponível para consulta.
-                </p>
-              )}
-              {checkingSlots && activationCalendar && (
-                <div className="commercial-schedule-controls">
-                  <p className="commercial-schedule-rule">
-                    Disponibilidade: segunda a sexta, exceto feriados e períodos
-                    bloqueados. Cada horário aceita no máximo 3 compromissos.
-                  </p>
-                  <label>
-                    Data disponível a partir de hoje
-                    <input
-                      type="date"
-                      min={minimumScheduleDate}
-                      value={slotDate}
-                      onChange={(event) => {
-                        setSlotDate(event.target.value);
-                        setSlot("");
-                        setClientIdError("");
-                      }}
-                    />
-                  </label>
-                  <div>
-                    <span>Horários disponíveis</span>
-                    <div className="commercial-slot-list">
-                      {availableSlots.map((candidate) => (
-                        <button
-                          type="button"
-                          key={candidate}
-                          className={slot === candidate ? "selected" : ""}
-                          onClick={() => {
-                            setSlot(candidate);
-                            setClientIdError("");
-                          }}
-                        >
-                          {candidate}
-                        </button>
-                      ))}
-                    </div>
-                    {availableSlots.length === 0 && (
-                      <small>
-                        Não há vaga neste dia. Veja os próximos cinco dias
-                        úteis.
-                      </small>
-                    )}
-                  </div>
-                  <div className="commercial-next-slots">
-                    <span>Próximos 5 dias úteis</span>
-                    {nextAvailableDays.map((day) => (
-                      <div key={day.date}>
-                        <b>
-                          {new Intl.DateTimeFormat("pt-BR", {
-                            weekday: "short",
-                            day: "2-digit",
-                            month: "2-digit",
-                          }).format(new Date(`${day.date}T12:00:00`))}
-                        </b>
-                        {day.slots.length ? (
-                          day.slots.map((candidate) => (
-                            <button
-                              type="button"
-                              key={candidate}
-                              onClick={() => {
-                                setSlotDate(day.date);
-                                setSlot(candidate);
-                                setClientIdError("");
-                              }}
-                            >
-                              {candidate}
-                            </button>
-                          ))
-                        ) : (
-                          <small>Sem vagas</small>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  {showOnboarding && slot && (
-                    <button
-                      type="button"
-                      className="primary-button commercial-schedule-submit"
-                      disabled={busy || routingBusy}
-                      onClick={() => setShowScheduleModal(true)}
-                    >
-                      Agendar e enviar
-                    </button>
-                  )}
-                </div>
-              )}
-              {!showOnboarding && (
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => setShowAvailability(false)}
-                >
-                  Fechar consulta
-                </button>
-              )}
-            </ModalShell>
+            />
           )}
-          {flow === "crm" && showTransfer && canEdit && (
-            <ModalShell
-              className="record-action-dialog"
-              title="Transferir CRM"
-              eyebrow={commercialFlowLabel(flow)}
-              subtitle="Selecione o CRM e a etapa de destino."
-              onClose={() => setShowTransfer(false)}
-            >
-              {" "}
-              <div className="commercial-transfer-controls">
-                <label>
-                  CRM / funil de destino
-                  <select
-                    value={transferFunnelId}
-                    onChange={(event) =>
-                      setTransferFunnelId(event.target.value)
-                    }
-                  >
-                    <option value="">Selecionar CRM</option>
-                    {transferableFunnels.map(
-                      ({ entry, details: targetDetails }) => (
-                        <option key={entry.id} value={entry.id}>
-                          {targetDetails.functionality} · {entry.name}
-                        </option>
-                      ),
-                    )}
-                  </select>
-                </label>
-                <label>
-                  Etapa de destino
-                  <select
-                    value={transferStage}
-                    disabled={!transferFunnelId}
-                    onChange={(event) => setTransferStage(event.target.value)}
-                  >
-                    <option value="">Selecionar etapa</option>
-                    {transferStages.map((entry) => (
-                      <option key={entry.name} value={entry.name}>
-                        {entry.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="primary-button"
-                  disabled={busy || !transferFunnelId || !transferStage}
-                  onClick={() => void transferLead()}
-                >
-                  Confirmar transferência <ChevronRight size={16} />
-                </button>
-              </div>
-            </ModalShell>
-          )}
-          {flow !== "crm" && showTransfer && (canEdit || canDelete) && (
-            <section
-              className={`lead-drawer-section commercial-drawer-management${showTransfer ? " transfer-open" : ""}`}
-            >
-              {showTransfer && (
-                <div className="commercial-transfer-controls">
-                  <label>
-                    CRM / funil de destino
-                    <select
-                      value={transferFunnelId}
-                      onChange={(event) =>
-                        setTransferFunnelId(event.target.value)
-                      }
-                    >
-                      <option value="">Selecionar CRM</option>
-                      {transferableFunnels.map(
-                        ({ entry, details: targetDetails }) => (
-                          <option key={entry.id} value={entry.id}>
-                            {targetDetails.functionality} · {entry.name}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  </label>
-                  <label>
-                    Etapa de destino
-                    <select
-                      value={transferStage}
-                      disabled={!transferFunnelId}
-                      onChange={(event) => setTransferStage(event.target.value)}
-                    >
-                      <option value="">Selecionar etapa</option>
-                      {transferStages.map((entry) => (
-                        <option key={entry.name} value={entry.name}>
-                          {entry.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    className="primary-button"
-                    disabled={busy || !transferFunnelId || !transferStage}
-                    onClick={() => void transferLead()}
-                  >
-                    Confirmar transferência <ChevronRight size={16} />
-                  </button>
-                </div>
-              )}
-            </section>
-          )}
-          <section
-            data-comment-composer="true"
-            className="lead-drawer-section commercial-interactions"
-          >
-            <h3 className="record-interactions-title">
-              <MessageSquareText size={25} /> Interações
-            </h3>
-            <h4>Follow-up e comentários</h4>
-            <div className="lead-control-grid">
-              <label>
-                Tipo de follow-up
-                <select
-                  value={followType}
-                  onChange={(event) => setFollowType(event.target.value)}
-                >
-                  <option value="">Selecionar</option>
-                  {followTypes.map((entry) => (
-                    <option key={entry.id}>{entry.name}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Nova etapa
-                <select
-                  value={lead.stage}
-                  disabled={busy || !canEdit}
-                  aria-label="Movimentar para nova etapa"
-                  onChange={(event) => void selectLeadStage(event.target.value)}
-                  id={`lead-stage-${item.id}`}
-                >
-                  {!stages.some((entry) => entry.name === lead.stage) && (
-                    <option value={lead.stage}>
-                      {lead.stage || "Selecionar etapa"}
-                    </option>
-                  )}
-                  {stages.map((entry) => (
-                    <option key={entry.name}>{entry.name}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <label>
-              Registrar follow-up
-              <CommentInput
-                disabled={busy}
-                data-comment-input="true"
-                data-comment-kind="follow"
-                value={followText}
-                onChange={(event) => setFollowText(event.target.value)}
-                rows={3}
-                placeholder="Registre o que aconteceu e o próximo passo."
-              />
-            </label>
-            <div className="drawer-actions">
-              <button
-                className="primary-button"
-                disabled={!followText.trim() || busy}
-                onClick={() => {
-                  void saveLead({
-                    ...lead,
-                    follows: [
-                      ...lead.follows,
-                      {
-                        type: followType || "Atualização",
-                        text: followText.trim(),
-                        author: currentUserName || item.owner,
-                        createdAt: new Date().toISOString(),
-                      },
-                    ],
-                  });
-                }}
-              >
-                Registrar follow-up
-              </button>
-            </div>
-            <label>
-              Comentário interno
-              <CommentInput
-                disabled={busy}
-                data-comment-input="true"
-                value={commentText}
-                onChange={(event) => setCommentText(event.target.value)}
-                rows={3}
-                placeholder="Adicione uma observação para o histórico."
-              />
-            </label>
-            <div className="drawer-actions">
-              <button
-                className="secondary-button"
-                disabled={!commentText.trim() || busy}
-                onClick={() =>
-                  void saveLead({
-                    ...lead,
-                    comments: [
-                      ...lead.comments,
-                      {
-                        text: commentText,
-                        author: currentUserName || item.owner,
-                        createdAt: new Date().toISOString(),
-                      },
-                    ],
-                  })
-                }
-              >
-                <MessageSquareText size={15} /> Adicionar comentário
-              </button>
-            </div>
-            <CommentHistory
-              key={item.id}
-              progressive
-              pageSize={3}
-              label="comentários e follow-ups"
-            >
-              {[
-                ...lead.follows.map((entry) => ({
-                  ...entry,
-                  kind: "Follow-up",
-                })),
-                ...lead.comments.map((entry) => ({
-                  ...entry,
-                  kind: "Comentário",
-                })),
-              ]
-                .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-                .map((entry, index) => (
-                  <article
-                    className="lead-history-item"
-                    key={`${entry.createdAt}-${index}`}
-                  >
-                    <header>
-                      <strong>
-                        {entry.author || item.owner || "Colaborador"}
-                      </strong>
-                      <span>
-                        {entry.kind}
-                        {entry.type ? ` · ${entry.type}` : ""}
-                      </span>
-                      <time>{dateTime(entry.createdAt)}</time>
-                    </header>
-                    <p>
-                      <CommentContent text={entry.text} />
-                    </p>
-                  </article>
-                ))}
-            </CommentHistory>
-          </section>
         </div>
-        {labelPicker && (
-          <LeadLabelPicker
-            selected={lead.labels}
-            labels={labelCatalogs}
-            busy={busy}
-            onClose={() => setLabelPicker(false)}
-            onChange={(labels) => {
-              void saveLead({ ...lead, labels }).then((saved) => {
-                if (saved) setLabelPicker(false);
-              });
-            }}
-          />
-        )}
-        {showScheduleModal && slot && activationCalendar && (
-          <CommercialAgendaScheduleModal
-            types={agendaModule?.types ?? []}
-            calendarName={activationCalendar.name}
-            date={slotDate}
-            time={slot}
-            initialClientId={clientId}
-            initialVersion={releaseVersion}
-            initialObservation={commercialObservation}
-            busy={busy || routingBusy}
-            onClose={() => setShowScheduleModal(false)}
-            onConfirm={async (details) => {
-              setClientId(details.clientId);
-              setReleaseVersion(details.version);
-              setCommercialObservation(details.observation);
-              const saved = await scheduleOnboarding({
-                description: details.description,
-                customerId: details.clientId,
-                version: details.version,
-                agendaTypeId: details.agendaTypeId,
-                observation: details.observation,
-              });
-              if (saved) {
-                setShowScheduleModal(false);
-                onClose();
-              }
-            }}
-          />
-        )}
-        {networkLinkOpen && (
-          <ModalShell
-            title="Vincular cliente à rede"
-            eyebrow="CONTA ESTRATÉGICA"
-            subtitle={
-              strategicNetworks.find((entry) => entry.id === strategicNetworkId)
-                ?.title || "Confirme os dados da unidade."
-            }
-            className="strategic-network-link-modal"
-            onClose={() => !busy && setNetworkLinkOpen(false)}
-          >
-            <form
-              className="form-grid"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                if (!networkTraining || busy) return;
-                const saved = await saveStrategicNetwork(
-                  networkTraining === "yes",
-                  networkObservation,
-                );
-                if (saved) setNetworkLinkOpen(false);
-              }}
-            >
-              <label className="span-2">
-                O cliente vai precisar de treinamento? *
-                <select
-                  required
-                  value={networkTraining}
-                  disabled={busy}
-                  onChange={(event) => setNetworkTraining(event.target.value)}
-                >
-                  <option value="">Selecione</option>
-                  <option value="yes">Sim</option>
-                  <option value="no">Não</option>
-                </select>
-              </label>
-              <label className="span-2">
-                Observação comercial
-                <textarea
-                  rows={4}
-                  maxLength={4000}
-                  value={networkObservation}
-                  disabled={busy}
-                  onChange={(event) =>
-                    setNetworkObservation(event.target.value)
-                  }
-                  placeholder="Informações para o acompanhamento nas contas estratégicas."
-                />
-              </label>
-              <div className="form-actions">
-                <button
-                  type="button"
-                  className="secondary-button"
-                  disabled={busy}
-                  onClick={() => setNetworkLinkOpen(false)}
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="primary-button"
-                  disabled={busy || !networkTraining}
-                >
-                  Confirmar vínculo
-                </button>
-              </div>
-            </form>
-          </ModalShell>
-        )}
-        {editing && (
-          <CommercialLeadEditModal
-            sellers={sellers}
-            item={item}
-            lead={lead}
-            catalogs={catalogs}
-            stages={stages}
-            busy={busy}
-            onClose={() => setEditing(false)}
-            onSave={async (payload) => {
-              const saved = await onSave({
-                ...payload,
-                requireConfirmation: true,
-              });
-              if (saved) setEditing(false);
-              return saved;
-            }}
-          />
-        )}
-      </aside>
+      </div>
     </div>
   );
 }
@@ -19069,7 +19289,10 @@ function RetentionLeadDetail({
   onEdit: () => void;
   onDelete: () => Promise<void>;
   onMove: (stage: string) => Promise<void>;
-  onSave: (lead: CommercialLead) => Promise<OperationResult>;
+  onSave: (
+    lead: CommercialLead,
+    commentOnly?: boolean,
+  ) => Promise<OperationResult>;
   onSendToOnboarding: () => Promise<void>;
 }) {
   const recordContext: ReminderContext = {
@@ -19088,9 +19311,6 @@ function RetentionLeadDetail({
   const statuses = catalogs.filter(
     (entry) => entry.active && entry.catalog === "retentionStatus",
   );
-  const [type, setType] = useState("");
-  const [text, setText] = useState("");
-  const [temperature, setTemperature] = useState(lead.temperature || "");
   const [editingCommentIndex, setEditingCommentIndex] = useState<number | null>(
     null,
   );
@@ -19098,20 +19318,6 @@ function RetentionLeadDetail({
   const [editingCommentText, setEditingCommentText] = useState("");
   const [editingCommentTemperature, setEditingCommentTemperature] =
     useState("");
-  const history = [
-    ...lead.follows.map((entry, sourceIndex) => ({
-      ...entry,
-      kind: entry.type || "Tratativa",
-      source: "follow" as const,
-      sourceIndex,
-    })),
-    ...lead.comments.map((entry, sourceIndex) => ({
-      ...entry,
-      kind: entry.type || "Comentário",
-      source: "comment" as const,
-      sourceIndex,
-    })),
-  ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const statusColor =
     commercialDetails(
       statuses.find((entry) => entry.name === lead.retentionStatus)
@@ -19119,26 +19325,28 @@ function RetentionLeadDetail({
     ).color ||
     stages.find((entry) => entry.name === lead.stage)?.color ||
     "var(--primary)";
-  const submitComment = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!text.trim() || !type) return;
-    const next = {
-      ...lead,
-      temperature,
-      comments: [
-        ...lead.comments,
+  const submitComment = async (entry: {
+    type: string;
+    text: string;
+    temperature: string;
+  }) =>
+    Boolean(
+      await onSave(
         {
-          type,
-          text: text.trim(),
-          temperature,
-          author: currentUserName || lead.seller || item.owner,
-          createdAt: new Date().toISOString(),
+          ...lead,
+          temperature: entry.temperature,
+          comments: [
+            ...lead.comments,
+            {
+              ...entry,
+              author: currentUserName || lead.seller || item.owner,
+              createdAt: new Date().toISOString(),
+            },
+          ],
         },
-      ],
-    };
-    const saved = await onSave(next);
-    if (saved) setText("");
-  };
+        true,
+      ),
+    );
   const openCommentEditor = (sourceIndex: number) => {
     const comment = lead.comments[sourceIndex];
     setEditingCommentIndex(sourceIndex);
@@ -19161,19 +19369,26 @@ function RetentionLeadDetail({
     const saved = await onSave({ ...lead, comments });
     if (saved) setEditingCommentIndex(null);
   };
+  const onboardingBlock = lead.onboarding
+    ? ""
+    : !/^\d{6}$/.test(lead.clientId || "")
+      ? "Para enviar, informe um ID com 6 números em Editar cliente."
+      : !lead.version
+        ? "Para enviar, informe a versão em Editar cliente."
+        : "";
   return (
     <>
       <div
-        className="retention-detail-backdrop"
+        className="task-overlay task-side-overlay task-detail-overlay task-reference-overlay task-detail-workspace task-modern-reference"
         onMouseDown={(event) =>
           event.currentTarget === event.target && onClose()
         }
       >
-        <section
+        <div
           role="dialog"
           aria-modal="true"
           aria-label="Detalhes do cliente de retenção"
-          className="retention-detail-page reference-retention-modal reference-record-modal"
+          className="task-modal wide task-side-panel retention-task-panel"
           data-reminder-enhanced="true"
           data-detail-enhancement="disabled"
           data-reminder-source-module="commercial"
@@ -19186,283 +19401,193 @@ function RetentionLeadDetail({
           }
           data-reminder-source-title={item.title}
         >
-          <header
-            className="reference-record-header"
-            data-layout-owned="retention"
-          >
-            <span className="reference-record-icon">
-              <UserRound size={32} />
-            </span>
-            <div className="reference-record-heading">
-              <h2 title={"Cliente #" + (lead.clientId || item.title)}>
-                <i
-                  className="retention-detail-dot"
-                  style={{ background: statusColor }}
-                />
-                Cliente #{lead.clientId || item.title}
-              </h2>
-              <span className="reference-stage-badge">
-                {lead.stage || "Sem etapa"}
+          <header className="task-ideal-header" data-layout-owned="task">
+            <div className="task-ideal-title">
+              <span className="task-reference-title-icon">
+                <UserRound size={24} />
               </span>
+              <div>
+                <span className="eyebrow">CRM RETENÇÃO</span>
+                <h2>{lead.customer || item.customer_name || item.title}</h2>
+                <div className="task-header-meta-line">
+                  <span className="task-title-accessories">
+                    <span className="task-current-status">
+                      <i />
+                      {lead.stage || "Sem etapa"}
+                    </span>
+                  </span>
+                  <p className="task-detail-subtitle">
+                    {lead.clientId ? `ID ${lead.clientId}` : "ID não informado"}
+                  </p>
+                </div>
+              </div>
             </div>
-            <div className="reference-record-actions lead-header-actions">
-              <RecordCopyLink module="commercial" id={item.id} />
-              <RecordOptionsMenu name="Opções do CRM retenção">
-                <RecordContextActions
-                  context={recordContext}
-                  retention
-                  customerId={item.customer_id}
-                />
-              </RecordOptionsMenu>
-              <button
-                type="button"
-                className="icon-button reference-record-close"
-                onClick={onClose}
-                aria-label="Fechar"
-              >
-                <X size={26} />
-              </button>
-            </div>
+            <RecordCopyLink
+              module="commercial"
+              id={item.id}
+              className="copy-task-link card-copy-link"
+            />
+            <button
+              type="button"
+              className="task-ideal-close"
+              onClick={onClose}
+              aria-label="Fechar"
+            >
+              <X size={21} />
+            </button>
           </header>
-          <div className="retention-detail-grid">
-            <main>
-              <section className="retention-detail-panel">
-                <h3>
-                  <FileText size={22} />
-                  Informações do cliente
-                </h3>
-                <dl>
-                  <div>
-                    <dt>ID</dt>
-                    <dd>#{lead.clientId || "Não informado"}</dd>
-                  </div>
-                  <div>
-                    <dt>Razão social</dt>
-                    <dd>{lead.customer || item.title}</dd>
-                  </div>
-                  <div>
-                    <dt>Contato</dt>
-                    <dd>
-                      <PhoneLink phone={lead.phone || "Não informado"} />
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Data de cadastro</dt>
-                    <dd>
-                      {lead.entryDate
-                        ? shortDate(lead.entryDate)
-                        : shortDate(item.created_at)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Versão</dt>
-                    <dd>
-                      <b>{lead.version || "Não informada"}</b>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Responsável</dt>
-                    <dd>
-                      <UserRound size={13} />
-                      {lead.seller || item.owner}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Status</dt>
-                    <dd>{lead.retentionStatus || "Não definido"}</dd>
-                  </div>
-                  <div>
-                    <dt>Temperatura</dt>
-                    <dd>{lead.temperature || "Não definida"}</dd>
-                  </div>
-                </dl>
-              </section>
-              <form
-                data-comment-composer="true"
-                className="retention-comment-form retention-detail-panel"
-                onSubmit={(event) => void submitComment(event)}
-              >
-                <h3>
-                  <MessageSquareText size={22} />
-                  Adicionar comentário
-                </h3>
-                <label>
-                  Tipo *
-                  <select
-                    required
-                    value={type}
-                    onChange={(event) => setType(event.target.value)}
+          <div className="task-modal-body">
+            <div className="task-detail-layout">
+              <main className="task-detail-main-column">
+                <div className="task-content-card">
+                  <dl
+                    className="task-overview-strip"
+                    aria-label="Resumo do cliente"
                   >
-                    <option value="">Selecione o tipo</option>
-                    {commentTypes.map((entry) => (
-                      <option key={entry.id}>{entry.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Comentário *
-                  <CommentInput
-                    disabled={busy}
-                    data-comment-input="true"
-                    required
-                    rows={4}
-                    value={text}
-                    onChange={(event) => setText(event.target.value)}
-                    placeholder="Digite o comentário..."
-                  />
-                </label>
-                <fieldset>
-                  <legend>Temperatura do cliente</legend>
-                  <div>
-                    {temperatures
-                      .map((entry) => entry.name)
-                      .map((entry) => (
-                        <label key={entry}>
-                          <input
-                            type="radio"
-                            name="retention-temperature"
-                            value={entry}
-                            checked={temperature === entry}
-                            onChange={() => setTemperature(entry)}
-                          />
-                          <i />
-                          {entry}
-                        </label>
-                      ))}
+                    <div>
+                      <dt>
+                        <Phone size={18} /> Contato
+                      </dt>
+                      <dd>
+                        <PhoneLink phone={lead.phone || "Não informado"} />
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>
+                        <Layers size={18} /> Versão
+                      </dt>
+                      <dd>{lead.version || "Não informada"}</dd>
+                    </div>
+                    <div>
+                      <dt>
+                        <Thermometer size={18} /> Temperatura
+                      </dt>
+                      <dd
+                        className="retention-temperature-value"
+                        data-temperature={(
+                          lead.temperature || ""
+                        ).toLocaleLowerCase("pt-BR")}
+                      >
+                        {lead.temperature || "Não definida"}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+                <RetentionInteractions
+                  lead={lead}
+                  fallbackAuthor={lead.seller || item.owner}
+                  currentUserName={currentUserName}
+                  commentTypes={commentTypes.map((entry) => entry.name)}
+                  temperatures={temperatures.map((entry) => entry.name)}
+                  busy={busy}
+                  canEdit={canEdit}
+                  onSubmit={submitComment}
+                  onEdit={openCommentEditor}
+                />
+              </main>
+              <aside className="task-detail-side-column">
+                <section className="task-actions-panel">
+                  <header>
+                    <h3>
+                      <Settings size={19} /> Gestão do cliente
+                    </h3>
+                    <RecordOptionsMenu label="" name="Opções do CRM retenção">
+                      {canEdit && (
+                        <button type="button" disabled={busy} onClick={onEdit}>
+                          <Pencil size={18} /> Editar cliente
+                        </button>
+                      )}
+                      <RecordContextActions
+                        context={recordContext}
+                        retention
+                        customerId={item.customer_id}
+                      />
+                      {canDelete && (
+                        <button
+                          type="button"
+                          className="retention-delete-option"
+                          disabled={busy}
+                          onClick={() => void onDelete()}
+                        >
+                          <Trash2 size={18} /> Excluir cliente
+                        </button>
+                      )}
+                    </RecordOptionsMenu>
+                  </header>
+                  <div className="task-action-fields">
+                    <label>
+                      <span>Etapa</span>
+                      <select
+                        value={lead.stage || ""}
+                        disabled={busy || !canEdit}
+                        onChange={(event) => void onMove(event.target.value)}
+                      >
+                        {!stages.some((stage) => stage.name === lead.stage) && (
+                          <option value={lead.stage || ""} disabled>
+                            {lead.stage || "Sem etapa"}
+                          </option>
+                        )}
+                        {stages.map((stage) => (
+                          <option key={stage.name}>{stage.name}</option>
+                        ))}
+                      </select>
+                    </label>
                   </div>
-                </fieldset>
-                <button
-                  className="primary-button"
-                  disabled={!canEdit || busy || !type || !text.trim()}
-                >
-                  Registrar comentário
-                </button>
-              </form>
-            </main>
-            <aside>
-              <h3>
-                <CalendarDays size={22} />
-                Histórico de tratativas ({history.length})
-              </h3>
-              <div className="retention-history-list">
-                <CommentHistory>
-                  {history.length ? (
-                    history.map((entry, index) => (
-                      <article key={`${entry.createdAt}-${index}`}>
-                        <header>
-                          <b>{entry.kind}</b>
-                          <span>
-                            <time>
-                              <CalendarDays size={12} />
-                              {dateTime(entry.createdAt)}
-                            </time>
-                            {canEdit && entry.source === "comment" && (
-                              <button
-                                type="button"
-                                className="retention-comment-edit"
-                                onClick={() =>
-                                  openCommentEditor(entry.sourceIndex)
-                                }
-                                title="Editar comentário"
-                                aria-label="Editar comentário"
-                              >
-                                <Pencil size={13} />
-                              </button>
-                            )}
-                          </span>
-                        </header>
-                        <p>
-                          <CommentContent text={entry.text} />
-                        </p>
-                        <footer>
-                          <span
-                            className={`retention-history-temperature ${(entry.temperature || lead.temperature || "").toLocaleLowerCase("pt-BR")}`}
-                          >
-                            <i />
-                            {entry.temperature ||
-                              lead.temperature ||
-                              "Sem temperatura"}
-                          </span>
-                          <small>
-                            por {entry.author || lead.seller || item.owner}
-                          </small>
-                        </footer>
-                      </article>
-                    ))
-                  ) : (
-                    <div className="empty-state">
-                      <MessageSquareText />
-                      <strong>Nenhuma tratativa registrada.</strong>
+                  {canEdit && (
+                    <div className="retention-onboarding">
+                      <button
+                        type="button"
+                        className="primary-button"
+                        disabled={
+                          busy ||
+                          Boolean(onboardingBlock) ||
+                          Boolean(lead.onboarding)
+                        }
+                        onClick={() => void onSendToOnboarding()}
+                      >
+                        {lead.onboarding ? (
+                          <CheckCircle2 size={17} />
+                        ) : (
+                          <UserPlus size={17} />
+                        )}
+                        {lead.onboarding
+                          ? "Cliente já encaminhado"
+                          : "Enviar para onboarding"}
+                      </button>
+                      {onboardingBlock && <small>{onboardingBlock}</small>}
                     </div>
                   )}
-                </CommentHistory>
-              </div>
-            </aside>
+                </section>
+                <section className="task-actions-panel retention-client-data">
+                  <header>
+                    <h3>
+                      <UserRound size={19} /> Dados do cliente
+                    </h3>
+                  </header>
+                  <dl>
+                    <div>
+                      <dt>Responsável</dt>
+                      <dd>{lead.seller || item.owner || "Não informado"}</dd>
+                    </div>
+                    <div>
+                      <dt>Status</dt>
+                      <dd>
+                        {lead.retentionStatus && (
+                          <i style={{ background: statusColor }} />
+                        )}
+                        {lead.retentionStatus || "Não definido"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Cadastro</dt>
+                      <dd>{shortDate(lead.entryDate || item.created_at)}</dd>
+                    </div>
+                  </dl>
+                </section>
+              </aside>
+            </div>
           </div>
-          <footer className="retention-detail-footer">
-            {canEdit && (
-              <>
-                <button
-                  type="button"
-                  className="secondary-button retention-send-onboarding"
-                  disabled={
-                    busy ||
-                    !/^\d{6}$/.test(lead.clientId || "") ||
-                    !lead.version ||
-                    Boolean(lead.onboarding)
-                  }
-                  onClick={() => void onSendToOnboarding()}
-                >
-                  <UserPlus size={18} />
-                  {lead.onboarding
-                    ? "Cliente já encaminhado"
-                    : "Enviar para onboarding"}
-                </button>
-                <RecordOptionsMenu
-                  label="Alterar etapa"
-                  name="Alterar etapa do CRM retenção"
-                  icon={<Layers size={18} />}
-                  upward
-                >
-                  {stages.map((stage) => (
-                    <button
-                      type="button"
-                      key={stage.name}
-                      aria-current={
-                        lead.stage === stage.name ? "step" : undefined
-                      }
-                      disabled={busy || lead.stage === stage.name}
-                      onClick={() => void onMove(stage.name)}
-                    >
-                      <i style={{ background: stage.color }} />
-                      {stage.name}
-                    </button>
-                  ))}
-                </RecordOptionsMenu>
-              </>
-            )}
-            {canEdit && (
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={busy}
-                onClick={onEdit}
-              >
-                <Pencil size={15} /> Editar cliente
-              </button>
-            )}
-            {canDelete && (
-              <button
-                type="button"
-                className="secondary-button danger-action"
-                disabled={busy}
-                onClick={() => void onDelete()}
-              >
-                <Trash2 size={15} /> Excluir cliente
-              </button>
-            )}
-          </footer>
-        </section>
+        </div>
       </div>
       {editingCommentIndex !== null && (
         <ModalShell
@@ -21102,6 +21227,15 @@ const enterpriseNetworkFor = (
     })),
   };
 };
+// Status "Inativo" conta como inativa mesmo sem usar o botão "Desativar unidade".
+const isEnterpriseUnitActive = (unit: EnterpriseUnit) =>
+  unit.active && !/inativ/i.test(unit.status);
+const enterpriseStatusTone = (unit: EnterpriseUnit) =>
+  !isEnterpriseUnitActive(unit)
+    ? "neutral"
+    : /risco/i.test(unit.status)
+      ? "negative"
+      : statusTone(unit.status);
 const enterpriseTone = (percent: number, active = true) =>
   !active
     ? "neutral"
@@ -21148,7 +21282,24 @@ function EnterpriseNetworksModule({
   const [status, setStatus] = useState("all");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<WorkItem | null>(null);
-  const [selected, setSelected] = useState<WorkItem | null>(null);
+  // Vindo da ficha da rede (?network=open), já abre o detalhe.
+  const [selected, setSelected] = useState<WorkItem | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("network") === "open"
+      ? (items.find(
+          (item) =>
+            item.id === params.get("card") &&
+            item.module === "cs" &&
+            Boolean(parseEnterpriseNetwork(item.description)),
+        ) ?? null)
+      : null;
+  });
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("network")) return;
+    url.searchParams.delete("network");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
   const [enterpriseView, setEnterpriseView] = useState<"grid" | "list">("grid");
   const networks = items
     .filter(
@@ -21238,7 +21389,7 @@ function EnterpriseNetworksModule({
   const activeUnits = networks.reduce(
     (sum, item) =>
       sum +
-      enterpriseNetworkFor(item).units.filter((unit) => unit.active).length,
+      enterpriseNetworkFor(item).units.filter(isEnterpriseUnitActive).length,
     0,
   );
   const owners = new Set(networks.map((item) => item.owner).filter(Boolean))
@@ -21260,76 +21411,6 @@ function EnterpriseNetworksModule({
   const liveSelected = selected
     ? (items.find((entry) => entry.id === selected.id) ?? selected)
     : null;
-  if (liveSelected)
-    return (
-      <EnterpriseNetworkDrawer
-        item={liveSelected}
-        network={enterpriseNetworkFor(liveSelected, items)}
-        items={items}
-        customers={customers}
-        catalogs={catalogs}
-        employees={employees}
-        featureOptions={featureOptions}
-        unitStatuses={catalogs
-          .filter(
-            (entry) => entry.active && entry.catalog === "enterpriseUnitStatus",
-          )
-          .map((entry) => entry.name)}
-        usageStatuses={catalogs
-          .filter(
-            (entry) =>
-              entry.active && entry.catalog === "enterpriseUsageStatus",
-          )
-          .map((entry) => entry.name)}
-        agendaModule={agendaModule}
-        taskModule={taskModule}
-        currentUser={currentUser}
-        busy={busy}
-        canEdit={canEdit}
-        canDelete={canDelete}
-        canCreateTask={canCreateTask}
-        onClose={() => setSelected(null)}
-        onEdit={() => {
-          setEditing(liveSelected);
-          setSelected(null);
-        }}
-        onDelete={async () => {
-          const result = await operate(
-            { action: "deleteWorkItem", id: liveSelected.id },
-            "Rede excluída com sucesso.",
-          );
-          if (result) setSelected(null);
-        }}
-        operate={operate}
-        onSave={async (next, message) => {
-          const result = await operate(
-            {
-              action: "updateWorkItem",
-              id: liveSelected.id,
-              title: liveSelected.title,
-              owner: liveSelected.owner,
-              customerName: liveSelected.customer_name,
-              amountCents: 0,
-              version: liveSelected.version,
-              description: JSON.stringify(next),
-            },
-            message,
-          );
-          if (result)
-            setSelected((current) =>
-              current
-                ? {
-                    ...current,
-                    description: JSON.stringify(next),
-                    version: current.version + 1,
-                    updated_at: new Date().toISOString(),
-                  }
-                : current,
-            );
-          return result;
-        }}
-      />
-    );
   return (
     <section className="enterprise-module">
       <PageHeader
@@ -21539,6 +21620,76 @@ function EnterpriseNetworksModule({
           onSave={(payload) => save(editing, payload)}
         />
       )}
+      {liveSelected && (
+        <EnterpriseNetworkDrawer
+          item={liveSelected}
+          network={enterpriseNetworkFor(liveSelected, items)}
+          items={items}
+          customers={customers}
+          catalogs={catalogs}
+          employees={employees}
+          featureOptions={featureOptions}
+          unitStatuses={catalogs
+            .filter(
+              (entry) =>
+                entry.active && entry.catalog === "enterpriseUnitStatus",
+            )
+            .map((entry) => entry.name)}
+          usageStatuses={catalogs
+            .filter(
+              (entry) =>
+                entry.active && entry.catalog === "enterpriseUsageStatus",
+            )
+            .map((entry) => entry.name)}
+          agendaModule={agendaModule}
+          taskModule={taskModule}
+          currentUser={currentUser}
+          busy={busy}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          canCreateTask={canCreateTask}
+          onClose={() => setSelected(null)}
+          onEdit={() => {
+            setEditing(liveSelected);
+            setSelected(null);
+          }}
+          onDelete={async () => {
+            const result = await operate(
+              { action: "deleteWorkItem", id: liveSelected.id },
+              "Rede excluída com sucesso.",
+            );
+            if (result) setSelected(null);
+          }}
+          operate={operate}
+          onSave={async (next, message) => {
+            const result = await operate(
+              {
+                action: "updateWorkItem",
+                id: liveSelected.id,
+                title: liveSelected.title,
+                owner: liveSelected.owner,
+                customerName: liveSelected.customer_name,
+                amountCents: 0,
+                version: liveSelected.version,
+                description: JSON.stringify(next),
+              },
+              message,
+            );
+            if (result)
+              setSelected((current) =>
+                current
+                  ? {
+                      ...current,
+                      description: JSON.stringify(next),
+                      version: current.version + 1,
+                      updated_at: new Date().toISOString(),
+                    }
+                  : current,
+              );
+            return result;
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -21554,7 +21705,7 @@ function EnterpriseNetworkCard({
   featureOptions: string[];
   onOpen: () => void;
 }) {
-  const active = network.units.filter((unit) => unit.active);
+  const active = network.units.filter(isEnterpriseUnitActive);
   const average = enterpriseHealthScore(network.units, featureOptions);
   const lastInteraction = [
     lastStrategicInteraction(network.history),
@@ -21757,6 +21908,18 @@ const enterpriseDateFormat = new Intl.DateTimeFormat("pt-BR", {
   hour: "2-digit",
   minute: "2-digit",
 });
+const enterpriseDay = (value: string) => {
+  // Data pura (AAAA-MM-DD): em UTC, para não voltar um dia pelo fuso.
+  const date = new Date(`${value.slice(0, 10)}T00:00:00Z`);
+  return Number.isNaN(date.getTime())
+    ? "Não informado"
+    : new Intl.DateTimeFormat("pt-BR", {
+        timeZone: "UTC",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(date);
+};
 const enterpriseDateTime = (value: string) =>
   enterpriseDateFormat.format(new Date(value));
 
@@ -21817,17 +21980,18 @@ function EnterpriseNetworkDrawer({
   const [unitEditor, setUnitEditor] = useState<
     EnterpriseUnit | null | undefined
   >(undefined);
-  const [interactionsOpen, setInteractionsOpen] = useState(false);
+  const [scheduling, setScheduling] =
+    useState<EnterpriseInteractionDraft | null>(null);
+  const [unitLimit, setUnitLimit] = useState(10);
   const [openedJourney, setOpenedJourney] = useState<WorkItem | null>(null);
-  const unit =
-    network.units.find((entry) => entry.id === selectedUnitId) ??
-    network.units[0];
+  // Sem seleção, todas as unidades ficam fechadas na lista.
+  const unit = network.units.find((entry) => entry.id === selectedUnitId);
   const average = enterpriseHealthScore(network.units, featureOptions);
   const selectUnit = (id: string) => {
     setSelectedUnitId(id);
     requestAnimationFrame(() =>
       document
-        .querySelector(".enterprise-units-section")
+        .querySelector(`[data-network-unit="${CSS.escape(id)}"]`)
         ?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
     );
   };
@@ -21993,327 +22157,468 @@ function EnterpriseNetworkDrawer({
     });
     await acknowledge();
   };
+  const pendingTraining = network.units.filter(
+    (entry) => entry.active && entry.trainingPending === true,
+  );
+  const activeCount = network.units.filter(isEnterpriseUnitActive).length;
+  const byStatus = (status: string) =>
+    network.units.filter((entry) => entry.status === status).length;
+  // A unidade aberta aparece sempre, mesmo além do limite da lista.
+  const visibleUnits = network.units.filter(
+    (entry, index) => index < unitLimit || entry.id === unit?.id,
+  );
+  const recordContext: ReminderContext = {
+    module: "cs",
+    entityId: item.id,
+    customerName: item.title,
+    title: item.title,
+  };
+  const addInteraction = (draft: EnterpriseInteractionDraft) =>
+    onSave(
+      {
+        ...network,
+        history: [
+          ...network.history,
+          { id: networkId(), user: currentUser.displayName, ...draft },
+        ],
+      },
+      "",
+    );
   return (
     <>
-      <section
-        className="enterprise-detail-page enterprise-reference-page"
-        data-reminder-source-module="cs"
-        data-reminder-source-entity-id={item.id}
-        data-reminder-source-title={item.title}
-        data-reminder-source-customer-name={item.title}
+      <div
+        className="task-overlay task-side-overlay task-detail-overlay task-reference-overlay task-detail-workspace task-modern-reference"
+        onMouseDown={(event) =>
+          event.currentTarget === event.target && onClose()
+        }
       >
-        <div className="enterprise-detail-shell">
-          <header
-            className="drawer-head enterprise-network-header"
-            data-layout-owned="enterprise"
-            data-card-detail-id={item.id}
-          >
-            <button
-              type="button"
-              className="enterprise-network-close icon-button"
-              onClick={onClose}
-              aria-label="Fechar"
-            >
-              <X size={20} />
-            </button>
-            <div className="enterprise-network-heading">
-              <div className="enterprise-network-identity">
-                <span className="enterprise-network-symbol">
-                  <Building2 size={32} />
-                </span>
-                <div>
-                  <h2>{item.title}</h2>
-                  <p>
-                    <i />
-                    {network.status}
-                    <span>
-                      {" "}
-                      · Atualizado em {enterpriseDateTime(item.updated_at)}
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Detalhes da rede"
+          className="task-modal wide task-side-panel network-task-panel"
+          data-reminder-enhanced="true"
+          data-detail-enhancement="disabled"
+          data-reminder-source-module="cs"
+          data-reminder-source-entity-id={item.id}
+          data-reminder-source-customer-name={item.title}
+          data-reminder-source-title={item.title}
+        >
+          <header className="task-ideal-header" data-layout-owned="task">
+            <div className="task-ideal-title">
+              <span className="task-reference-title-icon">
+                <Building2 size={24} />
+              </span>
+              <div>
+                <span className="eyebrow">CONTAS ESTRATÉGICAS</span>
+                <h2>{item.title}</h2>
+                <div className="task-header-meta-line">
+                  <span className="task-title-accessories">
+                    <span className="task-current-status">
+                      {/* O status cadastrado com emoji já traz a própria bolinha. */}
+                      {!/^\p{Extended_Pictographic}/u.test(network.status) && (
+                        <i />
+                      )}
+                      {network.status || "Sem status"}
                     </span>
+                  </span>
+                  <p className="task-detail-subtitle">
+                    Atualizado em {enterpriseDateTime(item.updated_at)}
                   </p>
                 </div>
               </div>
-              <div className="lead-header-actions">
-                <BaseAccessButton
-                  customerName={item.title}
-                  clients={network.units.map((entry) => ({
-                    key: entry.id,
-                    id: recordBaseIdentification(
-                      entry.externalId,
-                      entry.customerId,
-                      customers,
-                    ),
-                    name: entry.name,
-                  }))}
-                />
-                {canEdit && (
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={onEdit}
-                  >
-                    <Pencil size={15} />
-                    Editar rede
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => setInteractionsOpen(true)}
-                >
-                  <MessageSquareText size={15} /> Interações
-                </button>
-                {canDelete && (
-                  <button
-                    type="button"
-                    className="secondary-button danger-action"
-                    onClick={() => void onDelete()}
-                  >
-                    <Trash2 size={15} />
-                    Excluir
-                  </button>
-                )}
-              </div>
             </div>
-          </header>
-          <div className="enterprise-drawer-content">
-            <EnterpriseNetworkInsights
-              average={average}
-              units={network.units.map((entry) => ({
-                id: entry.id,
-                name: entry.name,
-                active: entry.active,
-                status: entry.status,
-                score: enterpriseUnitScore(entry, featureOptions),
-                trainingPending: entry.trainingPending,
-              }))}
-              onSelectUnit={selectUnit}
+            <RecordCopyLink
+              module="cs"
+              id={item.id}
+              className="copy-task-link card-copy-link"
             />
-            <section className="enterprise-units-section">
-              <div className="panel-header">
-                <div className="enterprise-operation-title">
-                  <Layers size={29} />
-                  <div>
-                    <span className="eyebrow">UNIDADES</span>
-                    <h3>Operação da rede</h3>
-                  </div>
-                </div>
-                {canEdit && (
-                  <button
-                    className="primary-button"
-                    onClick={() => setUnitEditor(null)}
-                  >
-                    <Plus size={15} /> Nova unidade
-                  </button>
-                )}
-              </div>
-              <div className="enterprise-unit-tabs enterprise-unit-card-grid">
-                {network.units.map((entry) => (
-                  <button
-                    key={entry.id}
-                    className={unit?.id === entry.id ? "active" : ""}
-                    onClick={() => setSelectedUnitId(entry.id)}
-                    aria-pressed={unit?.id === entry.id}
-                    title="Visualizar dados da unidade"
-                  >
-                    <Building2 size={20} />
-                    {entry.name}
-                    <SaleObservation text={entry.saleObservation} compact />
-                    {entry.pendingFollowUp && (
-                      <span
-                        className="enterprise-new-units"
-                        aria-label="Nova unidade para acompanhamento"
-                      >
-                        1
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-              {!unit ? (
-                <EmptyState
-                  compact
-                  text="Cadastre a primeira unidade da rede."
-                />
-              ) : (
-                <>
-                  <div className="enterprise-unit-head">
-                    <div className="enterprise-selected-identity">
-                      <span className="enterprise-unit-symbol">
-                        <Building2 size={27} />
-                      </span>
+            <button
+              type="button"
+              className="task-ideal-close"
+              onClick={onClose}
+              aria-label="Fechar"
+            >
+              <X size={21} />
+            </button>
+          </header>
+          <div className="task-modal-body">
+            <div className="task-detail-layout">
+              <main className="task-detail-main-column">
+                {network.units.length > 0 && (
+                  <div className="task-content-card">
+                    <dl
+                      className="task-overview-strip"
+                      aria-label="Resumo da rede"
+                    >
                       <div>
-                        {unit.active &&
-                          (unitJourney
-                            ? hasTrainingPending(
-                                parseJourney(unitJourney.description) || {
-                                  track: "activation",
-                                },
-                              )
-                            : unit.trainingPending === true) && (
-                            <span className="training-pending-badge">
-                              <AlertTriangle size={14} />
-                              Treinamento em haver
-                            </span>
-                          )}
-                        <h3>{unit.name}</h3>
-                        <p>
-                          {unit.city}
-                          {unit.state ? ` · ${unit.state}` : ""} · ID{" "}
-                          {unit.externalId || "não informado"}
-                        </p>
+                        <dt>
+                          <Building2 size={18} /> Unidades
+                        </dt>
+                        <dd>
+                          {network.units.length} · {activeCount}{" "}
+                          {activeCount === 1 ? "ativa" : "ativas"}
+                        </dd>
                       </div>
-                    </div>
-                    <div className="enterprise-unit-actions">
+                      <div>
+                        <dt>
+                          <Settings size={18} /> Em implantação
+                        </dt>
+                        <dd>{byStatus("Em implantação")}</dd>
+                      </div>
+                      <div>
+                        <dt>
+                          <ShieldAlert size={18} /> Em risco
+                        </dt>
+                        <dd>{byStatus("Em risco")}</dd>
+                      </div>
+                      <div>
+                        <dt>
+                          <ChartNoAxesCombined size={18} /> Utilização média
+                        </dt>
+                        <dd>{average}%</dd>
+                      </div>
+                    </dl>
+                  </div>
+                )}
+                {pendingTraining.length > 0 && (
+                  <div className="network-training-alert" role="note">
+                    <AlertTriangle size={18} />
+                    <span>
+                      <strong>Treinamento em haver</strong> em{" "}
+                      {pendingTraining.length}{" "}
+                      {pendingTraining.length === 1 ? "unidade" : "unidades"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => selectUnit(pendingTraining[0].id)}
+                    >
+                      Ver unidade
+                    </button>
+                  </div>
+                )}
+                <section className="network-units" aria-label="Unidades">
+                  <header>
+                    <h3>
+                      <Building2 size={19} /> Unidades{" "}
+                      <span>{network.units.length}</span>
+                    </h3>
+                    {canEdit && (
                       <button
-                        className="primary-button"
-                        disabled={busy || (!unitJourney && !canEdit)}
-                        title="Abrir acompanhamento sem sair de Contas estratégicas"
-                        onClick={() => void openUnitJourney()}
+                        type="button"
+                        className="network-new-unit"
+                        onClick={() => setUnitEditor(null)}
                       >
-                        <Activity size={14} /> Abrir acompanhamento
+                        <Plus size={16} /> Nova unidade
                       </button>
-                      {canEdit && (
+                    )}
+                  </header>
+                  {network.units.length === 0 && (
+                    <p className="network-units-empty">
+                      Nenhuma unidade cadastrada nesta rede.
+                    </p>
+                  )}
+                  {visibleUnits.map((entry) => {
+                    const open = entry.id === unit?.id;
+                    const score = enterpriseUnitScore(entry, featureOptions);
+                    const place = [entry.city, entry.state]
+                      .filter(Boolean)
+                      .join(" · ");
+                    return (
+                      <article
+                        key={entry.id}
+                        className={`network-unit${open ? " open" : ""}`}
+                        data-network-unit={entry.id}
+                      >
                         <button
-                          className="secondary-button"
-                          onClick={() => setUnitEditor(unit)}
-                        >
-                          <Pencil size={14} /> Editar
-                        </button>
-                      )}
-                      {canEdit && (
-                        <button
-                          className="secondary-button"
+                          type="button"
+                          className="network-unit-row"
+                          title="Visualizar dados da unidade"
+                          aria-expanded={open}
                           onClick={() =>
-                            void save(
-                              {
-                                ...network,
-                                units: network.units.map((entry) =>
-                                  entry.id === unit.id
-                                    ? {
-                                        ...entry,
-                                        active: !entry.active,
-                                        status: !entry.active
-                                          ? "Em acompanhamento"
-                                          : "Inativa",
-                                      }
-                                    : entry,
-                                ),
-                              },
-                              unit.active
-                                ? `Unidade ${unit.name} desativada.`
-                                : `Unidade ${unit.name} reativada.`,
-                            )
+                            setSelectedUnitId(open ? "" : entry.id)
                           }
                         >
-                          <Ban size={15} />
-                          {unit.active ? "Desativar" : "Reativar"}
+                          <span className="network-unit-name">
+                            <strong>{entry.name}</strong>
+                            <small>
+                              {[
+                                place,
+                                entry.externalId
+                                  ? `ID ${entry.externalId}`
+                                  : "ID não informado",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </small>
+                          </span>
+                          <span className="network-unit-marks">
+                            {entry.pendingFollowUp && (
+                              <em title="Nova unidade para acompanhamento">
+                                Nova
+                              </em>
+                            )}
+                            {entry.active && entry.trainingPending === true && (
+                              <em className="training">
+                                <AlertTriangle size={13} /> Treinamento
+                              </em>
+                            )}
+                          </span>
+                          <span
+                            className="network-unit-score"
+                            data-tone={enterpriseTone(
+                              score,
+                              isEnterpriseUnitActive(entry),
+                            )}
+                          >
+                            {score}%
+                            <span aria-hidden="true">
+                              <i
+                                style={{ width: `${Math.min(100, score)}%` }}
+                              />
+                            </span>
+                          </span>
+                          <b
+                            className={`status-pill ${enterpriseStatusTone(entry)}`}
+                          >
+                            {entry.active ? entry.status : "Inativa"}
+                          </b>
+                          <ChevronDown
+                            className="network-unit-chevron"
+                            size={17}
+                            aria-hidden="true"
+                          />
+                        </button>
+                        {open && (
+                          <div className="network-unit-detail">
+                            <dl>
+                              <div>
+                                <dt>Utilização</dt>
+                                <dd>{entry.usageStatus || "Não iniciada"}</dd>
+                              </div>
+                              <div>
+                                <dt>Responsável local</dt>
+                                <dd>{entry.contact || "Não informado"}</dd>
+                              </div>
+                              <div>
+                                <dt>WhatsApp</dt>
+                                <dd>
+                                  <PhoneLink
+                                    phone={entry.phone || "Não informado"}
+                                  />
+                                </dd>
+                              </div>
+                              <div>
+                                <dt>Última interação</dt>
+                                <dd>
+                                  {lastUnitInteraction
+                                    ? enterpriseDateTime(lastUnitInteraction)
+                                    : "Não realizada"}
+                                </dd>
+                              </div>
+                            </dl>
+                            <SaleObservation text={entry.saleObservation} />
+                            <SaleObservation
+                              text={entry.commercialObservation}
+                              label="Observação comercial"
+                            />
+                            {entry.notes.trim() && (
+                              <UnitObservation text={entry.notes} />
+                            )}
+                            <div className="network-unit-actions">
+                              <button
+                                type="button"
+                                className="primary-button"
+                                disabled={busy || (!unitJourney && !canEdit)}
+                                title="Abrir acompanhamento sem sair de Contas estratégicas"
+                                onClick={() => void openUnitJourney()}
+                              >
+                                <Activity size={16} /> Abrir acompanhamento
+                              </button>
+                              {(canEdit || canDelete) && (
+                                <RecordOptionsMenu
+                                  label=""
+                                  name={`Opções da unidade ${entry.name}`}
+                                >
+                                  {canEdit && (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => setUnitEditor(entry)}
+                                    >
+                                      <Pencil size={18} /> Editar unidade
+                                    </button>
+                                  )}
+                                  {canEdit && (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void save(
+                                          {
+                                            ...network,
+                                            units: network.units.map((other) =>
+                                              other.id === entry.id
+                                                ? {
+                                                    ...other,
+                                                    active: !other.active,
+                                                    status: !other.active
+                                                      ? "Em acompanhamento"
+                                                      : "Inativa",
+                                                  }
+                                                : other,
+                                            ),
+                                          },
+                                          entry.active
+                                            ? `Unidade ${entry.name} desativada.`
+                                            : `Unidade ${entry.name} reativada.`,
+                                        )
+                                      }
+                                    >
+                                      <Ban size={18} />{" "}
+                                      {entry.active
+                                        ? "Desativar unidade"
+                                        : "Reativar unidade"}
+                                    </button>
+                                  )}
+                                  {canDelete && (
+                                    <button
+                                      type="button"
+                                      className="retention-delete-option"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void save(
+                                          {
+                                            ...network,
+                                            units: network.units.filter(
+                                              (other) => other.id !== entry.id,
+                                            ),
+                                          },
+                                          `Unidade ${entry.name} excluída.`,
+                                        )
+                                      }
+                                    >
+                                      <Trash2 size={18} /> Excluir unidade
+                                    </button>
+                                  )}
+                                </RecordOptionsMenu>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                  {network.units.length > visibleUnits.length && (
+                    <button
+                      type="button"
+                      className="network-units-more"
+                      onClick={() => setUnitLimit((value) => value + 10)}
+                    >
+                      Ver mais unidades (
+                      {network.units.length - visibleUnits.length})
+                    </button>
+                  )}
+                </section>
+                <EnterpriseInteractions
+                  entries={network.history}
+                  units={network.units}
+                  currentUserName={currentUser.displayName}
+                  busy={busy}
+                  canEdit={canEdit}
+                  canSchedule={Boolean(agendaModule)}
+                  onSubmit={async (draft) =>
+                    Boolean(await addInteraction(draft))
+                  }
+                  onSchedule={setScheduling}
+                />
+              </main>
+              <aside className="task-detail-side-column">
+                <section className="task-actions-panel network-data">
+                  <header>
+                    <h3>
+                      <Building2 size={19} /> Dados da rede
+                    </h3>
+                    <RecordOptionsMenu label="" name="Opções da rede">
+                      {canEdit && (
+                        <button type="button" disabled={busy} onClick={onEdit}>
+                          <Pencil size={18} /> Editar rede
                         </button>
                       )}
+                      <BaseAccessButton
+                        customerName={item.title}
+                        clients={network.units.map((entry) => ({
+                          key: entry.id,
+                          id: recordBaseIdentification(
+                            entry.externalId,
+                            entry.customerId,
+                            customers,
+                          ),
+                          name: entry.name,
+                        }))}
+                      />
+                      <RecordContextActions
+                        context={recordContext}
+                        recordLabel="Ficha da rede"
+                      />
                       {canDelete && (
                         <button
-                          className="secondary-button danger-action"
-                          onClick={() =>
-                            void save(
-                              {
-                                ...network,
-                                units: network.units.filter(
-                                  (entry) => entry.id !== unit.id,
-                                ),
-                              },
-                              `Unidade ${unit.name} excluída.`,
-                            )
-                          }
+                          type="button"
+                          className="retention-delete-option"
+                          disabled={busy}
+                          onClick={() => void onDelete()}
                         >
-                          <Trash2 size={14} /> Excluir
+                          <Trash2 size={18} /> Excluir rede
                         </button>
                       )}
-                    </div>
-                  </div>
-                  <div className="enterprise-unit-details">
-                    <span>
-                      <i className="enterprise-detail-icon">
-                        <ClipboardCheck size={22} />
-                      </i>
-                      <div>
-                        <small>Status</small>
-                        <b
-                          className={`status-pill ${enterpriseTone(enterpriseUnitScore(unit, featureOptions), unit.active)}`}
-                        >
-                          {unit.active ? "Ativa" : "Inativa"} · {unit.status}
-                        </b>
-                      </div>
-                    </span>
-                    <span>
-                      <i className="enterprise-detail-icon">
-                        <ChartNoAxesCombined size={22} />
-                      </i>
-                      <div>
-                        <small>Utilização</small>
-                        <strong>
-                          {enterpriseUnitScore(unit, featureOptions)}% ·{" "}
-                          {unit.usageStatus}
-                        </strong>
-                      </div>
-                    </span>
-                    <span>
-                      <i className="enterprise-detail-icon">
-                        <UserRound size={22} />
-                      </i>
-                      <div>
-                        <small>Responsável local</small>
-                        <strong>{unit.contact || "Não informado"}</strong>
-                      </div>
-                    </span>
-                    <span>
-                      <i className="enterprise-detail-icon">
-                        <MessageCircleMore size={22} />
-                      </i>
-                      <div>
-                        <small>WhatsApp</small>
-                        <strong>
-                          <PhoneLink phone={unit.phone || "Não informado"} />
-                        </strong>
-                      </div>
-                    </span>
-                    <span>
-                      <i className="enterprise-detail-icon">
-                        <CalendarDays size={22} />
-                      </i>
-                      <div>
-                        <small>Última interação</small>
-                        <strong>
-                          {lastUnitInteraction
-                            ? enterpriseDateTime(lastUnitInteraction)
-                            : "Não realizada"}
-                        </strong>
-                      </div>
-                    </span>
-                  </div>
-                  <SaleObservation text={unit.saleObservation} />
-                  <SaleObservation
-                    text={unit.commercialObservation}
-                    label="Observação comercial"
-                  />
-                  <UnitObservation text={unit.notes} />
-                </>
-              )}
-            </section>
+                    </RecordOptionsMenu>
+                  </header>
+                  <EnterpriseNetworkData item={item} network={network} />
+                </section>
+              </aside>
+            </div>
           </div>
         </div>
-      </section>
-      {interactionsOpen && (
-        <EnterpriseInteractionsModal
+      </div>
+      {scheduling && agendaModule && (
+        <EnterpriseAgendaInteractionModal
           item={item}
           network={network}
-          unit={unit}
+          unit={network.units.find((entry) => entry.id === scheduling.unitId)}
           agendaModule={agendaModule}
-          currentUser={currentUser}
+          initialTitle={
+            scheduling.title || `${scheduling.type} · ${item.title}`
+          }
+          initialDescription={scheduling.text}
+          participants={scheduling.participants}
+          meetingLink={scheduling.meetingLink}
           busy={busy}
-          canEdit={canEdit}
           operate={operate}
-          onClose={() => setInteractionsOpen(false)}
-          onSave={onSave}
+          onClose={() => setScheduling(null)}
+          onScheduled={(commitmentId, startsAt, title, description) =>
+            onSave(
+              {
+                ...network,
+                history: [
+                  ...network.history,
+                  {
+                    id: networkId(),
+                    createdAt: new Date().toISOString(),
+                    user: currentUser.displayName,
+                    type: "Reunião",
+                    title,
+                    participants: scheduling.participants,
+                    meetingLink: scheduling.meetingLink,
+                    text: description,
+                    scheduledFor: startsAt,
+                    scheduledCommitmentId: commitmentId,
+                    unitId: scheduling.unitId,
+                  },
+                ],
+              },
+              "Compromisso agendado e registrado nas interações da rede.",
+            )
+          }
         />
       )}
       {unitEditor !== undefined && (
@@ -22406,290 +22711,6 @@ function EnterpriseNetworkDrawer({
         />
       )}
     </>
-  );
-}
-
-function EnterpriseInteractionsModal({
-  item,
-  network,
-  unit,
-  agendaModule,
-  currentUser,
-  busy,
-  canEdit,
-  operate,
-  onClose,
-  onSave,
-}: {
-  item: WorkItem;
-  network: EnterpriseNetwork;
-  unit?: EnterpriseUnit;
-  agendaModule: AgendaModuleData | null;
-  currentUser: AppData["user"];
-  busy: boolean;
-  canEdit: boolean;
-  operate: (
-    payload: Record<string, unknown>,
-    success: string,
-  ) => Promise<OperationResult>;
-  onClose: () => void;
-  onSave: (
-    network: EnterpriseNetwork,
-    message: string,
-  ) => Promise<OperationResult>;
-}) {
-  const [type, setType] = useState("Comentário");
-  const [date, setDate] = useState(new Date().toLocaleDateString("en-CA"));
-  const [title, setTitle] = useState("");
-  const [participants, setParticipants] = useState("");
-  const [meetingLink, setMeetingLink] = useState("");
-  const [details, setDetails] = useState("");
-  const [scheduling, setScheduling] = useState(false);
-  const { comments, history } = splitEnterpriseHistory(network.history);
-  const register = async () => {
-    if (!title.trim() || !details.trim()) return;
-    const createdAt = new Date(`${date}T12:00:00`).toISOString();
-    const entry: EnterpriseHistory = {
-      id: networkId(),
-      createdAt,
-      user: currentUser.displayName,
-      type,
-      title: title.trim(),
-      participants: participants.trim(),
-      meetingLink: meetingLink.trim(),
-      text: details,
-      unitId: unit?.id,
-    };
-    const result = await onSave(
-      { ...network, history: [...network.history, entry] },
-      "Interação registrada na rede.",
-    );
-    if (result) {
-      setTitle("");
-      setParticipants("");
-      setMeetingLink("");
-      setDetails("");
-      setDate(new Date().toLocaleDateString("en-CA"));
-    }
-  };
-  const scheduled = async (
-    commitmentId: string,
-    startsAt: string,
-    scheduledTitle: string,
-    scheduledDescription: string,
-  ) => {
-    const entry: EnterpriseHistory = {
-      id: networkId(),
-      createdAt: new Date().toISOString(),
-      user: currentUser.displayName,
-      type: "Reunião",
-      title: scheduledTitle,
-      participants: participants.trim(),
-      meetingLink: meetingLink.trim(),
-      text: scheduledDescription,
-      scheduledFor: startsAt,
-      scheduledCommitmentId: commitmentId,
-      unitId: unit?.id,
-    };
-    return onSave(
-      { ...network, history: [...network.history, entry] },
-      "Compromisso agendado e registrado nas interações da rede.",
-    );
-  };
-  const renderInteraction = (entry: EnterpriseHistory) => (
-    <article data-reminder-entity-id={entry.id} key={entry.id}>
-      <i />
-      <div>
-        <strong>{entry.title || entry.type}</strong>
-        <small>
-          {entry.type} · {dateTime(entry.createdAt)} · {entry.user}
-          {entry.unitId
-            ? ` · ${network.units.find((networkUnit) => networkUnit.id === entry.unitId)?.name ?? "Unidade"}`
-            : ""}
-        </small>
-        {entry.participants && <em>Participantes: {entry.participants}</em>}
-        <p>
-          <CommentContent text={entry.text} />
-        </p>
-        {entry.scheduledFor && (
-          <span>
-            <CalendarDays size={13} /> Agendado para{" "}
-            {dateTime(entry.scheduledFor)}
-          </span>
-        )}
-        {entry.meetingLink && (
-          <a href={entry.meetingLink} target="_blank" rel="noreferrer">
-            <ExternalLink size={13} /> Abrir link da reunião
-          </a>
-        )}
-      </div>
-    </article>
-  );
-  return (
-    <div
-      className="drawer-backdrop enterprise-interactions-backdrop"
-      onMouseDown={(event) => event.currentTarget === event.target && onClose()}
-    >
-      <aside
-        className="enterprise-interactions-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Interações — ${item.title}`}
-      >
-        <header className="modal-head">
-          <div>
-            <span className="enterprise-interaction-title">
-              <MessageSquareText size={18} />
-              <h2>Interações — {item.title}</h2>
-            </span>
-            <p>Registre comentários, reuniões e alinhamentos gerais da rede.</p>
-          </div>
-          <button
-            className="icon-button"
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar"
-          >
-            <X size={19} />
-          </button>
-        </header>
-        <div className="enterprise-interaction-body">
-          <section
-            data-comment-composer="true"
-            className="enterprise-interaction-form"
-          >
-            <div className="enterprise-interaction-fields">
-              <label>
-                Tipo
-                <select
-                  value={type}
-                  disabled={!canEdit}
-                  onChange={(event) => setType(event.target.value)}
-                >
-                  {enterpriseInteractionTypes.map((entry) => (
-                    <option key={entry}>{entry}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Data
-                <input
-                  type="date"
-                  value={date}
-                  disabled={!canEdit}
-                  onChange={(event) => setDate(event.target.value)}
-                />
-              </label>
-              <label className="wide">
-                Título / Assunto *
-                <input
-                  value={title}
-                  disabled={!canEdit}
-                  onChange={(event) => setTitle(event.target.value)}
-                  placeholder="Ex: Reunião trimestral, alinhamento de metas..."
-                />
-              </label>
-              <label>
-                Participantes
-                <input
-                  value={participants}
-                  disabled={!canEdit}
-                  onChange={(event) => setParticipants(event.target.value)}
-                  placeholder="Ex: Elaine, Lucas, João..."
-                />
-              </label>
-              <label>
-                Link da reunião
-                <input
-                  type="url"
-                  value={meetingLink}
-                  disabled={!canEdit}
-                  onChange={(event) => setMeetingLink(event.target.value)}
-                  placeholder="https://..."
-                />
-              </label>
-              <label className="wide">
-                Observação / Detalhes *
-                <CommentInput
-                  data-comment-input="true"
-                  rows={4}
-                  value={details}
-                  disabled={!canEdit}
-                  onChange={(event) => setDetails(event.target.value)}
-                  placeholder="Descreva os pontos discutidos, decisões e próximos passos..."
-                />
-              </label>
-            </div>
-            <div className="enterprise-interaction-actions">
-              <button
-                className="secondary-button"
-                type="button"
-                disabled={!canEdit || !agendaModule}
-                onClick={() => setScheduling(true)}
-              >
-                <CalendarDays size={16} /> Agendar compromisso
-              </button>
-              <button
-                className="primary-button"
-                type="button"
-                disabled={!canEdit || busy || !title.trim() || !details.trim()}
-                onClick={() => void register()}
-              >
-                <Send size={16} /> Registrar interação
-              </button>
-            </div>
-          </section>
-          <details className="enterprise-interaction-history enterprise-interaction-system-history">
-            <summary>
-              <span>
-                <Clock3 size={17} /> Histórico <b>{history.length}</b>
-              </span>
-              <ChevronDown size={16} aria-hidden="true" />
-            </summary>
-            <div className="enterprise-timeline">
-              <CommentHistory label="registros">
-                {history.length ? (
-                  history.map(renderInteraction)
-                ) : (
-                  <p>Nenhuma alteração registrada.</p>
-                )}
-              </CommentHistory>
-            </div>
-          </details>
-          <section className="enterprise-interaction-history enterprise-interaction-comments">
-            <h3>
-              <MessageSquareText size={17} /> Comentários{" "}
-              <b>{comments.length}</b>
-            </h3>
-            <div className="enterprise-timeline">
-              <CommentHistory>
-                {comments.length ? (
-                  comments.map(renderInteraction)
-                ) : (
-                  <p>Nenhum comentário registrado.</p>
-                )}
-              </CommentHistory>
-            </div>
-          </section>
-        </div>
-        {scheduling && agendaModule && (
-          <EnterpriseAgendaInteractionModal
-            item={item}
-            network={network}
-            unit={unit}
-            agendaModule={agendaModule}
-            initialTitle={title || `${type} · ${item.title}`}
-            initialDescription={details}
-            participants={participants}
-            meetingLink={meetingLink}
-            busy={busy}
-            operate={operate}
-            onClose={() => setScheduling(false)}
-            onScheduled={scheduled}
-          />
-        )}
-      </aside>
-    </div>
   );
 }
 
@@ -23350,7 +23371,10 @@ function CustomerSuccessModule({
           isCoordinator={isCoordinator}
           onClose={() => setSelected(null)}
           onAgendaOperation={operate}
-          onSave={async (payload) => {
+          onSave={async (
+            payload,
+            success = "Onboarding atualizado com sucesso.",
+          ) => {
             const result = await operate(
               {
                 action: "updateWorkItem",
@@ -23361,7 +23385,7 @@ function CustomerSuccessModule({
                 version: selected.version,
                 ...payload,
               },
-              "Onboarding atualizado com sucesso.",
+              success,
             );
             if (result)
               setSelected((current) =>
@@ -23588,7 +23612,10 @@ function CsJourneyDrawer({
     payload: Record<string, unknown>,
     success: string,
   ) => Promise<OperationResult>;
-  onSave: (payload: Record<string, unknown>) => Promise<OperationResult>;
+  onSave: (
+    payload: Record<string, unknown>,
+    success?: string,
+  ) => Promise<OperationResult>;
 }) {
   const journey = parseCsJourney(item.description) ?? {
     kind: "csJourney",
@@ -23648,21 +23675,25 @@ function CsJourneyDrawer({
     next: CsJourney,
     owner = item.owner,
     message = "Atualização registrada no Onboarding.",
+    notice?: string,
   ) =>
-    onSave({
-      owner,
-      description: JSON.stringify({
-        ...next,
-        follows: [
-          ...next.follows,
-          {
-            type: "Atualização",
-            text: message,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-      }),
-    });
+    onSave(
+      {
+        owner,
+        description: JSON.stringify({
+          ...next,
+          follows: [
+            ...next.follows,
+            {
+              type: "Atualização",
+              text: message,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        }),
+      },
+      notice,
+    );
   const activationCalendar =
     agendaModule?.calendars.find((calendar) => {
       const value = `${calendar.name} ${calendar.departmentName}`
@@ -24274,6 +24305,7 @@ function CsJourneyDrawer({
                       },
                       item.owner,
                       "Follow-up registrado.",
+                      "",
                     )
                   }
                 >
@@ -24413,6 +24445,7 @@ function CsJourneyDrawer({
                     },
                     item.owner,
                     "Comentário adicionado.",
+                    "",
                   ).then((result) => {
                     if (result) setComment("");
                   })
@@ -25070,7 +25103,7 @@ function RecruitmentWorkflowView({
         confirmed: true,
         boardMove: true,
       },
-      `Candidato movido para ${nextStatus}.`,
+      cardMovedMessage(candidate.title, nextStatus),
     );
   };
   return (
@@ -26044,7 +26077,9 @@ function EnterpriseNetworkList({
           <PaginatedItems label="registros">
             {items.map((item) => {
               const network = enterpriseNetworkFor(item);
-              const active = network.units.filter((unit) => unit.active).length;
+              const active = network.units.filter(
+                isEnterpriseUnitActive,
+              ).length;
               const health = enterpriseHealthScore(
                 network.units,
                 featureOptions,

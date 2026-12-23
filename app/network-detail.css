@@ -1,0 +1,622 @@
+/* Detalhe da rede (Contas estratégicas) no desenho do detalhe de Tarefas. */
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .network-task-panel
+  .task-overview-strip {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.network-task-panel .network-training-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, #f59e0b 12%, var(--surface));
+  color: var(--ink);
+  font-size: 13px;
+}
+.network-task-panel .network-training-alert > svg {
+  flex: none;
+  color: #b45309;
+}
+.network-task-panel .network-training-alert > span {
+  flex: 1;
+}
+.network-task-panel
+  :is(
+    .network-training-alert > button,
+    .network-new-unit,
+    .network-units-more,
+    .network-schedule
+  ) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.network-task-panel
+  :is(
+    .network-training-alert > button,
+    .network-new-unit,
+    .network-units-more,
+    .network-schedule
+  ):hover {
+  border-color: var(--primary);
+}
+
+/* Unidades */
+.network-task-panel .network-units {
+  margin-block: 16px;
+  border: 1px solid var(--task-line, var(--line));
+  border-radius: 14px;
+  background: var(--task-panel, var(--surface));
+}
+.network-task-panel .network-units > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 54px;
+  padding: 8px 12px 8px 18px;
+}
+.network-task-panel .network-units > header h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.network-task-panel .network-units > header h3 > span {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
+  font-size: 11px;
+}
+.network-task-panel .network-units-empty {
+  margin: 0;
+  padding: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.network-task-panel .network-unit {
+  border-top: 1px solid var(--line);
+}
+.app-shell .network-task-panel .network-unit-row {
+  width: 100%;
+  min-height: 0;
+  padding: 11px 16px 11px 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 110px 150px 17px;
+  align-items: center;
+  gap: 14px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.app-shell .network-task-panel .network-unit-row:hover,
+.network-task-panel .network-unit.open {
+  background: color-mix(in srgb, var(--primary) 4%, transparent);
+}
+.app-shell .network-task-panel .network-unit-row:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.network-task-panel .network-unit-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.network-task-panel .network-unit-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.network-task-panel .network-unit-name > strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.network-task-panel .network-unit-name > small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.network-task-panel .network-unit-marks {
+  display: flex;
+  gap: 6px;
+}
+.network-task-panel .network-unit-marks > em {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 11%, transparent);
+  color: var(--primary);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+.network-task-panel .network-unit-marks > em.training {
+  background: color-mix(in srgb, #f59e0b 15%, transparent);
+  color: #92400e;
+}
+.theme-dark .network-task-panel .network-unit-marks > em.training {
+  color: #fcd34d;
+}
+.network-task-panel .network-unit-score {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.network-task-panel .network-unit-score > span {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+}
+.network-task-panel .network-unit-score i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--primary);
+}
+.network-task-panel .network-unit-score[data-tone="negative"] i {
+  background: #dc2626;
+}
+.network-task-panel .network-unit-score[data-tone="warning"] i {
+  background: #f59e0b;
+}
+.network-task-panel .network-unit-score[data-tone="neutral"] i {
+  background: var(--muted);
+}
+.network-task-panel .network-unit-row > .status-pill {
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.network-task-panel .network-unit-chevron {
+  color: var(--muted);
+}
+.network-task-panel .network-unit.open .network-unit-chevron {
+  transform: rotate(180deg);
+}
+.network-task-panel .network-unit-detail {
+  display: grid;
+  gap: 14px;
+  padding: 4px 18px 16px;
+}
+.network-task-panel .network-unit-detail > dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.network-task-panel .network-unit-detail dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.network-task-panel .network-unit-detail > dl dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.network-task-panel .network-unit-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.network-task-panel .network-units-more {
+  width: 100%;
+  min-height: 42px;
+  border-width: 1px 0 0;
+  border-radius: 0 0 14px 14px;
+}
+
+/* Interações */
+.app-shell .network-task-panel .network-composer {
+  display: grid;
+  gap: 12px;
+  margin: -18px -20px 0;
+  padding: 16px 20px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.network-task-panel .rtx-options .network-about {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 0 auto;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.network-task-panel .network-about > select {
+  width: auto;
+  max-width: 220px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+}
+.network-task-panel .network-composer-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.network-task-panel .network-composer-fields > label {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.network-task-panel .network-composer-fields input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 400;
+}
+.network-task-panel .network-composer > small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.network-task-panel .network-schedule {
+  justify-self: start;
+}
+.network-task-panel .network-entry-unit {
+  color: var(--muted);
+  font-size: 12px;
+}
+.network-task-panel .rtx-text {
+  color: var(--ink);
+  font-weight: 400;
+}
+.network-task-panel .network-entry-title,
+.network-task-panel .network-entry-detail {
+  display: block;
+}
+.network-task-panel .network-entry-detail {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.network-task-panel .network-entry-extra {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.network-task-panel a.network-entry-extra {
+  width: fit-content;
+  color: var(--primary);
+}
+
+/* Dados da rede */
+.network-task-panel .network-data > dl {
+  display: grid;
+  margin: 0;
+}
+.network-task-panel .network-data > dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--task-line, var(--line));
+  font-size: 13px;
+}
+.network-task-panel .network-data dt {
+  flex: none;
+  color: var(--task-muted, var(--muted));
+}
+.network-task-panel .network-data dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--task-ink, var(--ink));
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.network-task-panel .network-notes {
+  padding-top: 12px;
+  border-top: 1px solid var(--task-line, var(--line));
+  font-size: 13px;
+}
+.network-task-panel .network-notes > p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .app-shell .network-task-panel .network-unit-row {
+    grid-template-columns: minmax(0, 1fr) auto 17px;
+    gap: 8px 12px;
+  }
+  .network-task-panel .network-unit-marks {
+    grid-row: 2;
+    grid-column: 2 / 4;
+    justify-self: end;
+  }
+  .network-task-panel .network-unit-score {
+    grid-row: 2;
+    grid-column: 1;
+    max-width: 140px;
+  }
+  .network-task-panel .network-unit-row > .status-pill {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .network-task-panel .network-unit-chevron {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .network-task-panel .network-unit-detail > dl,
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .network-task-panel
+    .task-overview-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .network-task-panel .rtx-options .network-about {
+    margin-left: 0;
+  }
+}
+@media (max-width: 720px) {
+  .network-task-panel .task-actions-panel > header {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+  .network-task-panel .network-composer-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.app-shell .network-task-panel .network-unit-row > .status-pill.neutral {
+  background: color-mix(in srgb, var(--muted) 13%, transparent);
+  color: var(--muted);
+}
+.app-shell
+  .network-task-panel
+  .network-unit-detail
+  :is(.sale-observation, .enterprise-notes) {
+  margin: 0;
+}
+
+/* Janelas abertas a partir da rede (unidade, compromisso) ficam acima do painel. */
+.task-overlay:has(> .network-task-panel)
+  ~ :is(.standard-modal-backdrop, .enterprise-agenda-modal-backdrop) {
+  z-index: 1200 !important;
+}
+
+/* Ficha da rede: mesmo desenho do detalhe, só para consulta. */
+.network-record-inline.task-detail-overlay {
+  position: static !important;
+  inset: auto !important;
+  display: block !important;
+  width: 100%;
+  padding: 0 !important;
+  background: none !important;
+  backdrop-filter: none !important;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay.network-record-inline
+  > .task-modal.task-side-panel.network-record-panel.network-customer-record-page {
+  position: static !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 16px !important;
+  box-shadow: none !important;
+  transform: none !important;
+  animation: none !important;
+}
+/* Os cabeçalhos padrão são definidos nesta camada; aqui os botões ficam em linha. */
+@layer modal-polish {
+  /* Mesmo azul do cabeçalho atrás dos cantos arredondados do corpo. */
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    > .network-task-panel {
+    background: color-mix(
+      in srgb,
+      var(--primary, #087cf0) 58%,
+      #071b34
+    ) !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .network-record-panel
+    > header.task-ideal-header {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 10px !important;
+    padding: 18px 24px !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .network-record-panel
+    > header.task-ideal-header
+    > .task-ideal-title {
+    flex: 1 1 0 !important;
+    padding-right: 0 !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .network-record-panel
+    > header.task-ideal-header
+    button[type="button"] {
+    position: static !important;
+    inset: auto !important;
+    display: inline-flex !important;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: auto;
+    min-width: 42px;
+    height: 42px !important;
+    min-height: 0;
+    margin: 0 !important;
+    padding: 0 14px !important;
+    border: 1px solid rgb(255 255 255 / 28%) !important;
+    border-radius: 11px !important;
+    background: rgb(255 255 255 / 11%) !important;
+    color: #fff !important;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .network-record-panel
+    > header.task-ideal-header
+    :is(.network-record-back, .task-ideal-close) {
+    width: 42px;
+    padding: 0 !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .network-record-panel
+    > header.task-ideal-header
+    button[type="button"]:hover {
+    background: rgb(255 255 255 / 20%) !important;
+  }
+  .app-shell
+    .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+    .network-record-panel
+    > header.task-ideal-header
+    button[type="button"]
+    svg {
+    color: #fff !important;
+  }
+  @media (max-width: 900px) {
+    .app-shell
+      .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+      .network-record-panel
+      > header.task-ideal-header {
+      padding: 14px !important;
+    }
+    .app-shell
+      .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+      .network-record-panel
+      > header.task-ideal-header
+      > button {
+      width: 42px;
+      padding: 0 !important;
+      gap: 0 !important;
+      font-size: 0 !important;
+    }
+  }
+}
+.network-record-panel .network-units {
+  overflow: hidden;
+}
+.network-record-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.network-record-table th {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--primary) 4%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+.network-record-table td {
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+.network-record-table :is(th, td):first-child {
+  width: 34%;
+  padding-left: 18px;
+}
+.network-record-table .network-unit-score {
+  max-width: 180px;
+}
+.network-record-panel .network-unit-score > .network-record-usage {
+  height: auto;
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+}
+.network-record-usage small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.app-shell .network-record-table .status-pill.neutral {
+  background: color-mix(in srgb, var(--muted) 13%, transparent);
+  color: var(--muted);
+}
+@media (max-width: 720px) {
+  .network-record-table,
+  .network-record-table tbody {
+    display: block;
+  }
+  .network-record-table thead {
+    display: none;
+  }
+  .network-record-table tr {
+    display: grid;
+    gap: 8px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--line);
+  }
+  .network-record-table td,
+  .network-record-table td:first-child {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+  }
+  .network-record-table td[data-label]::before {
+    color: var(--muted);
+    font-size: 12px;
+    content: attr(data-label);
+  }
+}
+
+.app-shell .content .network-record-table > tbody > tr > td {
+  border-bottom: 0 !important;
+}

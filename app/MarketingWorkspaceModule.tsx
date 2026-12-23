@@ -1,4 +1,5 @@
 "use client";
+import { cardMovedMessage } from "@/lib/task-quick-notice";
 import { uploadWorkspaceFile } from "@/lib/workspace-upload";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import PaginatedItems from "@/app/PaginatedItems";
@@ -310,7 +311,7 @@ export default function MarketingWorkspaceModule({
   const move = async (
     item: Item,
     stage: string,
-    message = `Item movido para ${stage}.`,
+    message = cardMovedMessage(item.title, stage),
   ) => {
     if (!canEdit || busy || marketingStage(item.status) === stage) return false;
     const result = await operate(
@@ -340,7 +341,11 @@ export default function MarketingWorkspaceModule({
     setDragging(null);
     setDropStage("");
   };
-  const saveSelected = async (detail: Detail, ownerName = selected?.owner) => {
+  const saveSelected = async (
+    detail: Detail,
+    ownerName = selected?.owner,
+    success = "Solicitação de Marketing atualizada.",
+  ) => {
     if (!selected) return false;
     const result = await operate(
       {
@@ -353,7 +358,7 @@ export default function MarketingWorkspaceModule({
         version: selected.version,
         description: JSON.stringify(detail),
       },
-      "Solicitação de Marketing atualizada.",
+      success,
     );
     if (result)
       setSelected({
@@ -818,7 +823,7 @@ function CampaignWorkspace({
         confirmed: true,
         boardMove: true,
       },
-      `Campanha movida para ${stage}.`,
+      cardMovedMessage(item.title, stage),
     );
     if (result && selected?.id === item.id)
       setSelected({ ...item, status: stage, version: item.version + 1 });
@@ -827,6 +832,7 @@ function CampaignWorkspace({
   const updateSelected = async (
     detail: CampaignDetail,
     ownerName = selected?.owner,
+    success = "Campanha atualizada.",
   ) => {
     if (!selected) return false;
     const result = await operate(
@@ -840,7 +846,7 @@ function CampaignWorkspace({
         version: selected.version,
         description: JSON.stringify(detail),
       },
-      "Campanha atualizada.",
+      success,
     );
     if (result)
       setSelected({
@@ -1294,7 +1300,11 @@ function CampaignDrawer({
   canEdit: boolean;
   busy: boolean;
   onClose: () => void;
-  onSave: (detail: CampaignDetail, owner?: string) => Promise<boolean>;
+  onSave: (
+    detail: CampaignDetail,
+    owner?: string,
+    success?: string,
+  ) => Promise<boolean>;
   onMove: (stage: CampaignStage) => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
@@ -1342,19 +1352,23 @@ function CampaignDrawer({
   };
   const addComment = async () => {
     if (!comment.trim()) return;
-    const saved = await onSave({
-      ...detail,
-      comments: [
-        ...detail.comments,
-        {
-          id: crypto.randomUUID(),
-          text: comment,
-          at: new Date().toISOString(),
-          by: currentUser.displayName,
-          kind: "comment",
-        },
-      ],
-    });
+    const saved = await onSave(
+      {
+        ...detail,
+        comments: [
+          ...detail.comments,
+          {
+            id: crypto.randomUUID(),
+            text: comment,
+            at: new Date().toISOString(),
+            by: currentUser.displayName,
+            kind: "comment",
+          },
+        ],
+      },
+      undefined,
+      "",
+    );
     if (saved) setComment("");
   };
   return (
@@ -1727,7 +1741,11 @@ function MarketingDrawer({
   operate: Operation;
   onClose: () => void;
   onEdit: () => void;
-  onSave: (detail: Detail, owner?: string) => Promise<boolean>;
+  onSave: (
+    detail: Detail,
+    owner?: string,
+    success?: string,
+  ) => Promise<boolean>;
   onStage: (stage: string, versionOverride?: number) => Promise<boolean>;
   onDelete: () => Promise<void>;
 }) {
@@ -1741,19 +1759,23 @@ function MarketingDrawer({
   const stage = marketingStage(item.status);
   const add = async (text = comment, kind: Comment["kind"] = "comment") => {
     if (!text.trim()) return false;
-    const saved = await onSave({
-      ...detail,
-      comments: [
-        ...detail.comments,
-        {
-          id: crypto.randomUUID(),
-          text: text.trim(),
-          at: new Date().toISOString(),
-          by: currentUser.displayName,
-          kind,
-        },
-      ],
-    });
+    const saved = await onSave(
+      {
+        ...detail,
+        comments: [
+          ...detail.comments,
+          {
+            id: crypto.randomUUID(),
+            text: text.trim(),
+            at: new Date().toISOString(),
+            by: currentUser.displayName,
+            kind,
+          },
+        ],
+      },
+      undefined,
+      kind === "comment" ? "" : undefined,
+    );
     if (saved) setComment("");
     return saved;
   };

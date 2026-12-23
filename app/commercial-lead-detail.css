@@ -1,0 +1,226 @@
+/* Detalhe do lead comercial no mesmo padrão do detalhe de tarefas. */
+
+/* Os blocos antigos (qualificação, modais de roteamento, transferência) continuam com as classes
+   de antes só para herdar seus estilos; o invólucro não gera caixa própria. */
+.lead-task-panel .lead-legacy-scope {
+  display: contents !important;
+}
+
+.lead-task-panel .task-ideal-title form.crm-inline-identity {
+  max-width: 560px;
+  margin: 2px 0 4px;
+}
+
+.lead-task-panel .task-overview-strip .crm-contact-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.lead-task-panel .task-overview-strip .crm-contact-inline .icon-button {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  margin: 0;
+}
+.lead-task-panel .lead-copy-client-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Blocos antigos que ainda aparecem na coluna principal (qualificação, transferência). */
+.lead-task-panel
+  .task-detail-main-column
+  > .lead-legacy-scope
+  > .lead-drawer-section {
+  margin: 0;
+  padding: 20px 24px;
+  border: 1px solid var(--task-line, var(--line));
+  border-radius: 14px;
+  background: var(--task-card, var(--surface));
+}
+
+/* Interações */
+.lead-task-panel .lead-interaction-kind {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: var(--primary);
+  background: var(--primary-soft);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.lead-task-panel .lead-interaction-kind.internal {
+  color: #8a5a00;
+  background: #fff3d6;
+}
+.theme-dark .lead-task-panel .lead-interaction-kind.internal {
+  color: #ffd27a;
+  background: #3a2c10;
+}
+
+.lead-task-panel .task-activity-panel > .lead-interaction-composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  margin-top: auto;
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--task-line, var(--line));
+  background: var(--task-panel, var(--surface-alt));
+}
+.lead-task-panel .lead-interaction-composer > select {
+  justify-self: start;
+  width: min(240px, 100%);
+  min-height: 42px;
+  border-radius: 10px;
+}
+.lead-task-panel .lead-interaction-composer textarea {
+  width: 100%;
+  min-height: 42px;
+  max-height: 180px;
+  resize: vertical;
+}
+.lead-task-panel .lead-interaction-composer > button {
+  min-height: 42px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .lead-task-panel .task-activity-panel > .lead-interaction-composer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lead-task-panel .lead-interaction-composer > button {
+    justify-self: end;
+  }
+}
+
+.lead-task-panel .lead-history-empty {
+  margin: 0;
+  padding: 18px 4px;
+  color: var(--task-muted, var(--muted));
+  font-size: 14px;
+}
+
+/* Coluna lateral */
+.lead-task-panel .lead-outcome-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+.lead-task-panel .lead-outcome-buttons > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  border-radius: 10px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.lead-task-panel .lead-won-button {
+  border: 1px solid #1f9d55;
+  color: #fff;
+  background: #1f9d55;
+}
+.lead-task-panel .lead-won-button:hover:not(:disabled) {
+  background: #18864a;
+}
+.lead-task-panel .lead-lost-button {
+  border: 1px solid #e0b4b4;
+  color: #c0392b;
+  background: transparent;
+}
+.lead-task-panel .lead-lost-button:hover:not(:disabled) {
+  background: #fdeeee;
+}
+.theme-dark .lead-task-panel .lead-lost-button:hover:not(:disabled) {
+  background: #3b1d1d;
+}
+.lead-task-panel .lead-outcome-buttons > button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.lead-task-panel .lead-side-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--task-line, var(--line));
+}
+.lead-task-panel .lead-side-facts > div {
+  min-width: 0;
+}
+.lead-task-panel .lead-side-facts dt {
+  color: var(--task-muted, var(--muted));
+  font-size: 12px;
+  font-weight: 600;
+}
+.lead-task-panel .lead-side-facts dd {
+  margin: 3px 0 0;
+  color: var(--task-ink, var(--ink));
+  font-size: 14px;
+  font-weight: 600;
+}
+.lead-task-panel .lead-side-facts .lead-score {
+  color: #e0a100;
+  letter-spacing: 1px;
+}
+
+.lead-task-panel .task-detail-side-column > .lead-side-panel {
+  margin-top: 16px;
+}
+.lead-task-panel .lead-side-panel .commercial-campaign-fields,
+.lead-task-panel .lead-side-panel .task-action-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.lead-task-panel .lead-side-panel .task-action-fields label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.lead-task-panel .lead-side-panel :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+.lead-task-panel .lead-side-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+.lead-task-panel .lead-side-actions > button {
+  width: 100%;
+  justify-content: center;
+}
+
+/* Rede estratégica dentro da coluna lateral: seleção e botão em largura total. */
+.lead-task-panel .lead-network-controls {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.lead-task-panel .lead-network-controls select {
+  min-height: 42px !important;
+}
+.lead-task-panel .lead-network-controls > button {
+  width: 100%;
+  min-height: 42px;
+  justify-content: center;
+}
+.lead-task-panel .lead-network-help:empty {
+  display: none;
+}

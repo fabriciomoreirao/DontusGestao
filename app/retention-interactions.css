@@ -1,0 +1,367 @@
+/* Tratativas do CRM Retenção, no mesmo desenho da conversa de Tarefas. */
+.app-shell .rdm-card.rtx {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--task-line, var(--line));
+  border-radius: 14px;
+  background: var(--task-panel, var(--surface));
+  overflow: hidden;
+}
+.app-shell .rtx [hidden] {
+  display: none !important;
+}
+.app-shell .rtx-tabs {
+  display: flex;
+  gap: 24px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+.app-shell .rtx-tabs > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  background: none;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.app-shell .rtx-tabs > button[aria-selected="true"] {
+  border-bottom-color: var(--primary);
+  color: var(--primary);
+}
+.app-shell .rtx-tabs span,
+.app-shell .rtx-type {
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  font-size: 11px;
+  font-weight: 700;
+}
+.app-shell .rtx-panel {
+  display: grid;
+  gap: 16px;
+  padding: 18px 20px;
+}
+.app-shell .rtx-more {
+  display: inline-flex;
+  justify-self: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--primary);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.app-shell :is(.rtx-list, .rtx-events) {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-shell .rtx-list > li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 12px;
+}
+.app-shell .rtx-avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  color: #fff;
+  background: #0f7ac4;
+  font-size: 11px;
+  font-weight: 700;
+}
+.app-shell .rtx-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+  min-height: 24px;
+  font-size: 13px;
+}
+.app-shell .rtx-head time,
+.app-shell .rtx-events small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.app-shell .rtx-temperature {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.app-shell .rtx-temperature[data-temperature="frio"] {
+  color: #2563eb;
+}
+.app-shell .rtx-temperature[data-temperature="morno"] {
+  color: #b45309;
+}
+.app-shell .rtx-temperature[data-temperature="quente"] {
+  color: #dc2626;
+}
+.theme-dark .rtx-temperature[data-temperature="frio"] {
+  color: #93c5fd;
+}
+.theme-dark .rtx-temperature[data-temperature="morno"] {
+  color: #fcd34d;
+}
+.theme-dark .rtx-temperature[data-temperature="quente"] {
+  color: #fca5a5;
+}
+.app-shell .rtx-edit {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  color: var(--muted);
+  background: none;
+  cursor: pointer;
+}
+.app-shell .rtx-edit:hover {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+.app-shell .rtx-text {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.app-shell .rtx-list > li.own .rtx-text {
+  background: color-mix(in srgb, var(--primary) 11%, var(--surface));
+}
+.app-shell .rtx-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 28px 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+.app-shell .rtx-empty strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+/* Campo de registro */
+.app-shell .rtx-composer {
+  display: grid;
+  gap: 12px;
+  margin: 2px -20px -18px;
+  padding: 16px 20px 18px;
+  border-top: 1px solid var(--line);
+}
+.app-shell .rtx-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+}
+.app-shell .rtx-options > select {
+  width: auto;
+  min-width: 190px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--surface);
+  font-size: 13px;
+}
+.app-shell .rtx-options fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.app-shell .rtx-options legend {
+  float: left;
+  margin: 0 4px 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.app-shell .rtx-options fieldset label {
+  position: relative;
+  display: inline-flex;
+  margin: 0;
+}
+.app-shell .rtx-options input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.app-shell .rtx-options label > span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+}
+.app-shell .rtx-options input:checked + span {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+}
+.app-shell .rtx-options input:focus-visible + span {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.app-shell .rtx-composer > small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Movimentações */
+.app-shell .rtx-events > li {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding-left: 22px;
+  font-size: 13px;
+}
+.app-shell .rtx-events > li::before {
+  position: absolute;
+  top: 5px;
+  left: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--primary);
+  content: "";
+}
+.app-shell .rtx-events > li:not(:last-child)::after {
+  position: absolute;
+  top: 18px;
+  bottom: -16px;
+  left: 6px;
+  width: 1px;
+  background: var(--line);
+  content: "";
+}
+
+/* O texto já traz um fundo próprio; aqui o balão é o de fora. */
+.app-shell .rtx :is(.rtx-text, .rtx-events) .comment-content > .comment-text {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+}
+
+/* Coluna de gestão e faixa de dados */
+.retention-task-panel .retention-temperature-value[data-temperature="frio"] {
+  color: #2563eb !important;
+}
+.retention-task-panel .retention-temperature-value[data-temperature="morno"] {
+  color: #b45309 !important;
+}
+.retention-task-panel .retention-temperature-value[data-temperature="quente"] {
+  color: #dc2626 !important;
+}
+.retention-task-panel .retention-onboarding {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.retention-task-panel .retention-onboarding > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+}
+.retention-task-panel .retention-onboarding > small {
+  color: var(--task-muted, var(--muted));
+  font-size: 12px;
+  line-height: 1.4;
+}
+.retention-task-panel .retention-client-data {
+  margin-top: 16px;
+}
+.retention-task-panel .retention-client-data dl {
+  display: grid;
+  margin: 0;
+}
+.retention-task-panel .retention-client-data dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--task-line, var(--line));
+  font-size: 13px;
+}
+.retention-task-panel .retention-client-data dt {
+  flex: none;
+  color: var(--task-muted, var(--muted));
+}
+.retention-task-panel .retention-client-data dd {
+  margin: 0;
+  color: var(--task-ink, var(--ink));
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.retention-task-panel .retention-client-data dd > i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+.app-shell
+  .task-detail-workspace.task-modern-reference.task-reference-overlay.task-detail-overlay
+  .record-options-panel
+  > button.retention-delete-option,
+.app-shell .record-options-panel > button.retention-delete-option svg {
+  color: #dc2626 !important;
+}
+@media (max-width: 720px) {
+  .retention-task-panel .task-actions-panel > header {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+}

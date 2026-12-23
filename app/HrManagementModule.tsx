@@ -586,7 +586,7 @@ function HrEmployeeDrawer({
         },
       ],
     };
-    if (await save(next, "Interação registrada no histórico do colaborador.")) {
+    if (await save(next, "")) {
       setComment("");
       setCommentType("");
     }

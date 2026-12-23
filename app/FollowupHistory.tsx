@@ -1,4 +1,5 @@
 "use client";
+import { commentTime } from "@/lib/comment-time";
 import { useState } from "react";
 import { ChevronDown, History, MessageSquareText } from "lucide-react";
 import { CommentContent } from "@/app/CommentInput";
@@ -34,7 +35,7 @@ export default function FollowupHistory({
 }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [movementLimit, setMovementLimit] = useState(5);
-  const [commentLimit, setCommentLimit] = useState(10);
+  const [commentLimit, setCommentLimit] = useState(5);
   const { comments, movements } = splitFollowupHistory(entries);
   // As entradas chegam da mais recente para a mais antiga; o chat mostra a conversa em ordem cronológica.
   const visibleComments = comments.slice(0, commentLimit).reverse();
@@ -99,7 +100,7 @@ export default function FollowupHistory({
                   <div>
                     <header className="task-comment-head">
                       <b>{author}</b>
-                      <time>{when(entry.createdAt)}</time>
+                      <time>{commentTime(entry.createdAt)}</time>
                     </header>
                     <p>
                       <CommentContent text={entry.text} />

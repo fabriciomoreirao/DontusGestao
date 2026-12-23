@@ -1,5 +1,6 @@
 "use client";
 
+import { commentTime } from "@/lib/comment-time";
 import FilePreview from "@/app/FilePreview";
 import { desktopWhatsappUrl } from "@/lib/whatsapp";
 import CommentInput, { CommentContent } from "@/app/CommentInput";
@@ -189,7 +190,7 @@ export function CandidateDrawer({
   const [comment, setComment] = useState("");
   const [copied, setCopied] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [commentLimit, setCommentLimit] = useState(10);
+  const [commentLimit, setCommentLimit] = useState(5);
   const payload = details(candidate);
   const comments: CandidateComment[] = Array.isArray(payload.comments)
     ? (payload.comments as CandidateComment[])
@@ -250,7 +251,7 @@ export function CandidateDrawer({
         }),
         version: candidate.version,
       },
-      "Comentário registrado.",
+      "",
     );
     if (result) setComment("");
   };
@@ -469,7 +470,7 @@ export function CandidateDrawer({
                             <div>
                               <header className="task-comment-head">
                                 <b>{author}</b>
-                                {at && <time>{receivedAt(at, true)}</time>}
+                                {at && <time>{commentTime(at)}</time>}
                               </header>
                               <p>
                                 <CommentContent text={commentText(entry)} />

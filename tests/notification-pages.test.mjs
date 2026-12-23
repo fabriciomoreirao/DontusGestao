@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -150,4 +151,76 @@ test("notification API uses the authenticated source, reuses a validated revisio
     null,
     '"notification-revision"',
   ]);
+});
+
+test("uma notificação de chat dispensada no sino aparece como lida na página", () => {
+  const chat = (id) => ({
+    id,
+    sourceId: "sala",
+    category: "chat",
+    title: "Equipe",
+    meta: "Chat interno",
+    module: "internalChat",
+    at: "2026-12-23T12:00:00Z",
+  });
+  const page = notificationPage([chat("chat-sala-1"), chat("chat-sala-2")], {
+    page: 1,
+    filters: {
+      query: "",
+      status: "all",
+      categories: [],
+      from: "",
+      to: "",
+      sort: "recent",
+    },
+    dismissedIds: ["chat-sala-1"],
+    timeZone: "America/Sao_Paulo",
+  });
+  assert.equal(page.unreadCount, 1);
+  assert.equal(page.rows.find((row) => row.id === "chat-sala-1").read, true);
+});
+
+test("ler um evento no sino vale só neste navegador e não confirma a presença", async () => {
+  const notice = (id, meta) => ({
+    id,
+    sourceId: id,
+    category: "notice",
+    title: id,
+    meta,
+    module: "notices",
+    at: "2026-12-23T12:00:00Z",
+  });
+  const page = notificationPage(
+    [notice("notice-evento", "Evento"), notice("notice-aviso", "Aviso")],
+    {
+      page: 1,
+      filters: {
+        query: "",
+        status: "all",
+        categories: [],
+        from: "",
+        to: "",
+        sort: "recent",
+      },
+      dismissedIds: ["notice-evento", "notice-aviso"],
+      timeZone: "America/Sao_Paulo",
+    },
+  );
+  const read = (id) => page.rows.find((row) => row.id === id).read;
+  assert.equal(read("notice-evento"), true);
+  // O aviso comum só conta como lido quando o servidor confirma.
+  assert.equal(read("notice-aviso"), false);
+
+  const app = await readFile(
+    new URL("../app/OperationsApp.tsx", import.meta.url),
+    "utf8",
+  );
+  const requests = app.slice(
+    app.indexOf("const notificationReadRequests = ("),
+    app.indexOf("const dismissNotificationsLocally = ("),
+  );
+  assert.match(
+    requests,
+    /entry\.category === "notice" && !isEventNotice\(entry\)[\s\S]*?markNoticeRead/,
+  );
 });
