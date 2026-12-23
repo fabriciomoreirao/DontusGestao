@@ -229,6 +229,7 @@ import {
 } from "@/lib/workspace-navigation";
 import {
   buildNotifications,
+  isEventNotice,
   newlyReceived,
   ownMutationNotificationIds,
   type AppNotification,
@@ -3257,7 +3258,7 @@ export default function OperationsApp() {
   // Lembrete de quem não pode editá-lo também fica só no navegador.
   const readOnServer = (entry: AppNotification) =>
     entry.category === "task" ||
-    entry.category === "notice" ||
+    (entry.category === "notice" && !isEventNotice(entry)) ||
     (entry.category === "reminder" && userCan(data.user, "reminders", "edit"));
   const notificationEntries = policyNotifications.filter(
     (entry) =>
@@ -3604,7 +3605,7 @@ export default function OperationsApp() {
           notificationId: entry.id.slice("task-".length),
         })),
       ...selected
-        .filter((entry) => entry.category === "notice")
+        .filter((entry) => entry.category === "notice" && !isEventNotice(entry))
         .map((entry) => ({
           action: "markNoticeRead",
           id: entry.sourceId,

@@ -1,4 +1,4 @@
-import type { AppNotification } from "./notifications.ts";
+import { isEventNotice, type AppNotification } from "./notifications.ts";
 import {
   countByCategory,
   EMPTY_NOTIFICATION_FILTERS,
@@ -110,7 +110,8 @@ export function notificationPage(
       .filter(
         (entry) =>
           !entry.read &&
-          (persistentReadCategories.has(entry.category) ||
+          ((persistentReadCategories.has(entry.category) &&
+            !isEventNotice(entry)) ||
             !dismissed.has(entry.id)),
       )
       .map((entry) => entry.id),
