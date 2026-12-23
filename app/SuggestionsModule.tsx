@@ -1,4 +1,5 @@
 "use client";
+import { cardMovedMessage } from "@/lib/task-quick-notice";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import PaginatedItems from "@/app/PaginatedItems";
 import ReminderAction, { openAgendaComposer } from "@/app/ReminderAction";
@@ -316,7 +317,11 @@ export default function SuggestionsModule({
         statusId,
         version: suggestion.version,
       },
-      "Status da sugestão atualizado com sucesso.",
+      cardMovedMessage(
+        suggestion.name,
+        module.statuses.find((entry) => entry.id === statusId)?.name ??
+          "outra etapa",
+      ),
     );
   };
   const sendToDevelopment = async (suggestion: Suggestion) => {

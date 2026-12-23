@@ -365,33 +365,6 @@ export function ReminderCardEnhancer({
       if (isManagementAction(target)) return;
     };
     const enhance = () => {
-      if (module === "internalChat")
-        root
-          .querySelectorAll<HTMLElement>(".internal-chat-conversation-head")
-          .forEach((header) => {
-            if (header.dataset.reminderEnhanced === "true") return;
-            header.dataset.reminderEnhanced = "true";
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "reminder-detail-action conversation";
-            button.title = "Lembrar de enviar uma mensagem";
-            button.setAttribute("aria-label", button.title);
-            button.innerHTML = `<span aria-hidden="true">◷</span><b>Lembrar</b>`;
-            button.addEventListener("click", (event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              const title =
-                header
-                  .querySelector<HTMLElement>("h2,h3,strong")
-                  ?.innerText?.trim() || "Conversa interna";
-              openReminderComposer({
-                module,
-                entityId: header.dataset.reminderEntityId,
-                title: `Enviar mensagem: ${title}`,
-              });
-            });
-            header.appendChild(button);
-          });
       const surfaces = Array.from(
         document.querySelectorAll<HTMLElement>(DETAIL_SURFACES),
       ).filter(

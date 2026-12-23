@@ -151,3 +151,30 @@ test("notification API uses the authenticated source, reuses a validated revisio
     '"notification-revision"',
   ]);
 });
+
+test("uma notificação de chat dispensada no sino aparece como lida na página", () => {
+  const chat = (id) => ({
+    id,
+    sourceId: "sala",
+    category: "chat",
+    title: "Equipe",
+    meta: "Chat interno",
+    module: "internalChat",
+    at: "2026-12-23T12:00:00Z",
+  });
+  const page = notificationPage([chat("chat-sala-1"), chat("chat-sala-2")], {
+    page: 1,
+    filters: {
+      query: "",
+      status: "all",
+      categories: [],
+      from: "",
+      to: "",
+      sort: "recent",
+    },
+    dismissedIds: ["chat-sala-1"],
+    timeZone: "America/Sao_Paulo",
+  });
+  assert.equal(page.unreadCount, 1);
+  assert.equal(page.rows.find((row) => row.id === "chat-sala-1").read, true);
+});

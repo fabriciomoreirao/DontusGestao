@@ -3,6 +3,8 @@ import { workspaceFileUrl } from "@/lib/workspace-upload";
 
 import type { ChatMention } from "@/lib/chat-mentions";
 import ChatTypingIndicator from "@/app/ChatTypingIndicator";
+import ChatRoomMenu from "@/app/ChatRoomMenu";
+import { openReminderComposer } from "@/app/ReminderAction";
 import useChatTypingPublisher from "@/app/useChatTypingPublisher";
 import useVoiceRecorder from "@/app/useVoiceRecorder";
 import CheckboxMultiSelect from "@/app/CheckboxMultiSelect";
@@ -11,6 +13,7 @@ import InternalChatDraftComposer from "@/app/InternalChatDraftComposer";
 import ChatMediaViewer from "@/app/ChatMediaViewer";
 
 import { chatDayKey, chatDayLabel } from "@/lib/chat-days";
+import { continuesChatGroup } from "@/lib/chat-groups";
 import { chatUnreadTotals } from "@/lib/internal-chat-state";
 import { isCloseToChatEnd, syncChatEnd } from "@/lib/chat-scroll";
 import { messagePreview, parsePoll } from "@/lib/chat-message-preview";
@@ -18,6 +21,8 @@ import { messagePreview, parsePoll } from "@/lib/chat-message-preview";
 import {
   Bell,
   BellOff,
+  BellRing,
+  Bookmark,
   Maximize2,
   Archive,
   ArchiveRestore,
@@ -1605,31 +1610,19 @@ export default function InternalChatModule({
                       <SupervisorBadge />
                     )}
                   </h2>
-                  <p>
+                  <p
+                    title={
+                      selectedConversation.isGroup
+                        ? "Ver participantes"
+                        : "Ver perfil"
+                    }
+                  >
+                    <LockKeyhole size={12} aria-hidden="true" /> Privado ·{" "}
                     {selectedConversation.isGroup
-                      ? `${selectedRoom?.memberUserIds.length ?? 0} participantes · clique para visualizar`
-                      : `${selectedConversation.user?.jobTitle || "Conversa privada"} · ver perfil`}
+                      ? `${selectedRoom?.memberUserIds.length ?? 0} participantes`
+                      : selectedConversation.user?.jobTitle || "Ver perfil"}
                   </p>
                 </div>
-                <span className="internal-chat-secure">
-                  <LockKeyhole size={13} /> Privado
-                </span>
-                <button
-                  type="button"
-                  className={`internal-chat-head-tool ${pinnedConversationKeys.includes(selectedConversation.key) ? "active" : ""}`}
-                  onClick={toggleConversationPin}
-                  title={
-                    pinnedConversationKeys.includes(selectedConversation.key)
-                      ? "Desafixar conversa"
-                      : "Fixar conversa"
-                  }
-                >
-                  {pinnedConversationKeys.includes(selectedConversation.key) ? (
-                    <PinOff size={16} />
-                  ) : (
-                    <Pin size={16} />
-                  )}
-                </button>
                 {selectedRoom?.isGroup && (
                   <button
                     type="button"
@@ -1637,7 +1630,7 @@ export default function InternalChatModule({
                     onClick={() => setPinnedOpen((value) => !value)}
                     title="Mensagens fixadas"
                   >
-                    <Pin size={16} />
+                    <Bookmark size={17} />
                     {pinnedMessages.length > 0 && (
                       <b>{pinnedMessages.length}</b>
                     )}
@@ -1679,35 +1672,59 @@ export default function InternalChatModule({
                     )}
                   </button>
                 )}
-                {selectedRoom && canEdit && (
-                  <button
-                    type="button"
-                    className="internal-chat-archive"
-                    onClick={() => void archive()}
-                    title={
-                      selectedRoom.isArchived
-                        ? "Restaurar conversa"
-                        : "Arquivar conversa"
-                    }
-                    aria-label={
-                      selectedRoom.isArchived
-                        ? "Restaurar conversa"
-                        : "Arquivar conversa"
-                    }
-                  >
-                    {selectedRoom.isArchived ? (
-                      <ArchiveRestore size={18} />
-                    ) : (
-                      <Archive size={18} />
-                    )}
-                  </button>
-                )}
+                <ChatRoomMenu
+                  key={selectedConversation.key}
+                  items={[
+                    {
+                      key: "pin",
+                      label: pinnedConversationKeys.includes(
+                        selectedConversation.key,
+                      )
+                        ? "Desafixar conversa"
+                        : "Fixar conversa",
+                      icon: pinnedConversationKeys.includes(
+                        selectedConversation.key,
+                      ) ? (
+                        <PinOff size={16} />
+                      ) : (
+                        <Pin size={16} />
+                      ),
+                      onSelect: toggleConversationPin,
+                    },
+                    {
+                      key: "reminder",
+                      label: "Lembrar",
+                      icon: <BellRing size={16} />,
+                      onSelect: () =>
+                        openReminderComposer({
+                          module: "internalChat",
+                          title: `Enviar mensagem: ${selectedConversation.name}`,
+                        }),
+                    },
+                    ...(selectedRoom && canEdit
+                      ? [
+                          {
+                            key: "archive",
+                            label: selectedRoom.isArchived
+                              ? "Restaurar conversa"
+                              : "Arquivar conversa",
+                            icon: selectedRoom.isArchived ? (
+                              <ArchiveRestore size={16} />
+                            ) : (
+                              <Archive size={16} />
+                            ),
+                            onSelect: () => void archive(),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
               </header>
               {selectedRoom?.isGroup && pinnedOpen && (
                 <div className="internal-chat-pinned-panel">
                   <header>
                     <span>
-                      <Pin size={14} /> Mensagens fixadas
+                      <Bookmark size={14} /> Mensagens fixadas
                     </span>
                     <button type="button" onClick={() => setPinnedOpen(false)}>
                       <X size={14} />
@@ -1992,6 +2009,10 @@ export default function InternalChatModule({
                           now={presenceNow}
                           onReact={reactMessage}
                           own={item.senderUserId === module.currentUserId}
+                          grouped={continuesChatGroup(
+                            displayedMessages[index - 1],
+                            item,
+                          )}
                           birthday={userHasBirthdayToday(
                             module.users.find(
                               (user) => user.id === item.senderUserId,
@@ -2010,6 +2031,16 @@ export default function InternalChatModule({
                         />
                       </Fragment>
                     ))}
+                    {selectedRoom && !messageWindow.focused && (
+                      <ChatTypingIndicator
+                        roomId={selectedRoom.id}
+                        self={module.currentUserId}
+                        members={selectedRoom.memberUserIds}
+                        users={module.users}
+                        lastMessage={displayedMessages.at(-1)}
+                        now={presenceNow}
+                      />
+                    )}
                     <div aria-hidden="true" />
                   </div>
                 </div>
@@ -2121,14 +2152,6 @@ export default function InternalChatModule({
                     Cancelar áudio
                   </button>
                 </div>
-              )}
-              {selectedRoom && (
-                <ChatTypingIndicator
-                  roomId={selectedRoom.id}
-                  self={module.currentUserId}
-                  members={selectedRoom.memberUserIds}
-                  users={module.users}
-                />
               )}
               <form className="internal-chat-composer" onSubmit={sendMessage}>
                 <input
@@ -2474,6 +2497,7 @@ const MessageBubble = memo(function MessageBubble({
   now,
   onReact,
   own,
+  grouped,
   birthday,
   currentUserId,
   group,
@@ -2499,6 +2523,7 @@ const MessageBubble = memo(function MessageBubble({
     reacted: boolean,
   ) => Promise<boolean>;
   own: boolean;
+  grouped: boolean;
   birthday: boolean;
   currentUserId: string;
   group: boolean;
@@ -2515,6 +2540,18 @@ const MessageBubble = memo(function MessageBubble({
   const [editBody, setEditBody] = useState(message.body);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const reactionControl = useRef<HTMLSpanElement>(null);
+  // No toque não existe "passar o mouse": tocar na mensagem mostra as ações.
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const messageElement = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const close = (event: PointerEvent) => {
+      if (!messageElement.current?.contains(event.target as Node))
+        setToolsOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [toolsOpen]);
   useEffect(() => {
     if (!reactionsOpen) return;
     const close = (event: PointerEvent) => {
@@ -2543,308 +2580,334 @@ const MessageBubble = memo(function MessageBubble({
   return (
     <article
       data-chat-message-id={message.id}
-      className={`internal-chat-message ${own ? "own" : ""}${highlighted ? " chat-message-jump-highlight" : ""}`}
+      aria-label={`Mensagem de ${message.senderName}`}
+      className={`internal-chat-message ${own ? "own" : ""}${grouped ? " grouped" : ""}${toolsOpen || reactionsOpen ? " tools-open" : ""}${highlighted ? " chat-message-jump-highlight" : ""}`}
+      ref={messageElement}
+      onPointerUp={(event) => {
+        if (event.pointerType === "touch") setToolsOpen(true);
+      }}
     >
-      {!own && message.type !== "audio" && (
-        <Avatar
-          name={message.senderName}
-          photo={message.senderPhotoDataUrl}
-          coordinator={message.senderIsCoordinator}
-        />
-      )}
+      {!own &&
+        (grouped || message.type === "audio" ? (
+          <span className="internal-chat-avatar-space" aria-hidden="true" />
+        ) : (
+          <Avatar
+            name={message.senderName}
+            photo={message.senderPhotoDataUrl}
+            coordinator={message.senderIsCoordinator}
+          />
+        ))}
       <div className="internal-chat-bubble-wrap">
-        {!own && (
+        {!own && !grouped && (
           <strong>
             {birthday && <BirthdayGift name={message.senderName} />}
             {message.senderName}
           </strong>
         )}
-        {!message.pending &&
-          !message.deletedAt &&
-          (canCreate || (group && canEdit)) && (
-            <div className="internal-chat-message-toolbar">
-              {group && canEdit && (
-                <button
-                  type="button"
-                  className={message.isPinned ? "active" : ""}
-                  disabled={busy}
-                  onClick={() => onPin(message)}
-                  aria-label={
-                    message.isPinned ? "Desafixar mensagem" : "Fixar mensagem"
-                  }
-                  title={
-                    message.isPinned ? "Desafixar mensagem" : "Fixar mensagem"
-                  }
-                >
-                  {message.isPinned ? <PinOff size={11} /> : <Pin size={11} />}
-                </button>
-              )}
-              {canCreate && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => onReply(message)}
-                  aria-label="Responder mensagem"
-                  title="Responder mensagem"
-                >
-                  <Reply size={12} />
-                </button>
-              )}
-            </div>
-          )}
-        <div
-          className={`internal-chat-bubble ${message.type === "sticker" ? "sticker" : ""} ${message.type === "poll" ? "poll" : ""}`}
-        >
-          {!message.deletedAt && message.replyTo && (
-            <button
-              type="button"
-              className="internal-chat-quoted-message"
-              aria-label={`Ver mensagem original de ${message.replyTo.senderName}`}
-              disabled={locatingMessageId === message.replyTo.id}
-              aria-busy={locatingMessageId === message.replyTo.id}
-              onClick={() => void onJump(message.replyTo!.id)}
-            >
-              <strong>{message.replyTo.senderName}</strong>
-              <span>{chatReplyPreview(message.replyTo)}</span>
-            </button>
-          )}
-          {message.deletedAt ? (
-            <p className="internal-chat-deleted-message">Mensagem excluída</p>
-          ) : editing ? (
-            <form
-              className="internal-chat-message-editor"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                if (editBody.trim() && (await onEdit(message, editBody.trim())))
-                  setEditing(false);
-              }}
-            >
-              <textarea
-                aria-label="Editar mensagem"
-                autoFocus
-                rows={3}
-                value={editBody}
-                onChange={(event) => setEditBody(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    event.stopPropagation();
+        <div className="internal-chat-bubble-row">
+          <div
+            className={`internal-chat-bubble ${editing ? "editing" : message.deletedAt ? "text" : message.type}`}
+          >
+            {!message.deletedAt && message.replyTo && (
+              <button
+                type="button"
+                className="internal-chat-quoted-message"
+                aria-label={`Ver mensagem original de ${message.replyTo.senderName}`}
+                disabled={locatingMessageId === message.replyTo.id}
+                aria-busy={locatingMessageId === message.replyTo.id}
+                onClick={() => void onJump(message.replyTo!.id)}
+              >
+                <strong>{message.replyTo.senderName}</strong>
+                <span>{chatReplyPreview(message.replyTo)}</span>
+              </button>
+            )}
+            {message.deletedAt ? (
+              <p className="internal-chat-deleted-message">Mensagem excluída</p>
+            ) : editing ? (
+              <form
+                className="internal-chat-message-editor"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  if (
+                    editBody.trim() &&
+                    (await onEdit(message, editBody.trim()))
+                  )
                     setEditing(false);
-                  }
                 }}
-              />
-              <div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setEditing(false)}
-                >
-                  Cancelar
-                </button>
-                <button type="submit" disabled={busy || !editBody.trim()}>
-                  Salvar
-                </button>
-              </div>
-            </form>
-          ) : (
-            message.type === "text" && (
-              <p>
-                <MessageText
-                  text={message.body}
-                  mentions={message.mentions}
-                  currentUserId={currentUserId}
+              >
+                <textarea
+                  aria-label="Editar mensagem"
+                  autoFocus
+                  rows={3}
+                  value={editBody}
+                  onChange={(event) => setEditBody(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      event.stopPropagation();
+                      setEditing(false);
+                    }
+                  }}
                 />
-              </p>
-            )
-          )}
-          {!message.deletedAt && message.type === "sticker" && (
-            <span className="internal-chat-sticker-message">
-              {message.body}
-            </span>
-          )}
-          {!message.deletedAt && message.type === "image" && (
-            <button
-              type="button"
-              className="internal-chat-media-message"
-              data-file-preview-owned
-              onClick={() =>
-                onPreview({
-                  url: fileUrl,
-                  name: message.fileName || "Imagem enviada",
-                  video: false,
-                })
-              }
-            >
-              {/* Thumbnail in the history (bubble is at most 360px, 768 keeps it sharp on 2x screens); the preview opens the original. */}
-              <img
-                src={`${fileUrl}?w=768&t=3`}
-                alt={message.fileName || "Imagem enviada"}
-                loading="lazy"
-                decoding="async"
-              />
-            </button>
-          )}
-          {!message.deletedAt && message.type === "video" && (
-            <button
-              type="button"
-              className="internal-chat-media-message"
-              onClick={() =>
-                onPreview({
-                  url: fileUrl,
-                  name: message.fileName || "Vídeo enviado",
-                  video: true,
-                })
-              }
-            >
-              <video muted preload="metadata">
-                <source src={fileUrl} type={message.contentType} />
-                Seu navegador não suporta vídeo.
-              </video>
-            </button>
-          )}
-          {!message.deletedAt && message.type === "audio" && (
-            <div className="internal-chat-audio-row">
-              <Avatar
-                name={message.senderName}
-                photo={message.senderPhotoDataUrl}
-                coordinator={message.senderIsCoordinator}
-              />
-              <audio
-                className="internal-chat-audio"
-                controls
-                preload="metadata"
-                src={fileUrl}
-              />
-            </div>
-          )}
-          {!message.deletedAt && message.type === "file" && (
-            <a
-              className="internal-chat-file"
-              href={fileUrl}
-              download={message.fileName}
-            >
-              <FileText size={24} />
-              <span>
-                <b>{message.fileName}</b>
-                <small>{message.contentType || "Arquivo"}</small>
-              </span>
-              <Download size={18} />
-            </a>
-          )}
-          {!message.deletedAt && message.type === "poll" && (
-            <PollMessage
-              message={message}
-              currentUserId={currentUserId}
-              busy={busy || !canCreate}
-              onVote={onVote}
-            />
-          )}
-
-          <span className="internal-chat-message-meta">
-            {!own &&
-              canCreate &&
-              !message.pending &&
-              !message.deletedAt &&
-              !editing && (
-                <span
-                  ref={reactionControl}
-                  className="internal-chat-reaction-control"
-                >
+                <div>
                   <button
                     type="button"
-                    className="internal-chat-react-button"
-                    aria-label="Reagir à mensagem"
-                    aria-expanded={reactionsOpen}
                     disabled={busy}
-                    onClick={() => setReactionsOpen((value) => !value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") {
-                        event.stopPropagation();
-                        setReactionsOpen(false);
-                      }
-                    }}
+                    onClick={() => setEditing(false)}
                   >
-                    <SmilePlus size={15} />
+                    Cancelar
                   </button>
-                  {reactionsOpen && (
-                    <span
-                      className="internal-chat-reaction-picker"
-                      role="group"
-                      aria-label="Reações disponíveis"
-                    >
-                      {CHAT_REACTIONS.map((emoji) => (
-                        <button
-                          type="button"
-                          key={emoji}
-                          disabled={busy}
-                          aria-label={`Reagir com ${emoji}`}
-                          onClick={() => void react(emoji)}
-                        >
-                          {emoji}
-                        </button>
-                      ))}
-                    </span>
-                  )}
+                  <button type="submit" disabled={busy || !editBody.trim()}>
+                    Salvar
+                  </button>
+                </div>
+              </form>
+            ) : (
+              message.type === "text" && (
+                <p>
+                  <MessageText
+                    text={message.body}
+                    mentions={message.mentions}
+                    currentUserId={currentUserId}
+                  />
+                </p>
+              )
+            )}
+            {!message.deletedAt && message.type === "sticker" && (
+              <span className="internal-chat-sticker-message">
+                {message.body}
+              </span>
+            )}
+            {!message.deletedAt && message.type === "image" && (
+              <button
+                type="button"
+                className="internal-chat-media-message"
+                data-file-preview-owned
+                onClick={() =>
+                  onPreview({
+                    url: fileUrl,
+                    name: message.fileName || "Imagem enviada",
+                    video: false,
+                  })
+                }
+              >
+                {/* Thumbnail in the history (bubble is at most 360px, 768 keeps it sharp on 2x screens); the preview opens the original. */}
+                <img
+                  src={`${fileUrl}?w=768&t=3`}
+                  alt={message.fileName || "Imagem enviada"}
+                  loading="lazy"
+                  decoding="async"
+                />
+              </button>
+            )}
+            {!message.deletedAt && message.type === "video" && (
+              <button
+                type="button"
+                className="internal-chat-media-message"
+                onClick={() =>
+                  onPreview({
+                    url: fileUrl,
+                    name: message.fileName || "Vídeo enviado",
+                    video: true,
+                  })
+                }
+              >
+                <video muted preload="metadata">
+                  <source src={fileUrl} type={message.contentType} />
+                  Seu navegador não suporta vídeo.
+                </video>
+              </button>
+            )}
+            {!message.deletedAt && message.type === "audio" && (
+              <div className="internal-chat-audio-row">
+                <Avatar
+                  name={message.senderName}
+                  photo={message.senderPhotoDataUrl}
+                  coordinator={message.senderIsCoordinator}
+                />
+                <audio
+                  className="internal-chat-audio"
+                  controls
+                  preload="metadata"
+                  src={fileUrl}
+                />
+              </div>
+            )}
+            {!message.deletedAt && message.type === "file" && (
+              <a
+                className="internal-chat-file"
+                href={fileUrl}
+                download={message.fileName}
+              >
+                <FileText size={24} />
+                <span>
+                  <b>{message.fileName}</b>
+                  <small>{message.contentType || "Arquivo"}</small>
                 </span>
+                <Download size={18} />
+              </a>
+            )}
+            {!message.deletedAt && message.type === "poll" && (
+              <PollMessage
+                message={message}
+                currentUserId={currentUserId}
+                busy={busy || !canCreate}
+                onVote={onVote}
+              />
+            )}
+
+            <span className="internal-chat-message-meta">
+              {message.isPinned && !message.deletedAt && (
+                <i
+                  className="internal-chat-pinned-mark"
+                  role="img"
+                  aria-label="Mensagem fixada"
+                  title="Mensagem fixada"
+                >
+                  <Pin size={12} />
+                </i>
               )}
-            {own &&
-              canCreate &&
-              !message.pending &&
-              !message.deletedAt &&
-              !editing && (
-                <span className="internal-chat-message-actions">
-                  {message.type === "text" && (
+              {message.editedAt && !message.deletedAt && (
+                <small
+                  title={new Date(message.editedAt).toLocaleString("pt-BR")}
+                >
+                  editada
+                </small>
+              )}
+              <time>{messageTime.format(new Date(message.createdAt))}</time>
+              {message.pending && <small role="status">Enviando…</small>}
+              {own && !message.pending && (
+                <i
+                  className={`internal-chat-receipt ${message.receiptState || "sent"}`}
+                  title={
+                    seenLabel ||
+                    (message.receiptState === "seen"
+                      ? "Visto"
+                      : message.receiptState === "delivered"
+                        ? "Recebido"
+                        : "Enviado")
+                  }
+                >
+                  {message.receiptState === "seen" ||
+                  message.receiptState === "delivered" ? (
+                    <CheckCheck size={15} />
+                  ) : (
+                    <Check size={14} />
+                  )}
+                </i>
+              )}
+            </span>
+          </div>
+          {!editing &&
+            !message.pending &&
+            !message.deletedAt &&
+            (canCreate || (group && canEdit)) && (
+              <div
+                className="internal-chat-message-tools"
+                role="group"
+                aria-label="Ações da mensagem"
+              >
+                {!own && canCreate && (
+                  <span
+                    ref={reactionControl}
+                    className="internal-chat-reaction-control"
+                  >
+                    <button
+                      type="button"
+                      className="internal-chat-react-button"
+                      aria-label="Reagir à mensagem"
+                      aria-expanded={reactionsOpen}
+                      disabled={busy}
+                      onClick={() => setReactionsOpen((value) => !value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          event.stopPropagation();
+                          setReactionsOpen(false);
+                        }
+                      }}
+                    >
+                      <SmilePlus size={15} />
+                    </button>
+                    {reactionsOpen && (
+                      <span
+                        className="internal-chat-reaction-picker"
+                        role="group"
+                        aria-label="Reações disponíveis"
+                      >
+                        {CHAT_REACTIONS.map((emoji) => (
+                          <button
+                            type="button"
+                            key={emoji}
+                            disabled={busy}
+                            aria-label={`Reagir com ${emoji}`}
+                            onClick={() => void react(emoji)}
+                          >
+                            {emoji}
+                          </button>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                )}
+                {canCreate && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onReply(message)}
+                    aria-label="Responder mensagem"
+                    title="Responder mensagem"
+                  >
+                    <Reply size={15} />
+                  </button>
+                )}
+                {group && canEdit && (
+                  <button
+                    type="button"
+                    className={message.isPinned ? "active" : ""}
+                    disabled={busy}
+                    onClick={() => onPin(message)}
+                    aria-label={
+                      message.isPinned ? "Desafixar mensagem" : "Fixar mensagem"
+                    }
+                    title={
+                      message.isPinned ? "Desafixar mensagem" : "Fixar mensagem"
+                    }
+                  >
+                    {message.isPinned ? (
+                      <PinOff size={15} />
+                    ) : (
+                      <Pin size={15} />
+                    )}
+                  </button>
+                )}
+                {own && canCreate && (
+                  <span className="internal-chat-message-actions">
+                    {message.type === "text" && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label="Editar mensagem"
+                        title="Editar mensagem"
+                        onClick={() => {
+                          setEditBody(message.body);
+                          setEditing(true);
+                        }}
+                      >
+                        <Pencil size={15} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={busy}
-                      aria-label="Editar mensagem"
-                      title="Editar mensagem"
-                      onClick={() => {
-                        setEditBody(message.body);
-                        setEditing(true);
-                      }}
+                      aria-label="Excluir mensagem"
+                      title="Excluir mensagem para todos"
+                      onClick={() => void onDelete(message)}
                     >
-                      <Pencil size={13} />
+                      <Trash2 size={15} />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={busy}
-                    aria-label="Excluir mensagem"
-                    title="Excluir mensagem para todos"
-                    onClick={() => void onDelete(message)}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </span>
-              )}
-            {message.editedAt && !message.deletedAt && (
-              <small title={new Date(message.editedAt).toLocaleString("pt-BR")}>
-                editada
-              </small>
-            )}
-            <time>{messageTime.format(new Date(message.createdAt))}</time>
-            {message.pending && <small role="status">Enviando…</small>}
-            {own && !message.pending && (
-              <i
-                className={`internal-chat-receipt ${message.receiptState || "sent"}`}
-                title={
-                  seenLabel ||
-                  (message.receiptState === "seen"
-                    ? "Visto"
-                    : message.receiptState === "delivered"
-                      ? "Recebido"
-                      : "Enviado")
-                }
-              >
-                {message.receiptState === "seen" ||
-                message.receiptState === "delivered" ? (
-                  <CheckCheck size={15} />
-                ) : (
-                  <Check size={14} />
+                  </span>
                 )}
-              </i>
+              </div>
             )}
-          </span>
         </div>
         {!message.deletedAt && Boolean(message.reactions?.length) && (
           <div

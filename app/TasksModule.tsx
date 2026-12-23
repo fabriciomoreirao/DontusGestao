@@ -1,4 +1,5 @@
 "use client";
+import { cardMovedMessage } from "@/lib/task-quick-notice";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import { taskVisibleInPeriod } from "@/lib/task-visibility";
 import PaginatedItems from "@/app/PaginatedItems";
@@ -695,7 +696,7 @@ export default function TasksModule({
           justification,
           version: task.version,
         },
-        "Tarefa movida para " + target.name + ".",
+        cardMovedMessage(task.title, target.name),
       );
       if (result) setLastMovedTaskId(task.id);
     } finally {
@@ -3029,7 +3030,12 @@ export function TaskDetail({
                           {h.actorName} · {dt(h.createdAt)}
                         </small>
                         {h.justification && (
-                          <p>Justificativa: {h.justification}</p>
+                          <p>
+                            {h.eventType === "client_communication"
+                              ? "Orientação"
+                              : "Justificativa"}
+                            : {h.justification}
+                          </p>
                         )}
                       </div>
                     </article>
@@ -3189,7 +3195,8 @@ export function TaskDetail({
                           taskId: task.id,
                           version: task.version,
                         },
-                        "Aviso de prioridade enviado ao responsável, aprovador e coordenadores do setor.",
+                        // Sem aviso para quem pediu: o quadro passa a sinalizar a prioridade.
+                        "",
                       )
                     }
                   >
@@ -3360,17 +3367,24 @@ export function TaskDetail({
                       const justification = target?.requiresJustification
                         ? window.prompt("Justificativa obrigatória:")
                         : "";
-                      if (!target?.requiresJustification || justification)
-                        await operate(
-                          {
-                            action: "changeTaskStatus",
-                            taskId: task.id,
-                            statusId: e.target.value,
-                            justification,
-                            version: task.version,
-                          },
-                          "Status atualizado.",
-                        );
+                      if (target?.requiresJustification && !justification)
+                        return;
+                      const result = await operate(
+                        {
+                          action: "changeTaskStatus",
+                          taskId: task.id,
+                          statusId: e.target.value,
+                          justification,
+                          version: task.version,
+                        },
+                        "Status atualizado.",
+                      );
+                      if (
+                        result &&
+                        target?.isFinal &&
+                        !/cancel/i.test(target.name)
+                      )
+                        onClose();
                     }}
                   >
                     {availableStatuses.map((s) => (
@@ -3445,8 +3459,8 @@ export function TaskDetail({
                     className="task-complete-button"
                     type="button"
                     disabled={busy}
-                    onClick={() =>
-                      void operate(
+                    onClick={async () => {
+                      const result = await operate(
                         {
                           action: "changeTaskStatus",
                           taskId: task.id,
@@ -3459,8 +3473,9 @@ export function TaskDetail({
                         directComplete
                           ? "Tarefa concluída com sucesso."
                           : "Tarefa aprovada e concluída com sucesso.",
-                      )
-                    }
+                      );
+                      if (result) onClose();
+                    }}
                   >
                     <CheckCircle2 size={17} />{" "}
                     {directComplete ? "Concluir tarefa" : "Aprovar e concluir"}

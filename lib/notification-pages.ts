@@ -98,12 +98,7 @@ function localDayInZone(timeZone: string) {
   };
 }
 
-const persistentReadCategories = new Set([
-  "task",
-  "notice",
-  "reminder",
-  "chat",
-]);
+const persistentReadCategories = new Set(["task", "notice", "reminder"]);
 
 export function notificationPage(
   feed: AppNotification[],

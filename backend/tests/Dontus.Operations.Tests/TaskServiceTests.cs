@@ -74,12 +74,14 @@ public sealed class TaskServiceTests
         var expected = new[] { creator.Id, owner.Id, coordinator.Id, approver.Id }.Order().ToArray();
         Assert.Equal("Avisar Cliente", task.ClientNotificationState);
         Assert.Equal(expected, (await db.TaskNotifications.Where(entry => entry.TaskId == task.Id && entry.EventType == "client_contact_requested").Select(entry => entry.RecipientUserId).ToArrayAsync()).Order().ToArray());
-        Assert.Equal(expected, (await db.CompanyNotices.Where(entry => entry.Active).Select(entry => entry.TargetUserId!.Value).ToArrayAsync()).Order().ToArray());
+        Assert.Empty(db.CompanyNotices);
         Assert.Contains(db.TaskNotifications, entry => entry.TaskId == task.Id && entry.RecipientUserId == approver.Id && entry.EventType == "task_completed");
         await service.CommunicateWithClientAsync(new(task.Id, "requestContact", "Interno", "Explique a solução aprovada."), Actor(owner));
         Assert.Equal(4, await db.TaskNotifications.CountAsync(entry => entry.TaskId == task.Id && entry.EventType == "client_contact_requested"));
-        Assert.Equal(4, await db.CompanyNotices.CountAsync(entry => entry.Active));
-        Assert.All(db.CompanyNotices.Where(entry => entry.Active), entry => Assert.Contains("Explique a solução", entry.Body));
+        Assert.All(db.TaskNotifications.Where(entry => entry.EventType == "client_contact_requested"), entry => Assert.Contains("Explique a solução", entry.Message));
+        Assert.Contains(db.TaskHistory, entry => entry.EventType == "client_communication" && entry.Justification == "Explique a solução aprovada.");
+        db.CompanyNotices.Add(new() { Title = $"Avisar o cliente · {task.Protocol}", Body = $"Aviso antigo\n\n[TASK_LINK:/?mod=tasks&task={task.Id}]", Audience = "Colaborador", TargetUserId = owner.Id, AuthorUserId = owner.Id, Active = true });
+        await db.SaveChangesAsync();
         await service.CommunicateWithClientAsync(new(task.Id, "noNeed", "Interno", ""), Actor(owner));
         Assert.Empty(db.CompanyNotices.Where(entry => entry.Active));
     }
@@ -272,7 +274,7 @@ public sealed class TaskServiceTests
         var expected = new[] { creator.Id, originCoord.Id, finalCoord.Id }.Concat(sharedQueue ? [] : new[] { responsible.Id }).Order().ToArray();
         var requests = await db.TaskNotifications.Where(x => x.TaskId == task.Id && x.EventType == "client_contact_requested").ToArrayAsync();
         Assert.Equal(expected, requests.Select(x => x.RecipientUserId).Order().ToArray()); Assert.Equal(expected.Length, requests.Length);
-        Assert.Equal(expected, db.CompanyNotices.Where(x => x.Active).Select(x => x.TargetUserId!.Value).Order().ToArray());
+        Assert.Empty(db.CompanyNotices);
         foreach (var user in new[] { creator, originCoord, finalCoord }.Concat(sharedQueue ? [] : new[] { responsible }))
         {
             var module = await service.GetModuleAsync(Actor(user)); Assert.Contains(module.Tasks, x => x.Id == task.Id);

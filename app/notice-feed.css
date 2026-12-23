@@ -1,0 +1,244 @@
+/* Avisos: lista única e compacta, sem um cartão por aviso. */
+.notice-feed-filters {
+  display: inline-flex;
+  gap: 4px;
+}
+.app-shell .notice-feed-filters > button {
+  min-height: 34px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.app-shell .notice-feed-filters > button b {
+  font-weight: 600;
+}
+.app-shell .notice-feed-filters > button:hover {
+  color: var(--primary);
+}
+.app-shell .notice-feed-filters > button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--primary) 11%, transparent);
+  color: var(--primary);
+}
+.notice-feed {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.app-shell .notice-feed h2 {
+  margin: 0;
+  padding: 14px 18px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.notice-feed section + section {
+  border-top: 1px solid var(--line);
+}
+.notice-feed-item + .notice-feed-item {
+  border-top: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+}
+.notice-feed-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 16px;
+}
+.notice-feed-row:hover,
+.notice-feed-item.open {
+  background: color-mix(in srgb, var(--primary) 4%, transparent);
+}
+.app-shell .notice-feed-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 11px 0 11px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.notice-feed-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+.notice-feed-item.read .notice-feed-dot {
+  visibility: hidden;
+}
+.notice-feed-icon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--muted) 11%, transparent);
+  color: var(--muted);
+}
+.notice-feed-item.urgent:not(.read) .notice-feed-icon {
+  background: color-mix(in srgb, #dc2626 11%, transparent);
+  color: #dc2626;
+}
+.theme-dark .notice-feed-item.urgent:not(.read) .notice-feed-icon {
+  color: #f87171;
+}
+.notice-feed-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.notice-feed-copy > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notice-feed-copy > strong {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.notice-feed-item.read .notice-feed-copy > strong {
+  font-weight: 500;
+}
+.notice-feed-copy > span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.notice-feed-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.notice-feed-when {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.app-shell .notice-feed-button {
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.app-shell .notice-feed-button:hover {
+  border-color: var(--primary);
+}
+.app-shell :is(.notice-feed-arrow, .notice-feed-check) {
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.app-shell :is(.notice-feed-arrow, .notice-feed-check):hover {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
+}
+.notice-feed-item.open .notice-feed-arrow.toggle > svg {
+  transform: rotate(180deg);
+}
+@media (hover: hover) {
+  .notice-feed-check {
+    opacity: 0;
+  }
+  .notice-feed-row:hover .notice-feed-check,
+  .notice-feed-check:focus-visible {
+    opacity: 1;
+  }
+}
+.app-shell .notice-feed button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.notice-feed-detail {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 2px 18px 16px 80px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.notice-feed-detail > img {
+  max-width: min(520px, 100%);
+  max-height: 360px;
+  border-radius: 10px;
+  object-fit: contain;
+}
+.notice-feed-detail > small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.app-shell .notice-feed-more {
+  width: 100%;
+  min-height: 42px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (max-width: 700px) {
+  .notice-feed-row {
+    flex-wrap: wrap;
+    gap: 0;
+    padding: 0 12px 10px 0;
+  }
+  .app-shell .notice-feed-main {
+    flex-basis: 100%;
+    padding-bottom: 6px;
+  }
+  .notice-feed-copy > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+  .notice-feed-actions {
+    width: 100%;
+    padding-left: 80px;
+    justify-content: flex-end;
+  }
+  .notice-feed-when {
+    margin-right: auto;
+  }
+  .notice-feed-detail {
+    padding-left: 18px;
+  }
+}

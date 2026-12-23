@@ -1,4 +1,5 @@
 "use client";
+import { cardMovedMessage } from "@/lib/task-quick-notice";
 import PaginatedItems from "@/app/PaginatedItems";
 import SaleObservation from "@/app/SaleObservation";
 import RecordOptionsMenu, {
@@ -377,7 +378,10 @@ export function LiaJourneyModule(props: CommonProps) {
         confirmed: true,
         reason,
       },
-      "Etapa atualizada com sucesso.",
+      cardMovedMessage(
+        item.customer_name || item.title,
+        liaStageForStatus(next, liaStages).label.replace(/^\d+\. /, ""),
+      ),
     );
     if (result)
       setSelected((open) =>

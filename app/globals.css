@@ -2561,29 +2561,6 @@ button.table-row:hover {
   margin: 8px 0 0;
   font-size: 9px;
 }
-.toast {
-  position: fixed;
-  z-index: 100;
-  top: 84px;
-  right: 24px;
-  max-width: 390px;
-  min-height: 45px;
-  padding: 11px 14px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-radius: 10px;
-  color: white;
-  box-shadow: 0 16px 40px rgba(14, 28, 47, 0.2);
-  font-size: 10px;
-  font-weight: 700;
-}
-.toast.success {
-  background: #187c5d;
-}
-.toast.error {
-  background: #b6374d;
-}
 .loading-screen,
 .error-screen {
   min-height: 100vh;

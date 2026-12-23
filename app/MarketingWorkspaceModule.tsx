@@ -1,4 +1,5 @@
 "use client";
+import { cardMovedMessage } from "@/lib/task-quick-notice";
 import { uploadWorkspaceFile } from "@/lib/workspace-upload";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import PaginatedItems from "@/app/PaginatedItems";
@@ -310,7 +311,7 @@ export default function MarketingWorkspaceModule({
   const move = async (
     item: Item,
     stage: string,
-    message = `Item movido para ${stage}.`,
+    message = cardMovedMessage(item.title, stage),
   ) => {
     if (!canEdit || busy || marketingStage(item.status) === stage) return false;
     const result = await operate(
@@ -822,7 +823,7 @@ function CampaignWorkspace({
         confirmed: true,
         boardMove: true,
       },
-      `Campanha movida para ${stage}.`,
+      cardMovedMessage(item.title, stage),
     );
     if (result && selected?.id === item.id)
       setSelected({ ...item, status: stage, version: item.version + 1 });

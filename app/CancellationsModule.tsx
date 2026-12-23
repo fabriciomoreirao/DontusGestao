@@ -1,4 +1,5 @@
 "use client";
+import { cardMovedMessage } from "@/lib/task-quick-notice";
 import {
   buildCancellationStages,
   cancellationStageLabel,
@@ -602,7 +603,10 @@ export default function CancellationsModule({
         confirmed: true,
         boardMove: true,
       },
-      `Cancelamento movido para ${cancellationStageLabel(next)}.`,
+      cardMovedMessage(
+        item.customer_name || item.title,
+        cancellationStageLabel(next),
+      ),
     );
     if (moved) {
       const detail = parse(

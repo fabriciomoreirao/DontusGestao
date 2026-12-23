@@ -3,18 +3,26 @@ import { workspaceFileUrl } from "@/lib/workspace-upload";
 
 import PaginatedItems from "@/app/PaginatedItems";
 import CommentInput, { CommentContent } from "@/app/CommentInput";
+import { commentFormatting } from "@/lib/comment-formatting";
+import { splitComment } from "@/lib/comment-files";
+import { chatDayKey } from "@/lib/chat-days";
+import { groupNotices, type NoticeFilter } from "@/lib/notice-list";
 
 import SearchablePeopleSelect from "@/app/SearchablePeopleSelect";
 
 import {
   Bell,
   CalendarDays,
+  Check,
   CheckCheck,
+  ChevronDown,
+  ChevronRight,
   Eye,
   ImagePlus,
   Info,
   Megaphone,
   Pencil,
+  PhoneCall,
   Plus,
   Power,
   Trash2,
@@ -23,7 +31,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useMemo, useRef, useState } from "react";
 import MediaUploadField from "@/app/MediaUploadField";
 
 export type NoticeRecipientStatus = {
@@ -96,10 +104,40 @@ const taskLink = (notice: CompanyNotice) =>
   notice.body.match(/\[TASK_LINK:([^\]]+)\]/)?.[1] ?? "";
 const visibleBody = (notice: CompanyNotice) =>
   notice.body.replace(/\s*\[TASK_LINK:[^\]]+\]/g, "").trim();
-const openTask = (notice: CompanyNotice) => {
+const openTask = async (notice: CompanyNotice) => {
   const link = taskLink(notice);
-  if (link) window.location.href = link;
+  if (!link) return;
+  if (!notice.isRead) {
+    // Abrir a tarefa confirma a leitura. O envio continua mesmo com a troca de
+    // página (keepalive) e uma falha ou demora aqui não impede de abrir a tarefa.
+    const request = fetch("/api/operations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "markNoticeRead", id: notice.id }),
+      keepalive: true,
+    }).catch(() => undefined);
+    await Promise.race([
+      request,
+      new Promise((resolve) => window.setTimeout(resolve, 800)),
+    ]);
+  }
+  window.location.href = link;
 };
+const NOTICE_PAGE = 30;
+const shortDate = (value?: string | null) =>
+  value
+    ? new Intl.DateTimeFormat("pt-BR", {
+        day: "2-digit",
+        month: "short",
+      }).format(new Date(value))
+    : "—";
+const publishedLabel = (value: string) =>
+  chatDayKey(value) === chatDayKey(Date.now())
+    ? new Intl.DateTimeFormat("pt-BR", {
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(new Date(value))
+    : shortDate(value);
 
 function NoticeIcon({
   type,
@@ -130,14 +168,42 @@ export default function NoticesModule({
       ),
     [module.notices],
   );
-  const unread = useMemo(
-    () => visible.filter((notice) => !notice.isRead),
-    [visible],
+  const unreadCount = visible.filter((notice) => !notice.isRead).length;
+  const [filter, setFilter] = useState<NoticeFilter>(() =>
+    unreadCount > 0 ? "unread" : "all",
   );
-  const read = useMemo(
-    () => visible.filter((notice) => notice.isRead),
-    [visible],
-  );
+  const [limit, setLimit] = useState(NOTICE_PAGE);
+  const [openId, setOpenId] = useState("");
+  // Lidos nesta visita: continuam em "Não lidos" para não sumirem durante a leitura.
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
+  const reading = useRef(new Set<string>());
+  const { groups, remaining } = groupNotices(visible, filter, kept, limit);
+
+  const chooseFilter = (next: NoticeFilter) => {
+    setFilter(next);
+    setKept(new Set());
+    setLimit(NOTICE_PAGE);
+    setOpenId("");
+  };
+  const markRead = async (notice: CompanyNotice, success = "") => {
+    if (notice.isRead || reading.current.has(notice.id)) return;
+    reading.current.add(notice.id);
+    setKept((current) => new Set(current).add(notice.id));
+    try {
+      await operate({ action: "markNoticeRead", id: notice.id }, success);
+    } finally {
+      reading.current.delete(notice.id);
+    }
+  };
+  const toggle = (notice: CompanyNotice) => {
+    const opening = openId !== notice.id;
+    setOpenId(opening ? notice.id : "");
+    // Presença em evento é uma resposta e "avisar o cliente" é uma pendência:
+    // só abrir o texto não confirma nenhum dos dois.
+    if (opening && notice.kind !== "Evento" && !taskLink(notice))
+      void markRead(notice);
+  };
+
   return (
     <div className="notices-module">
       <header className="notices-page-header module-page-header">
@@ -149,135 +215,213 @@ export default function NoticesModule({
           <h1>Avisos</h1>
           <p>Comunicados, eventos e informações importantes para você.</p>
         </div>
-        <span className="notices-unread-counter module-page-actions">
-          <Bell size={15} /> {unread.length} pendente(s)
-        </span>
+        <div
+          className="notice-feed-filters module-page-actions"
+          role="group"
+          aria-label="Filtrar avisos"
+        >
+          <button
+            type="button"
+            aria-pressed={filter === "unread"}
+            onClick={() => chooseFilter("unread")}
+          >
+            Não lidos <b>{unreadCount}</b>
+          </button>
+          <button
+            type="button"
+            aria-pressed={filter === "all"}
+            onClick={() => chooseFilter("all")}
+          >
+            Todos <b>{visible.length}</b>
+          </button>
+        </div>
       </header>
-      <NoticeSection
-        title="Aguardando confirmação"
-        items={unread}
-        busy={busy}
-        onRead={async (notice) => {
-          await operate(
-            { action: "markNoticeRead", id: notice.id },
-            notice.kind === "Evento"
-              ? "Presença confirmada."
-              : "Leitura do aviso confirmada.",
-          );
-        }}
-      />
-      {read.length > 0 && (
-        <NoticeSection
-          title="Confirmados"
-          items={read}
-          busy={busy}
-          onRead={async () => false}
-        />
-      )}
-      {visible.length === 0 && (
+      {groups.length > 0 ? (
+        <div className="notice-feed">
+          {groups.map((group) => (
+            <section key={group.label} aria-label={group.label}>
+              <h2>{group.label}</h2>
+              {group.items.map((notice) => (
+                <NoticeRow
+                  key={notice.id}
+                  notice={notice}
+                  busy={busy}
+                  open={openId === notice.id}
+                  onToggle={() => toggle(notice)}
+                  onRead={(success) => void markRead(notice, success)}
+                />
+              ))}
+            </section>
+          ))}
+          {remaining > 0 && (
+            <button
+              type="button"
+              className="notice-feed-more"
+              onClick={() => setLimit((current) => current + NOTICE_PAGE)}
+            >
+              Ver mais ({remaining})
+            </button>
+          )}
+        </div>
+      ) : (
         <div className="notice-empty">
           <Megaphone size={30} />
-          <strong>Nenhum aviso publicado</strong>
-          <p>Os comunicados destinados a você aparecerão aqui.</p>
+          <strong>
+            {visible.length ? "Tudo em dia" : "Nenhum aviso publicado"}
+          </strong>
+          <p>
+            {visible.length
+              ? "Você não tem avisos não lidos."
+              : "Os comunicados destinados a você aparecerão aqui."}
+          </p>
         </div>
       )}
     </div>
   );
 }
 
-function NoticeSection({
-  title,
-  items,
+function NoticeRow({
+  notice,
   busy,
+  open,
+  onToggle,
   onRead,
 }: {
-  title: string;
-  items: CompanyNotice[];
+  notice: CompanyNotice;
   busy: boolean;
-  onRead: (notice: CompanyNotice) => Promise<unknown>;
+  open: boolean;
+  onToggle: () => void;
+  onRead: (success?: string) => void;
 }) {
-  if (items.length === 0 && title === "Confirmados") return null;
+  const link = taskLink(notice);
+  const event = notice.kind === "Evento";
+  const urgent = notice.type === "Urgente";
+  const detailId = `notice-detail-${notice.id}`;
+  const summary = [
+    urgent ? "Urgente" : "",
+    event ? `Evento · ${dateTime(notice.eventAt)}` : "",
+    // Aberto, o texto completo já aparece logo abaixo.
+    commentFormatting(open ? "" : splitComment(visibleBody(notice)).text)
+      .map((part) => part.text)
+      .join("")
+      .replace(/\s+/g, " ")
+      .trim(),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <section className="notice-section">
-      <header>
-        <span>{title.toUpperCase()}</span>
-        <b>{items.length}</b>
-      </header>
-      <div>
-        {items.length === 0 ? (
-          <p className="notice-section-empty">
-            Tudo em dia. Nenhum aviso aguardando confirmação.
-          </p>
-        ) : (
-          <PaginatedItems mode="cards" label="avisos">
-            {items.map((notice) => (
-              <article
-                className={`notice-card ${notice.type.toLowerCase()} ${notice.kind.toLowerCase()} ${notice.isRead ? "read" : ""}`}
-                key={notice.id}
-              >
-                <span className="notice-card-icon">
-                  <NoticeIcon type={notice.type} kind={notice.kind} />
-                </span>
-                <div className="notice-card-content">
-                  <div>
-                    <b>
-                      {notice.kind} · {notice.type}
-                    </b>
-                    <span>{audienceLabel(notice)}</span>
-                  </div>
-                  <h2>{notice.title}</h2>
-                  {notice.imageDataUrl && (
-                    <img
-                      className="notice-card-image"
-                      src={notice.imageDataUrl}
-                      alt={`Imagem do aviso ${notice.title}`}
-                    />
-                  )}
-                  <p>
-                    <CommentContent text={visibleBody(notice)} />
-                  </p>
-                  {notice.kind === "Evento" && (
-                    <strong className="notice-event-date">
-                      <CalendarDays size={14} /> {dateTime(notice.eventAt)}
-                    </strong>
-                  )}
-                  <small>
-                    Publicado por {notice.authorName} em{" "}
-                    {dateTime(notice.publishedAt)}
-                    {notice.expiresAt
-                      ? ` · válido até ${dateTime(notice.expiresAt)}`
-                      : ""}
-                  </small>
-                </div>
-                <div className="notice-card-actions">
-                  {taskLink(notice) && (
-                    <button
-                      className="notice-open-task"
-                      onClick={() => openTask(notice)}
-                    >
-                      <Eye size={16} /> Ver tarefa
-                    </button>
-                  )}
-                  {!notice.isRead ? (
-                    <button disabled={busy} onClick={() => void onRead(notice)}>
-                      <CheckCheck size={16} /> {confirmationLabel(notice)}
-                    </button>
-                  ) : (
-                    <span className="notice-read-label">
-                      <CheckCheck size={15} />{" "}
-                      {notice.kind === "Evento"
-                        ? "Presença confirmada"
-                        : "Leitura confirmada"}{" "}
-                      em {dateTime(notice.readAt)}
-                    </span>
-                  )}
-                </div>
-              </article>
-            ))}
-          </PaginatedItems>
-        )}
+    <article
+      className={`notice-feed-item${notice.isRead ? " read" : ""}${open ? " open" : ""}${urgent ? " urgent" : ""}`}
+    >
+      <div className="notice-feed-row">
+        <button
+          type="button"
+          className="notice-feed-main"
+          aria-expanded={open}
+          aria-controls={open ? detailId : undefined}
+          onClick={onToggle}
+        >
+          <i className="notice-feed-dot" aria-hidden="true" />
+          <span className="notice-feed-icon">
+            {link ? (
+              <PhoneCall size={17} />
+            ) : (
+              <NoticeIcon type={notice.type} kind={notice.kind} />
+            )}
+          </span>
+          <span className="notice-feed-copy">
+            <strong>
+              {!notice.isRead && <span className="sr-only">Não lido: </span>}
+              {notice.title}
+            </strong>
+            {summary && <span>{summary}</span>}
+          </span>
+        </button>
+        <div className="notice-feed-actions">
+          {!notice.isRead && !event && (
+            <button
+              type="button"
+              className="notice-feed-check"
+              disabled={busy}
+              onClick={() => onRead()}
+              aria-label={`Marcar como lido: ${notice.title}`}
+              title="Marcar como lido"
+            >
+              <Check size={16} />
+            </button>
+          )}
+          {notice.isRead ? (
+            <span
+              className="notice-feed-when"
+              title={`${event ? "Presença confirmada" : "Lido"} em ${dateTime(notice.readAt)}`}
+            >
+              <CheckCheck size={14} aria-hidden="true" />
+              {event ? "Presença confirmada" : "Lido"} ·{" "}
+              {shortDate(notice.readAt)}
+            </span>
+          ) : (
+            <time
+              className="notice-feed-when"
+              dateTime={notice.publishedAt}
+              title={dateTime(notice.publishedAt)}
+            >
+              {publishedLabel(notice.publishedAt)}
+            </time>
+          )}
+          {link ? (
+            <button
+              type="button"
+              className={
+                notice.isRead ? "notice-feed-arrow" : "notice-feed-button"
+              }
+              onClick={() => void openTask(notice)}
+              aria-label={`Ver tarefa: ${notice.title}`}
+              title="Ver tarefa"
+            >
+              {notice.isRead ? <ChevronRight size={17} /> : "Ver tarefa"}
+            </button>
+          ) : event && !notice.isRead ? (
+            <button
+              type="button"
+              className="notice-feed-button"
+              disabled={busy}
+              onClick={() => onRead("Presença confirmada.")}
+            >
+              Confirmar presença
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="notice-feed-arrow toggle"
+              aria-expanded={open}
+              onClick={onToggle}
+              aria-label={`${open ? "Fechar" : "Abrir"} aviso: ${notice.title}`}
+              title={open ? "Fechar" : "Abrir"}
+            >
+              <ChevronDown size={17} />
+            </button>
+          )}
+        </div>
       </div>
-    </section>
+      {open && (
+        <div className="notice-feed-detail" id={detailId}>
+          {notice.imageDataUrl && (
+            <img
+              src={notice.imageDataUrl}
+              alt={`Imagem do aviso ${notice.title}`}
+            />
+          )}
+          <CommentContent text={visibleBody(notice)} />
+          <small>
+            Publicado por {notice.authorName} em {dateTime(notice.publishedAt)}{" "}
+            · Para: {audienceLabel(notice)}
+            {notice.expiresAt
+              ? ` · válido até ${dateTime(notice.expiresAt)}`
+              : ""}
+          </small>
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -326,14 +470,6 @@ export function NoticeAttentionModal({
             Enviado por {notice.authorName} · {audienceLabel(notice)}
           </small>
           <div className="notice-attention-actions">
-            {taskLink(notice) && (
-              <button
-                className="secondary-button"
-                onClick={() => openTask(notice)}
-              >
-                <Eye size={16} /> Ver tarefa
-              </button>
-            )}
             <button
               className="secondary-button"
               disabled={busy}

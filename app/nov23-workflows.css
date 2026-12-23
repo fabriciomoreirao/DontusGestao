@@ -129,51 +129,6 @@
   opacity: 0.6;
   cursor: wait;
 }
-.task-priority-notice-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1500;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: #071e3566;
-}
-.task-priority-notice {
-  width: min(440px, 100%);
-  max-height: calc(100dvh - 40px);
-  overflow: auto;
-  border: 1px solid #d6a214;
-  border-radius: 18px;
-  padding: 28px;
-  text-align: center;
-  color: var(--ink);
-  background: var(--surface);
-  box-shadow: 0 24px 64px #071e3540;
-}
-.task-priority-notice > svg {
-  color: #a16a00;
-}
-.theme-dark .task-priority-notice > svg {
-  color: #facc15;
-}
-.task-priority-notice h2 {
-  margin: 14px 0 8px;
-  font-size: 22px;
-}
-.task-priority-notice p {
-  margin: 0 0 24px;
-  overflow-wrap: anywhere;
-}
-.task-priority-notice button {
-  min-height: 44px;
-  width: 100%;
-  padding: 10px 20px;
-  border: 1px solid #d6a214;
-  border-radius: 10px;
-  background: #facc15;
-  color: #422b00;
-  font-weight: 800;
-}
 .task-priority-requested-by {
   color: #624200;
   background: #fff0ad;

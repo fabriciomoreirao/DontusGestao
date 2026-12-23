@@ -1243,7 +1243,8 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
         });
         AddHistory(task.Id, user.Id, "client_communication",
             $"Aviso ao cliente: {normalized}", null,
-            new { Action = action, State = normalized, command.Channel, Result = result });
+            new { Action = action, State = normalized, command.Channel, Result = result },
+            normalized == "Avisar Cliente" ? string.Concat(command.Message!.Trim().Take(2000)) : null);
         if (normalized == "Avisar Cliente")
         {
             await PublishClientContactRequestAsync(task, user.Id, command.Message!.Trim(), cancellationToken);
@@ -1253,6 +1254,7 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
             var pending = await db.TaskNotifications.Where(entry => entry.TaskId == task.Id
                 && entry.EventType == "client_contact_requested" && !entry.Read).ToArrayAsync(cancellationToken);
             foreach (var entry in pending) { entry.Read = true; entry.ReadAt = now; }
+            // Avisos criados antes: hoje o pedido de contato fica só nas notificações da tarefa.
             var notices = await db.CompanyNotices.Where(entry => entry.Active && entry.Title == $"Avisar o cliente · {task.Protocol}"
                 && entry.Body.Contains($"[TASK_LINK:/?mod=tasks&task={task.Id}]")).ToArrayAsync(cancellationToken);
             foreach (var notice in notices) { notice.Active = false; notice.UpdatedAt = now; }
@@ -1264,28 +1266,14 @@ public sealed class TaskService(OperationsDbContext db, ITaskFileStorage? fileSt
     {
         var recipients = await WorkflowStakeholderIdsAsync(task, ct);
         var pending = await db.TaskNotifications.Where(entry => entry.TaskId == task.Id
-            && entry.EventType == "client_contact_requested" && !entry.Read).Select(entry => entry.RecipientUserId).ToArrayAsync(ct);
-        var title = $"Avisar o cliente · {task.Protocol}";
-        var link = $"[TASK_LINK:/?mod=tasks&task={task.Id}]";
-        var notices = await db.CompanyNotices.Where(entry => entry.Active && entry.Title == title && entry.Body.Contains(link)).ToArrayAsync(ct);
+            && entry.EventType == "client_contact_requested" && !entry.Read).ToArrayAsync(ct);
         foreach (var recipient in recipients)
         {
-            if (!pending.Contains(recipient))
-                AddNotification(task.Id, recipient, actorId, "client_contact_requested",
-                    $"O cliente da tarefa {task.Protocol} precisa ser avisado. Após o contato, marque Cliente informado.");
-            var notice = notices.FirstOrDefault(entry => entry.TargetUserId == recipient);
-            if (notice is null)
-                db.CompanyNotices.Add(new CompanyNotice
-                {
-                    Title = title, Body = $"{message}\n\n{link}", Type = "Importante", Kind = "Aviso",
-                    Audience = "Colaborador", TargetUserId = recipient, AuthorUserId = actorId,
-                    PublishedAt = DateTimeOffset.UtcNow, Active = true,
-                });
+            var notification = pending.FirstOrDefault(entry => entry.RecipientUserId == recipient);
+            if (notification is null)
+                AddNotification(task.Id, recipient, actorId, "client_contact_requested", message);
             else
-            {
-                notice.Body = $"{message}\n\n{link}";
-                notice.UpdatedAt = DateTimeOffset.UtcNow;
-            }
+                notification.Message = message;
         }
     }
 

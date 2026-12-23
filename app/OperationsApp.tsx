@@ -26,7 +26,10 @@ import { OperationsContextProvider, BaseAccessButton } from "@/app/BaseAccess";
 import { recordBaseIdentification } from "@/lib/base-access";
 import { mergeRecordPage } from "@/lib/record-pages";
 
-import EnterpriseNetworkInsights from "@/app/EnterpriseNetworkInsights";
+import CardLinkEnhancer, { cardShareUrl } from "@/app/CardLinkEnhancer";
+import EnterpriseInteractions, {
+  type EnterpriseInteractionDraft,
+} from "@/app/EnterpriseInteractions";
 import CommentHistory from "@/app/CommentHistory";
 import { sendSuggestionFiles } from "@/lib/suggestion-upload";
 import PhoneLink, { PhoneInput } from "@/app/PhoneLink";
@@ -116,7 +119,14 @@ import { commercialIndicatorFlow } from "@/lib/commercial-indicators";
 import { recordSearchText } from "@/lib/record-search";
 import KanbanDragSupport from "@/app/KanbanDragSupport";
 import CommentEnterSupport from "@/app/CommentEnterSupport";
-import TaskPriorityNotice from "@/app/TaskPriorityNotice";
+import TaskQuickNotice from "@/app/TaskQuickNotice";
+import {
+  announceTask,
+  cardMovedMessage,
+  isTaskClientNotice,
+  TASK_QUICK_NOTICE_DURATION_MS,
+  taskStatusNotice,
+} from "@/lib/task-quick-notice";
 import QueueArrivalNotice from "@/app/QueueArrivalNotice";
 import { queueArrivals, QUEUE_ARRIVAL_EVENT } from "@/lib/queue-arrival";
 import { chatTypingStore } from "@/lib/chat-typing";
@@ -197,6 +207,7 @@ import {
   X,
   XCircle,
   Thermometer,
+  ShieldAlert,
 } from "lucide-react";
 import Image from "next/image";
 import WorkspaceExperience, {
@@ -354,7 +365,6 @@ import WaitingQueueModule, {
   parseWaitingQueue,
   type WaitingQueueDirectory,
 } from "@/app/WaitingQueueModule";
-import CardLinkEnhancer from "@/app/CardLinkEnhancer";
 import PortalDontus, { DispatchModal } from "@/app/PortalDontus";
 import ReferralsModule, { ReferralSettingsPage } from "@/app/ReferralsModule";
 import EmployeeProfileDrawer from "@/app/EmployeeProfileDrawer";
@@ -399,7 +409,7 @@ import {
   followupValidationAccess,
   FOLLOWUP_VALIDATION_SCREEN,
 } from "@/lib/followup-validation";
-import { hasTrainingPending } from "@/lib/followup-insights";
+import {} from "@/lib/followup-insights";
 import {
   enterpriseUnitScore,
   enterpriseHealthScore,
@@ -411,8 +421,6 @@ import {
   strategicTracking,
   pendingStrategicUnits,
   lastStrategicInteraction,
-  enterpriseInteractionTypes,
-  splitEnterpriseHistory,
 } from "@/lib/enterprise-tracking";
 const RetentionIndicatorsBoard = lazy(
   () => import("@/app/RetentionIndicatorsBoard"),
@@ -1254,7 +1262,8 @@ export default function OperationsApp() {
   const [toast, setToast] = useState<Toast>(null);
   useEffect(() => {
     if (!toast) return;
-    const duration = toast.kind === "error" ? 8000 : 3500;
+    const duration =
+      toast.kind === "error" ? 8000 : TASK_QUICK_NOTICE_DURATION_MS;
     const timer = window.setTimeout(() => setToast(null), duration);
     return () => window.clearTimeout(timer);
   }, [toast]);
@@ -1320,6 +1329,11 @@ export default function OperationsApp() {
   const [backgroundModalOpen, setBackgroundModalOpen] = useState(false);
   const [notificationCenterOpen, setNotificationCenterOpen] = useState(false);
   const [notificationsPageOpen, setNotificationsPageOpen] = useState(false);
+  // Lidas nesta sessão: saem da contagem do sino na hora e não voltam se os dados carregados
+  // ainda forem anteriores à leitura.
+  const [locallyReadIds, setLocallyReadIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [dismissedNotificationIds, setDismissedNotificationIds] = useState<
     Set<string>
   >(() => new Set());
@@ -2420,6 +2434,7 @@ export default function OperationsApp() {
     const previousSaleItem = dataRef.current?.items.find(
       (item) => item.id === payload.id,
     );
+    const statusNotice = taskStatusNotice(payload, dataRef.current?.taskModule);
     mutationRevision.current += 1;
     setBusy(true);
     try {
@@ -2547,7 +2562,11 @@ export default function OperationsApp() {
       setModal(null);
       setSelectedItem(null);
       // Mensagem vazia = operação sem aviso: o comentário enviado já aparece na conversa.
-      setToast(success ? { kind: "success", message: success } : null);
+      // Concluir e retomar tarefa mostram o nome dela no lugar da mensagem comum.
+      setToast(
+        success && !statusNotice ? { kind: "success", message: success } : null,
+      );
+      if (statusNotice) announceTask(statusNotice);
       return result as { id?: string; createdProtocol?: string };
     } catch (caught) {
       setToast({
@@ -3057,6 +3076,7 @@ export default function OperationsApp() {
         notice.active &&
         notice.visibleToCurrentUser &&
         !notice.isRead &&
+        !isTaskClientNotice(notice) &&
         (noticeSnoozedUntil[notice.id] ?? 0) <= reminderClock,
     ) ?? null;
 
@@ -3233,17 +3253,23 @@ export default function OperationsApp() {
       );
     },
   );
+  // Tarefas, avisos e lembretes têm a leitura gravada no servidor; o resto, neste navegador.
+  // Lembrete de quem não pode editá-lo também fica só no navegador.
+  const readOnServer = (entry: AppNotification) =>
+    entry.category === "task" ||
+    entry.category === "notice" ||
+    (entry.category === "reminder" && userCan(data.user, "reminders", "edit"));
   const notificationEntries = policyNotifications.filter(
     (entry) =>
-      /^(task|chat|notice|reminder)-/.test(entry.id) ||
-      !dismissedNotificationIds.has(entry.id),
+      !locallyReadIds.has(entry.id) &&
+      (readOnServer(entry) || !dismissedNotificationIds.has(entry.id)),
   );
   // Notificações já lidas, mais recentes primeiro, para o painel mostrar as últimas mesmo
   // depois de marcadas: as lidas no servidor (tarefas, avisos, lembretes) e as dispensadas
   // neste navegador (chegadas, comentários, agenda).
   const notificationHistory = recordNotificationHistory
     .filter((entry) =>
-      /^(task|notice|reminder)-/.test(entry.id)
+      readOnServer(entry)
         ? entry.read === true
         : dismissedNotificationIds.has(entry.id),
     )
@@ -3649,29 +3675,57 @@ export default function OperationsApp() {
       }
       return next;
     });
-  // Leitura automática do painel (3 s visível) e clique numa notificação: marca só as
-  // escolhidas, em segundo plano, sem travar a tela nem fechar o painel.
+  // Leitura automática do painel e clique numa notificação: marca só as escolhidas, em
+  // segundo plano. As de chat saem do sino, mas a conversa continua não lida no chat interno.
   const markNotificationsRead = async (selected: AppNotification[]) => {
+    dismissNotificationsLocally(
+      selected
+        .filter((entry) => entry.category === "chat" && entry.messageId)
+        .map((entry) => entry.id),
+    );
     const readable = selected.filter((entry) => entry.category !== "chat");
     if (!readable.length) return;
     const ids = readable.map((entry) => entry.id);
-    const requests = notificationReadRequests(readable);
     dismissNotificationsLocally(ids);
-    if (!requests.length) return;
-    try {
-      await postNotificationReads(requests);
-      await load(true);
-    } catch {
-      setDismissedNotificationIds((current) => {
-        const next = new Set(current);
-        ids.forEach((id) => next.delete(id));
-        return next;
-      });
-      setToast({
-        kind: "error",
-        message: "Não foi possível marcar a notificação como lida.",
-      });
-    }
+    const queue = readable
+      .map((entry) => ({
+        id: entry.id,
+        requests: notificationReadRequests([entry]),
+      }))
+      .filter((entry) => entry.requests.length > 0);
+    if (!queue.length) return;
+    setLocallyReadIds((current) => new Set([...current, ...ids]));
+    // Cada leitura é independente: a falha de uma não desfaz as outras.
+    const failed: string[] = [];
+    const worker = async () => {
+      for (let next = queue.shift(); next; next = queue.shift())
+        try {
+          await postNotificationReads(next.requests);
+        } catch {
+          failed.push(next.id);
+        }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    mutationRevision.current += 1;
+    void load(true);
+    if (!failed.length) return;
+    setLocallyReadIds((current) => {
+      const next = new Set(current);
+      failed.forEach((id) => next.delete(id));
+      return next;
+    });
+    setDismissedNotificationIds((current) => {
+      const next = new Set(current);
+      failed.forEach((id) => next.delete(id));
+      return next;
+    });
+    setToast({
+      kind: "error",
+      message:
+        failed.length === 1
+          ? "Não foi possível marcar uma notificação como lida."
+          : `Não foi possível marcar ${failed.length} notificações como lidas.`,
+    });
   };
   // Abrir uma notificação também a marca como lida (as de chat são lidas ao abrir a conversa).
   const openNotificationEntry = (entry: AppNotification) => {
@@ -4412,6 +4466,7 @@ export default function OperationsApp() {
                           }
                           canCreate={userCan(data.user, "customers", "create")}
                           canEdit={userCan(data.user, "customers", "edit")}
+                          canOpenNetworks={userCanNavigate(data.user, "cs")}
                           busy={busy}
                           operate={operate}
                         />
@@ -4701,7 +4756,10 @@ export default function OperationsApp() {
                                 confirmed: true,
                                 boardMove: true,
                               },
-                              `Registro movido para ${status}.`,
+                              cardMovedMessage(
+                                item.customer_name || item.title,
+                                status,
+                              ),
                             )
                           }
                         />
@@ -5639,20 +5697,12 @@ export default function OperationsApp() {
                 }}
               />
             )}
-            <TaskPriorityNotice
+            <TaskQuickNotice
+              key={`task-notice-${data.user.email}`}
               notifications={data.taskModule?.notifications ?? []}
-              busy={busy}
-              onOpen={async (notice) => {
-                const result = await operate(
-                  {
-                    action: "markTaskNotificationRead",
-                    notificationId: notice.id,
-                  },
-                  "Aviso de prioridade visualizado.",
-                );
-                if (result)
-                  window.location.href = `/?mod=tasks&task=${encodeURIComponent(notice.taskId)}`;
-              }}
+              email={data.user.email}
+              toast={toast}
+              onCloseToast={() => setToast(null)}
             />
             <ChatNotifications
               alerts={chatAlerts}
@@ -5673,29 +5723,6 @@ export default function OperationsApp() {
               }}
             />
             <GlobalImagePreview />
-            {toast &&
-              createPortal(
-                <div
-                  className={`toast ${toast.kind}`}
-                  role={toast.kind === "error" ? "alert" : "status"}
-                  aria-live={toast.kind === "error" ? "assertive" : "polite"}
-                >
-                  {toast.kind === "success" ? (
-                    <CheckCircle2 size={18} />
-                  ) : (
-                    <AlertTriangle size={18} />
-                  )}
-                  <span>{toast.message}</span>
-                  <button
-                    type="button"
-                    aria-label="Fechar aviso"
-                    onClick={() => setToast(null)}
-                  >
-                    <X size={17} />
-                  </button>
-                </div>,
-                document.body,
-              )}
           </div>
         </ReminderFilterProvider>
       </RecordPagesProvider>
@@ -6004,7 +6031,8 @@ function ClientHistoryPage({
     return (
       <NetworkCustomerRecord
         item={networkRecord}
-        network={networkDetail}
+        network={enterpriseNetworkFor(networkRecord, data.items)}
+        canOpenAccount={userCanNavigate(data.user, "cs")}
         onClose={onClose}
         page
       />
@@ -9478,6 +9506,7 @@ export function CustomersView({
   onOpenSettings,
   canCreate,
   canEdit,
+  canOpenNetworks,
   busy,
   operate,
 }: {
@@ -9490,6 +9519,7 @@ export function CustomersView({
   onOpenSettings?: () => void;
   canCreate: boolean;
   canEdit: boolean;
+  canOpenNetworks: boolean;
   busy: boolean;
   operate: (
     payload: Record<string, unknown>,
@@ -9779,7 +9809,7 @@ export function CustomersView({
                     /finaliz|conclu/i.test(unit.status),
                   ).length;
                   const active = network.units.filter(
-                    (unit) => unit.active,
+                    isEnterpriseUnitActive,
                   ).length;
                   const score = enterpriseHealthScore(network.units);
                   return (
@@ -9850,7 +9880,8 @@ export function CustomersView({
       {selectedNetwork && (
         <NetworkCustomerRecord
           item={selectedNetwork}
-          network={enterpriseNetworkFor(selectedNetwork)}
+          network={enterpriseNetworkFor(selectedNetwork, items)}
+          canOpenAccount={canOpenNetworks}
           onClose={() => setSelectedNetwork(null)}
         />
       )}
@@ -10076,259 +10107,298 @@ function NetworkCustomerRecord({
   network,
   onClose,
   page = false,
+  canOpenAccount = false,
 }: {
   item: WorkItem;
   network: EnterpriseNetwork;
   onClose: () => void;
   page?: boolean;
+  canOpenAccount?: boolean;
 }) {
+  const [limit, setLimit] = useState(10);
   const total = network.units.length;
+  const activeCount = network.units.filter(isEnterpriseUnitActive).length;
   const finalized = network.units.filter((unit) =>
     /finaliz|conclu/i.test(unit.status),
   ).length;
   const inProgress = network.units.filter(
     (unit) => unit.active && !/finaliz|conclu|cancel|inativ/i.test(unit.status),
   ).length;
-  const utilization = enterpriseHealthScore(network.units);
   const completion = total ? Math.round((finalized / total) * 100) : 0;
-  if (page)
-    return (
-      <section className="network-customer-record network-customer-record-page">
-        <header className="drawer-head simple">
-          <button className="icon-button" onClick={onClose} aria-label="Voltar">
-            <ArrowLeft size={20} />
-          </button>
-          <div>
-            <span className="eyebrow">FICHA · REDE E FRANQUIA</span>
-            <h2>{item.title}</h2>
-            <p>
-              {network.status} · Responsável {item.owner || "não informado"}
-            </p>
-          </div>
-        </header>
-        <div className="network-customer-record-body">
-          <section className="network-record-kpis">
-            <article>
-              <small>Total de unidades</small>
-              <strong>{total}</strong>
-              <span>
-                {network.units.filter((unit) => unit.active).length} ativas
-              </span>
-            </article>
-            <article>
-              <small>Em acompanhamento</small>
-              <strong>{inProgress}</strong>
-              <span>processos em andamento</span>
-            </article>
-            <article>
-              <small>Finalizadas</small>
-              <strong>{finalized}</strong>
-              <span>{completion}% da rede</span>
-            </article>
-            <article>
-              <small>Utilização média</small>
-              <strong>{utilization}%</strong>
-              <span>features em uso</span>
-            </article>
-          </section>
-          <section className="network-record-progress">
-            <header>
-              <span>
-                <strong>Processo de acompanhamento</strong>
-                <small>
-                  {finalized} de {total} unidade(s) finalizada(s)
-                </small>
-              </span>
-              <b>{completion}%</b>
-            </header>
-            <div>
-              <i style={{ width: `${completion}%` }} />
-            </div>
-          </section>
-          <section className="network-record-units">
-            <header>
-              <span>
-                <strong>Unidades da rede</strong>
-                <small>Status, utilização e evolução de cada unidade.</small>
-              </span>
-            </header>
-            <div>
-              {total === 0 ? (
-                <EmptyState
-                  compact
-                  text="Nenhuma unidade cadastrada nesta rede."
-                />
-              ) : (
-                <PaginatedItems label="unidades">
-                  {network.units.map((unit) => {
-                    const score = enterpriseUnitScore(unit);
-                    return (
-                      <article key={unit.id}>
-                        <span
-                          className={`network-unit-state ${enterpriseTone(score, unit.active)}`}
-                        />
-                        <span>
-                          <strong>{unit.name}</strong>
-                          <small>
-                            {[unit.city, unit.state]
-                              .filter(Boolean)
-                              .join(" · ") ||
-                              `ID ${unit.externalId || "não informado"}`}
-                          </small>
-                        </span>
-                        <span>
-                          <small>Status</small>
-                          <b
-                            className={`status-pill ${statusTone(unit.status)}`}
-                          >
-                            {unit.status}
-                          </b>
-                        </span>
-                        <span>
-                          <small>Utilização</small>
-                          <strong>
-                            {score}% · {unit.usageStatus}
-                          </strong>
-                        </span>
-                        <span>
-                          <small>Última análise</small>
-                          <time>{unit.lastAnalysis || "Não realizada"}</time>
-                        </span>
-                      </article>
-                    );
-                  })}
-                </PaginatedItems>
-              )}
-            </div>
-          </section>
-        </div>
-      </section>
-    );
-  return (
+  const accountUrl = () => {
+    const url = new URL(cardShareUrl("cs", item.id, { csFlow: "enterprise" }));
+    url.searchParams.set("network", "open");
+    return url.toString();
+  };
+  const panel = (
     <div
-      className="drawer-backdrop"
-      onMouseDown={(event) => event.currentTarget === event.target && onClose()}
+      role={page ? undefined : "dialog"}
+      aria-modal={page ? undefined : true}
+      aria-label={`Ficha da rede ${item.title}`}
+      className={`task-modal wide task-side-panel network-task-panel network-record-panel${page ? " network-customer-record-page" : ""}`}
+      data-reminder-enhanced="true"
+      data-detail-enhancement="disabled"
     >
-      <aside
-        className="drawer network-customer-record"
-        role="dialog"
-        aria-modal="true"
-        aria-label={item.title}
-      >
-        <header className="drawer-head simple">
+      <header className="task-ideal-header" data-layout-owned="task">
+        <div className="task-ideal-title">
+          {page ? (
+            <button
+              type="button"
+              className="network-record-back"
+              onClick={onClose}
+              aria-label="Voltar"
+              title="Voltar"
+            >
+              <ArrowLeft size={21} />
+            </button>
+          ) : (
+            <span className="task-reference-title-icon">
+              <Building2 size={24} />
+            </span>
+          )}
           <div>
             <span className="eyebrow">FICHA · REDE E FRANQUIA</span>
             <h2>{item.title}</h2>
-            <p>
-              {network.status} · Responsável {item.owner || "não informado"}
-            </p>
+            <div className="task-header-meta-line">
+              <span className="task-title-accessories">
+                <span className="task-current-status">
+                  {!/^\p{Extended_Pictographic}/u.test(network.status) && <i />}
+                  {network.status || "Sem status"}
+                </span>
+              </span>
+              <p className="task-detail-subtitle">Ficha da rede</p>
+            </div>
           </div>
+        </div>
+        {canOpenAccount && (
           <button
-            className="icon-button"
+            type="button"
+            className="network-record-open"
+            onClick={() => window.location.assign(accountUrl())}
+            title="Abrir em Contas estratégicas"
+          >
+            <ExternalLink size={18} /> Abrir em Contas estratégicas
+          </button>
+        )}
+        <RecordCopyLink
+          module="cs"
+          id={item.id}
+          className="copy-task-link card-copy-link"
+        />
+        {!page && (
+          <button
+            type="button"
+            className="task-ideal-close"
             onClick={onClose}
             aria-label="Fechar ficha"
           >
-            <X size={20} />
+            <X size={21} />
           </button>
-        </header>
-        <div className="network-customer-record-body">
-          <section className="network-record-kpis">
-            <article>
-              <small>Total de unidades</small>
-              <strong>{total}</strong>
-              <span>
-                {network.units.filter((unit) => unit.active).length} ativas
-              </span>
-            </article>
-            <article>
-              <small>Em acompanhamento</small>
-              <strong>{inProgress}</strong>
-              <span>processos em andamento</span>
-            </article>
-            <article>
-              <small>Finalizadas</small>
-              <strong>{finalized}</strong>
-              <span>{completion}% da rede</span>
-            </article>
-            <article>
-              <small>Utilização média</small>
-              <strong>{utilization}%</strong>
-              <span>features em uso</span>
-            </article>
-          </section>
-          <section className="network-record-progress">
-            <header>
-              <span>
-                <strong>Processo de acompanhamento</strong>
-                <small>
-                  {finalized} de {total} unidade(s) finalizada(s)
-                </small>
-              </span>
-              <b>{completion}%</b>
-            </header>
-            <div>
-              <i style={{ width: `${completion}%` }} />
-            </div>
-          </section>
-          <section className="network-record-units">
-            <header>
-              <span>
-                <strong>Unidades da rede</strong>
-                <small>Status, utilização e evolução de cada unidade.</small>
-              </span>
-            </header>
-            <div>
+        )}
+      </header>
+      <div className="task-modal-body">
+        <div className="task-detail-layout">
+          <main className="task-detail-main-column">
+            {total > 0 && (
+              <div className="task-content-card">
+                <dl className="task-overview-strip" aria-label="Resumo da rede">
+                  <div>
+                    <dt>
+                      <Building2 size={18} /> Unidades
+                    </dt>
+                    <dd>
+                      {total} · {activeCount}{" "}
+                      {activeCount === 1 ? "ativa" : "ativas"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <Activity size={18} /> Em acompanhamento
+                    </dt>
+                    <dd>{inProgress}</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <CheckCircle2 size={18} /> Finalizadas
+                    </dt>
+                    <dd>
+                      {finalized} de {total} ({completion}%)
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <ChartNoAxesCombined size={18} /> Utilização média
+                    </dt>
+                    <dd>{enterpriseHealthScore(network.units)}%</dd>
+                  </div>
+                </dl>
+              </div>
+            )}
+            <section className="network-units">
+              <header>
+                <h3>
+                  <Building2 size={19} /> Unidades <span>{total}</span>
+                </h3>
+              </header>
               {total === 0 ? (
-                <EmptyState
-                  compact
-                  text="Nenhuma unidade cadastrada nesta rede."
-                />
+                <p className="network-units-empty">
+                  Nenhuma unidade cadastrada nesta rede.
+                </p>
               ) : (
-                <PaginatedItems label="unidades">
-                  {network.units.map((unit) => {
-                    const score = enterpriseUnitScore(unit);
-                    return (
-                      <article key={unit.id}>
-                        <span
-                          className={`network-unit-state ${enterpriseTone(score, unit.active)}`}
-                        />
-                        <span>
-                          <strong>{unit.name}</strong>
-                          <small>
-                            {[unit.city, unit.state]
-                              .filter(Boolean)
-                              .join(" · ") ||
-                              `ID ${unit.externalId || "não informado"}`}
-                          </small>
-                        </span>
-                        <span>
-                          <small>Status</small>
-                          <b
-                            className={`status-pill ${statusTone(unit.status)}`}
-                          >
-                            {unit.status}
-                          </b>
-                        </span>
-                        <span>
-                          <small>Utilização</small>
-                          <strong>
-                            {score}% · {unit.usageStatus}
-                          </strong>
-                        </span>
-                        <span>
-                          <small>Última análise</small>
-                          <time>{unit.lastAnalysis || "Não realizada"}</time>
-                        </span>
-                      </article>
-                    );
-                  })}
-                </PaginatedItems>
+                <table className="network-record-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Unidade</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Utilização</th>
+                      <th scope="col">Última análise</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {network.units.slice(0, limit).map((unit) => {
+                      const score = enterpriseUnitScore(unit);
+                      const active = isEnterpriseUnitActive(unit);
+                      return (
+                        <tr key={unit.id}>
+                          <td>
+                            <span className="network-unit-name">
+                              <strong>{unit.name}</strong>
+                              <small>
+                                {[unit.city, unit.state]
+                                  .filter(Boolean)
+                                  .join(" · ") ||
+                                  `ID ${unit.externalId || "não informado"}`}
+                              </small>
+                            </span>
+                          </td>
+                          <td data-label="Status">
+                            <b
+                              className={`status-pill ${enterpriseStatusTone(unit)}`}
+                            >
+                              {unit.active ? unit.status : "Inativa"}
+                            </b>
+                          </td>
+                          <td data-label="Utilização">
+                            <span
+                              className="network-unit-score"
+                              data-tone={enterpriseTone(score, active)}
+                            >
+                              <span className="network-record-usage">
+                                {score}% <small>{unit.usageStatus}</small>
+                              </span>
+                              <span aria-hidden="true">
+                                <i
+                                  style={{ width: `${Math.min(100, score)}%` }}
+                                />
+                              </span>
+                            </span>
+                          </td>
+                          <td data-label="Última análise">
+                            {unit.lastAnalysis
+                              ? enterpriseDay(
+                                  // Com hora, usa o dia de Brasília; sem hora, já é o próprio dia.
+                                  unit.lastAnalysis.length > 10
+                                    ? new Date(
+                                        unit.lastAnalysis,
+                                      ).toLocaleDateString("en-CA", {
+                                        timeZone: "America/Sao_Paulo",
+                                      })
+                                    : unit.lastAnalysis,
+                                )
+                              : "Não realizada"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               )}
-            </div>
-          </section>
+              {total > limit && (
+                <button
+                  type="button"
+                  className="network-units-more"
+                  onClick={() => setLimit((value) => value + 10)}
+                >
+                  Ver mais unidades ({total - limit})
+                </button>
+              )}
+            </section>
+          </main>
+          <aside className="task-detail-side-column">
+            <section className="task-actions-panel network-data">
+              <header>
+                <h3>
+                  <Building2 size={19} /> Dados da rede
+                </h3>
+              </header>
+              <EnterpriseNetworkData item={item} network={network} />
+            </section>
+          </aside>
         </div>
-      </aside>
+      </div>
     </div>
+  );
+  if (page)
+    return (
+      <div className="task-detail-overlay task-reference-overlay task-detail-workspace task-modern-reference network-record-inline">
+        {panel}
+      </div>
+    );
+  return (
+    <div
+      className="task-overlay task-side-overlay task-detail-overlay task-reference-overlay task-detail-workspace task-modern-reference"
+      onMouseDown={(event) => event.currentTarget === event.target && onClose()}
+    >
+      {panel}
+    </div>
+  );
+}
+
+/** Contato e responsáveis da rede, iguais no detalhe e na ficha. */
+function EnterpriseNetworkData({
+  item,
+  network,
+}: {
+  item: WorkItem;
+  network: EnterpriseNetwork;
+}) {
+  return (
+    <>
+      <dl>
+        <div>
+          <dt>Responsável principal</dt>
+          <dd>{network.contact || "Não informado"}</dd>
+        </div>
+        <div>
+          <dt>Telefone</dt>
+          <dd>
+            <PhoneLink phone={network.phone || "Não informado"} />
+          </dd>
+        </div>
+        <div>
+          <dt>E-mail</dt>
+          <dd>{network.email || "Não informado"}</dd>
+        </div>
+        <div>
+          <dt>Responsável interno</dt>
+          <dd>{item.owner || "Não informado"}</dd>
+        </div>
+        <div>
+          <dt>Em acompanhamento desde</dt>
+          <dd>
+            {network.startedAt
+              ? enterpriseDay(network.startedAt)
+              : "Não informado"}
+          </dd>
+        </div>
+      </dl>
+      {network.notes.trim() && (
+        <div className="network-notes">
+          <strong>Observações</strong>
+          <p>{network.notes}</p>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -13338,7 +13408,7 @@ function CommercialLeadsModule({
       },
       completesRetentionReturn
         ? "Contato concluído e retorno ao acompanhamento iniciado."
-        : "Lead movido com sucesso.",
+        : cardMovedMessage(leadItem.customer_name || leadItem.title, nextStage),
     );
     if (moved && flow === "crm" && targetStage?.won) setSelected(leadItem);
     if (!moved || !completesRetentionReturn) return;
@@ -21156,6 +21226,15 @@ const enterpriseNetworkFor = (
     })),
   };
 };
+// Status "Inativo" conta como inativa mesmo sem usar o botão "Desativar unidade".
+const isEnterpriseUnitActive = (unit: EnterpriseUnit) =>
+  unit.active && !/inativ/i.test(unit.status);
+const enterpriseStatusTone = (unit: EnterpriseUnit) =>
+  !isEnterpriseUnitActive(unit)
+    ? "neutral"
+    : /risco/i.test(unit.status)
+      ? "negative"
+      : statusTone(unit.status);
 const enterpriseTone = (percent: number, active = true) =>
   !active
     ? "neutral"
@@ -21202,7 +21281,24 @@ function EnterpriseNetworksModule({
   const [status, setStatus] = useState("all");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<WorkItem | null>(null);
-  const [selected, setSelected] = useState<WorkItem | null>(null);
+  // Vindo da ficha da rede (?network=open), já abre o detalhe.
+  const [selected, setSelected] = useState<WorkItem | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("network") === "open"
+      ? (items.find(
+          (item) =>
+            item.id === params.get("card") &&
+            item.module === "cs" &&
+            Boolean(parseEnterpriseNetwork(item.description)),
+        ) ?? null)
+      : null;
+  });
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("network")) return;
+    url.searchParams.delete("network");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
   const [enterpriseView, setEnterpriseView] = useState<"grid" | "list">("grid");
   const networks = items
     .filter(
@@ -21292,7 +21388,7 @@ function EnterpriseNetworksModule({
   const activeUnits = networks.reduce(
     (sum, item) =>
       sum +
-      enterpriseNetworkFor(item).units.filter((unit) => unit.active).length,
+      enterpriseNetworkFor(item).units.filter(isEnterpriseUnitActive).length,
     0,
   );
   const owners = new Set(networks.map((item) => item.owner).filter(Boolean))
@@ -21314,76 +21410,6 @@ function EnterpriseNetworksModule({
   const liveSelected = selected
     ? (items.find((entry) => entry.id === selected.id) ?? selected)
     : null;
-  if (liveSelected)
-    return (
-      <EnterpriseNetworkDrawer
-        item={liveSelected}
-        network={enterpriseNetworkFor(liveSelected, items)}
-        items={items}
-        customers={customers}
-        catalogs={catalogs}
-        employees={employees}
-        featureOptions={featureOptions}
-        unitStatuses={catalogs
-          .filter(
-            (entry) => entry.active && entry.catalog === "enterpriseUnitStatus",
-          )
-          .map((entry) => entry.name)}
-        usageStatuses={catalogs
-          .filter(
-            (entry) =>
-              entry.active && entry.catalog === "enterpriseUsageStatus",
-          )
-          .map((entry) => entry.name)}
-        agendaModule={agendaModule}
-        taskModule={taskModule}
-        currentUser={currentUser}
-        busy={busy}
-        canEdit={canEdit}
-        canDelete={canDelete}
-        canCreateTask={canCreateTask}
-        onClose={() => setSelected(null)}
-        onEdit={() => {
-          setEditing(liveSelected);
-          setSelected(null);
-        }}
-        onDelete={async () => {
-          const result = await operate(
-            { action: "deleteWorkItem", id: liveSelected.id },
-            "Rede excluída com sucesso.",
-          );
-          if (result) setSelected(null);
-        }}
-        operate={operate}
-        onSave={async (next, message) => {
-          const result = await operate(
-            {
-              action: "updateWorkItem",
-              id: liveSelected.id,
-              title: liveSelected.title,
-              owner: liveSelected.owner,
-              customerName: liveSelected.customer_name,
-              amountCents: 0,
-              version: liveSelected.version,
-              description: JSON.stringify(next),
-            },
-            message,
-          );
-          if (result)
-            setSelected((current) =>
-              current
-                ? {
-                    ...current,
-                    description: JSON.stringify(next),
-                    version: current.version + 1,
-                    updated_at: new Date().toISOString(),
-                  }
-                : current,
-            );
-          return result;
-        }}
-      />
-    );
   return (
     <section className="enterprise-module">
       <PageHeader
@@ -21593,6 +21619,76 @@ function EnterpriseNetworksModule({
           onSave={(payload) => save(editing, payload)}
         />
       )}
+      {liveSelected && (
+        <EnterpriseNetworkDrawer
+          item={liveSelected}
+          network={enterpriseNetworkFor(liveSelected, items)}
+          items={items}
+          customers={customers}
+          catalogs={catalogs}
+          employees={employees}
+          featureOptions={featureOptions}
+          unitStatuses={catalogs
+            .filter(
+              (entry) =>
+                entry.active && entry.catalog === "enterpriseUnitStatus",
+            )
+            .map((entry) => entry.name)}
+          usageStatuses={catalogs
+            .filter(
+              (entry) =>
+                entry.active && entry.catalog === "enterpriseUsageStatus",
+            )
+            .map((entry) => entry.name)}
+          agendaModule={agendaModule}
+          taskModule={taskModule}
+          currentUser={currentUser}
+          busy={busy}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          canCreateTask={canCreateTask}
+          onClose={() => setSelected(null)}
+          onEdit={() => {
+            setEditing(liveSelected);
+            setSelected(null);
+          }}
+          onDelete={async () => {
+            const result = await operate(
+              { action: "deleteWorkItem", id: liveSelected.id },
+              "Rede excluída com sucesso.",
+            );
+            if (result) setSelected(null);
+          }}
+          operate={operate}
+          onSave={async (next, message) => {
+            const result = await operate(
+              {
+                action: "updateWorkItem",
+                id: liveSelected.id,
+                title: liveSelected.title,
+                owner: liveSelected.owner,
+                customerName: liveSelected.customer_name,
+                amountCents: 0,
+                version: liveSelected.version,
+                description: JSON.stringify(next),
+              },
+              message,
+            );
+            if (result)
+              setSelected((current) =>
+                current
+                  ? {
+                      ...current,
+                      description: JSON.stringify(next),
+                      version: current.version + 1,
+                      updated_at: new Date().toISOString(),
+                    }
+                  : current,
+              );
+            return result;
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -21608,7 +21704,7 @@ function EnterpriseNetworkCard({
   featureOptions: string[];
   onOpen: () => void;
 }) {
-  const active = network.units.filter((unit) => unit.active);
+  const active = network.units.filter(isEnterpriseUnitActive);
   const average = enterpriseHealthScore(network.units, featureOptions);
   const lastInteraction = [
     lastStrategicInteraction(network.history),
@@ -21811,6 +21907,18 @@ const enterpriseDateFormat = new Intl.DateTimeFormat("pt-BR", {
   hour: "2-digit",
   minute: "2-digit",
 });
+const enterpriseDay = (value: string) => {
+  // Data pura (AAAA-MM-DD): em UTC, para não voltar um dia pelo fuso.
+  const date = new Date(`${value.slice(0, 10)}T00:00:00Z`);
+  return Number.isNaN(date.getTime())
+    ? "Não informado"
+    : new Intl.DateTimeFormat("pt-BR", {
+        timeZone: "UTC",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(date);
+};
 const enterpriseDateTime = (value: string) =>
   enterpriseDateFormat.format(new Date(value));
 
@@ -21871,17 +21979,18 @@ function EnterpriseNetworkDrawer({
   const [unitEditor, setUnitEditor] = useState<
     EnterpriseUnit | null | undefined
   >(undefined);
-  const [interactionsOpen, setInteractionsOpen] = useState(false);
+  const [scheduling, setScheduling] =
+    useState<EnterpriseInteractionDraft | null>(null);
+  const [unitLimit, setUnitLimit] = useState(10);
   const [openedJourney, setOpenedJourney] = useState<WorkItem | null>(null);
-  const unit =
-    network.units.find((entry) => entry.id === selectedUnitId) ??
-    network.units[0];
+  // Sem seleção, todas as unidades ficam fechadas na lista.
+  const unit = network.units.find((entry) => entry.id === selectedUnitId);
   const average = enterpriseHealthScore(network.units, featureOptions);
   const selectUnit = (id: string) => {
     setSelectedUnitId(id);
     requestAnimationFrame(() =>
       document
-        .querySelector(".enterprise-units-section")
+        .querySelector(`[data-network-unit="${CSS.escape(id)}"]`)
         ?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
     );
   };
@@ -22047,327 +22156,468 @@ function EnterpriseNetworkDrawer({
     });
     await acknowledge();
   };
+  const pendingTraining = network.units.filter(
+    (entry) => entry.active && entry.trainingPending === true,
+  );
+  const activeCount = network.units.filter(isEnterpriseUnitActive).length;
+  const byStatus = (status: string) =>
+    network.units.filter((entry) => entry.status === status).length;
+  // A unidade aberta aparece sempre, mesmo além do limite da lista.
+  const visibleUnits = network.units.filter(
+    (entry, index) => index < unitLimit || entry.id === unit?.id,
+  );
+  const recordContext: ReminderContext = {
+    module: "cs",
+    entityId: item.id,
+    customerName: item.title,
+    title: item.title,
+  };
+  const addInteraction = (draft: EnterpriseInteractionDraft) =>
+    onSave(
+      {
+        ...network,
+        history: [
+          ...network.history,
+          { id: networkId(), user: currentUser.displayName, ...draft },
+        ],
+      },
+      "",
+    );
   return (
     <>
-      <section
-        className="enterprise-detail-page enterprise-reference-page"
-        data-reminder-source-module="cs"
-        data-reminder-source-entity-id={item.id}
-        data-reminder-source-title={item.title}
-        data-reminder-source-customer-name={item.title}
+      <div
+        className="task-overlay task-side-overlay task-detail-overlay task-reference-overlay task-detail-workspace task-modern-reference"
+        onMouseDown={(event) =>
+          event.currentTarget === event.target && onClose()
+        }
       >
-        <div className="enterprise-detail-shell">
-          <header
-            className="drawer-head enterprise-network-header"
-            data-layout-owned="enterprise"
-            data-card-detail-id={item.id}
-          >
-            <button
-              type="button"
-              className="enterprise-network-close icon-button"
-              onClick={onClose}
-              aria-label="Fechar"
-            >
-              <X size={20} />
-            </button>
-            <div className="enterprise-network-heading">
-              <div className="enterprise-network-identity">
-                <span className="enterprise-network-symbol">
-                  <Building2 size={32} />
-                </span>
-                <div>
-                  <h2>{item.title}</h2>
-                  <p>
-                    <i />
-                    {network.status}
-                    <span>
-                      {" "}
-                      · Atualizado em {enterpriseDateTime(item.updated_at)}
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Detalhes da rede"
+          className="task-modal wide task-side-panel network-task-panel"
+          data-reminder-enhanced="true"
+          data-detail-enhancement="disabled"
+          data-reminder-source-module="cs"
+          data-reminder-source-entity-id={item.id}
+          data-reminder-source-customer-name={item.title}
+          data-reminder-source-title={item.title}
+        >
+          <header className="task-ideal-header" data-layout-owned="task">
+            <div className="task-ideal-title">
+              <span className="task-reference-title-icon">
+                <Building2 size={24} />
+              </span>
+              <div>
+                <span className="eyebrow">CONTAS ESTRATÉGICAS</span>
+                <h2>{item.title}</h2>
+                <div className="task-header-meta-line">
+                  <span className="task-title-accessories">
+                    <span className="task-current-status">
+                      {/* O status cadastrado com emoji já traz a própria bolinha. */}
+                      {!/^\p{Extended_Pictographic}/u.test(network.status) && (
+                        <i />
+                      )}
+                      {network.status || "Sem status"}
                     </span>
+                  </span>
+                  <p className="task-detail-subtitle">
+                    Atualizado em {enterpriseDateTime(item.updated_at)}
                   </p>
                 </div>
               </div>
-              <div className="lead-header-actions">
-                <BaseAccessButton
-                  customerName={item.title}
-                  clients={network.units.map((entry) => ({
-                    key: entry.id,
-                    id: recordBaseIdentification(
-                      entry.externalId,
-                      entry.customerId,
-                      customers,
-                    ),
-                    name: entry.name,
-                  }))}
-                />
-                {canEdit && (
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={onEdit}
-                  >
-                    <Pencil size={15} />
-                    Editar rede
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => setInteractionsOpen(true)}
-                >
-                  <MessageSquareText size={15} /> Interações
-                </button>
-                {canDelete && (
-                  <button
-                    type="button"
-                    className="secondary-button danger-action"
-                    onClick={() => void onDelete()}
-                  >
-                    <Trash2 size={15} />
-                    Excluir
-                  </button>
-                )}
-              </div>
             </div>
-          </header>
-          <div className="enterprise-drawer-content">
-            <EnterpriseNetworkInsights
-              average={average}
-              units={network.units.map((entry) => ({
-                id: entry.id,
-                name: entry.name,
-                active: entry.active,
-                status: entry.status,
-                score: enterpriseUnitScore(entry, featureOptions),
-                trainingPending: entry.trainingPending,
-              }))}
-              onSelectUnit={selectUnit}
+            <RecordCopyLink
+              module="cs"
+              id={item.id}
+              className="copy-task-link card-copy-link"
             />
-            <section className="enterprise-units-section">
-              <div className="panel-header">
-                <div className="enterprise-operation-title">
-                  <Layers size={29} />
-                  <div>
-                    <span className="eyebrow">UNIDADES</span>
-                    <h3>Operação da rede</h3>
-                  </div>
-                </div>
-                {canEdit && (
-                  <button
-                    className="primary-button"
-                    onClick={() => setUnitEditor(null)}
-                  >
-                    <Plus size={15} /> Nova unidade
-                  </button>
-                )}
-              </div>
-              <div className="enterprise-unit-tabs enterprise-unit-card-grid">
-                {network.units.map((entry) => (
-                  <button
-                    key={entry.id}
-                    className={unit?.id === entry.id ? "active" : ""}
-                    onClick={() => setSelectedUnitId(entry.id)}
-                    aria-pressed={unit?.id === entry.id}
-                    title="Visualizar dados da unidade"
-                  >
-                    <Building2 size={20} />
-                    {entry.name}
-                    <SaleObservation text={entry.saleObservation} compact />
-                    {entry.pendingFollowUp && (
-                      <span
-                        className="enterprise-new-units"
-                        aria-label="Nova unidade para acompanhamento"
-                      >
-                        1
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-              {!unit ? (
-                <EmptyState
-                  compact
-                  text="Cadastre a primeira unidade da rede."
-                />
-              ) : (
-                <>
-                  <div className="enterprise-unit-head">
-                    <div className="enterprise-selected-identity">
-                      <span className="enterprise-unit-symbol">
-                        <Building2 size={27} />
-                      </span>
+            <button
+              type="button"
+              className="task-ideal-close"
+              onClick={onClose}
+              aria-label="Fechar"
+            >
+              <X size={21} />
+            </button>
+          </header>
+          <div className="task-modal-body">
+            <div className="task-detail-layout">
+              <main className="task-detail-main-column">
+                {network.units.length > 0 && (
+                  <div className="task-content-card">
+                    <dl
+                      className="task-overview-strip"
+                      aria-label="Resumo da rede"
+                    >
                       <div>
-                        {unit.active &&
-                          (unitJourney
-                            ? hasTrainingPending(
-                                parseJourney(unitJourney.description) || {
-                                  track: "activation",
-                                },
-                              )
-                            : unit.trainingPending === true) && (
-                            <span className="training-pending-badge">
-                              <AlertTriangle size={14} />
-                              Treinamento em haver
-                            </span>
-                          )}
-                        <h3>{unit.name}</h3>
-                        <p>
-                          {unit.city}
-                          {unit.state ? ` · ${unit.state}` : ""} · ID{" "}
-                          {unit.externalId || "não informado"}
-                        </p>
+                        <dt>
+                          <Building2 size={18} /> Unidades
+                        </dt>
+                        <dd>
+                          {network.units.length} · {activeCount}{" "}
+                          {activeCount === 1 ? "ativa" : "ativas"}
+                        </dd>
                       </div>
-                    </div>
-                    <div className="enterprise-unit-actions">
+                      <div>
+                        <dt>
+                          <Settings size={18} /> Em implantação
+                        </dt>
+                        <dd>{byStatus("Em implantação")}</dd>
+                      </div>
+                      <div>
+                        <dt>
+                          <ShieldAlert size={18} /> Em risco
+                        </dt>
+                        <dd>{byStatus("Em risco")}</dd>
+                      </div>
+                      <div>
+                        <dt>
+                          <ChartNoAxesCombined size={18} /> Utilização média
+                        </dt>
+                        <dd>{average}%</dd>
+                      </div>
+                    </dl>
+                  </div>
+                )}
+                {pendingTraining.length > 0 && (
+                  <div className="network-training-alert" role="note">
+                    <AlertTriangle size={18} />
+                    <span>
+                      <strong>Treinamento em haver</strong> em{" "}
+                      {pendingTraining.length}{" "}
+                      {pendingTraining.length === 1 ? "unidade" : "unidades"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => selectUnit(pendingTraining[0].id)}
+                    >
+                      Ver unidade
+                    </button>
+                  </div>
+                )}
+                <section className="network-units" aria-label="Unidades">
+                  <header>
+                    <h3>
+                      <Building2 size={19} /> Unidades{" "}
+                      <span>{network.units.length}</span>
+                    </h3>
+                    {canEdit && (
                       <button
-                        className="primary-button"
-                        disabled={busy || (!unitJourney && !canEdit)}
-                        title="Abrir acompanhamento sem sair de Contas estratégicas"
-                        onClick={() => void openUnitJourney()}
+                        type="button"
+                        className="network-new-unit"
+                        onClick={() => setUnitEditor(null)}
                       >
-                        <Activity size={14} /> Abrir acompanhamento
+                        <Plus size={16} /> Nova unidade
                       </button>
-                      {canEdit && (
+                    )}
+                  </header>
+                  {network.units.length === 0 && (
+                    <p className="network-units-empty">
+                      Nenhuma unidade cadastrada nesta rede.
+                    </p>
+                  )}
+                  {visibleUnits.map((entry) => {
+                    const open = entry.id === unit?.id;
+                    const score = enterpriseUnitScore(entry, featureOptions);
+                    const place = [entry.city, entry.state]
+                      .filter(Boolean)
+                      .join(" · ");
+                    return (
+                      <article
+                        key={entry.id}
+                        className={`network-unit${open ? " open" : ""}`}
+                        data-network-unit={entry.id}
+                      >
                         <button
-                          className="secondary-button"
-                          onClick={() => setUnitEditor(unit)}
-                        >
-                          <Pencil size={14} /> Editar
-                        </button>
-                      )}
-                      {canEdit && (
-                        <button
-                          className="secondary-button"
+                          type="button"
+                          className="network-unit-row"
+                          title="Visualizar dados da unidade"
+                          aria-expanded={open}
                           onClick={() =>
-                            void save(
-                              {
-                                ...network,
-                                units: network.units.map((entry) =>
-                                  entry.id === unit.id
-                                    ? {
-                                        ...entry,
-                                        active: !entry.active,
-                                        status: !entry.active
-                                          ? "Em acompanhamento"
-                                          : "Inativa",
-                                      }
-                                    : entry,
-                                ),
-                              },
-                              unit.active
-                                ? `Unidade ${unit.name} desativada.`
-                                : `Unidade ${unit.name} reativada.`,
-                            )
+                            setSelectedUnitId(open ? "" : entry.id)
                           }
                         >
-                          <Ban size={15} />
-                          {unit.active ? "Desativar" : "Reativar"}
+                          <span className="network-unit-name">
+                            <strong>{entry.name}</strong>
+                            <small>
+                              {[
+                                place,
+                                entry.externalId
+                                  ? `ID ${entry.externalId}`
+                                  : "ID não informado",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </small>
+                          </span>
+                          <span className="network-unit-marks">
+                            {entry.pendingFollowUp && (
+                              <em title="Nova unidade para acompanhamento">
+                                Nova
+                              </em>
+                            )}
+                            {entry.active && entry.trainingPending === true && (
+                              <em className="training">
+                                <AlertTriangle size={13} /> Treinamento
+                              </em>
+                            )}
+                          </span>
+                          <span
+                            className="network-unit-score"
+                            data-tone={enterpriseTone(
+                              score,
+                              isEnterpriseUnitActive(entry),
+                            )}
+                          >
+                            {score}%
+                            <span aria-hidden="true">
+                              <i
+                                style={{ width: `${Math.min(100, score)}%` }}
+                              />
+                            </span>
+                          </span>
+                          <b
+                            className={`status-pill ${enterpriseStatusTone(entry)}`}
+                          >
+                            {entry.active ? entry.status : "Inativa"}
+                          </b>
+                          <ChevronDown
+                            className="network-unit-chevron"
+                            size={17}
+                            aria-hidden="true"
+                          />
+                        </button>
+                        {open && (
+                          <div className="network-unit-detail">
+                            <dl>
+                              <div>
+                                <dt>Utilização</dt>
+                                <dd>{entry.usageStatus || "Não iniciada"}</dd>
+                              </div>
+                              <div>
+                                <dt>Responsável local</dt>
+                                <dd>{entry.contact || "Não informado"}</dd>
+                              </div>
+                              <div>
+                                <dt>WhatsApp</dt>
+                                <dd>
+                                  <PhoneLink
+                                    phone={entry.phone || "Não informado"}
+                                  />
+                                </dd>
+                              </div>
+                              <div>
+                                <dt>Última interação</dt>
+                                <dd>
+                                  {lastUnitInteraction
+                                    ? enterpriseDateTime(lastUnitInteraction)
+                                    : "Não realizada"}
+                                </dd>
+                              </div>
+                            </dl>
+                            <SaleObservation text={entry.saleObservation} />
+                            <SaleObservation
+                              text={entry.commercialObservation}
+                              label="Observação comercial"
+                            />
+                            {entry.notes.trim() && (
+                              <UnitObservation text={entry.notes} />
+                            )}
+                            <div className="network-unit-actions">
+                              <button
+                                type="button"
+                                className="primary-button"
+                                disabled={busy || (!unitJourney && !canEdit)}
+                                title="Abrir acompanhamento sem sair de Contas estratégicas"
+                                onClick={() => void openUnitJourney()}
+                              >
+                                <Activity size={16} /> Abrir acompanhamento
+                              </button>
+                              {(canEdit || canDelete) && (
+                                <RecordOptionsMenu
+                                  label=""
+                                  name={`Opções da unidade ${entry.name}`}
+                                >
+                                  {canEdit && (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => setUnitEditor(entry)}
+                                    >
+                                      <Pencil size={18} /> Editar unidade
+                                    </button>
+                                  )}
+                                  {canEdit && (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void save(
+                                          {
+                                            ...network,
+                                            units: network.units.map((other) =>
+                                              other.id === entry.id
+                                                ? {
+                                                    ...other,
+                                                    active: !other.active,
+                                                    status: !other.active
+                                                      ? "Em acompanhamento"
+                                                      : "Inativa",
+                                                  }
+                                                : other,
+                                            ),
+                                          },
+                                          entry.active
+                                            ? `Unidade ${entry.name} desativada.`
+                                            : `Unidade ${entry.name} reativada.`,
+                                        )
+                                      }
+                                    >
+                                      <Ban size={18} />{" "}
+                                      {entry.active
+                                        ? "Desativar unidade"
+                                        : "Reativar unidade"}
+                                    </button>
+                                  )}
+                                  {canDelete && (
+                                    <button
+                                      type="button"
+                                      className="retention-delete-option"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void save(
+                                          {
+                                            ...network,
+                                            units: network.units.filter(
+                                              (other) => other.id !== entry.id,
+                                            ),
+                                          },
+                                          `Unidade ${entry.name} excluída.`,
+                                        )
+                                      }
+                                    >
+                                      <Trash2 size={18} /> Excluir unidade
+                                    </button>
+                                  )}
+                                </RecordOptionsMenu>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                  {network.units.length > visibleUnits.length && (
+                    <button
+                      type="button"
+                      className="network-units-more"
+                      onClick={() => setUnitLimit((value) => value + 10)}
+                    >
+                      Ver mais unidades (
+                      {network.units.length - visibleUnits.length})
+                    </button>
+                  )}
+                </section>
+                <EnterpriseInteractions
+                  entries={network.history}
+                  units={network.units}
+                  currentUserName={currentUser.displayName}
+                  busy={busy}
+                  canEdit={canEdit}
+                  canSchedule={Boolean(agendaModule)}
+                  onSubmit={async (draft) =>
+                    Boolean(await addInteraction(draft))
+                  }
+                  onSchedule={setScheduling}
+                />
+              </main>
+              <aside className="task-detail-side-column">
+                <section className="task-actions-panel network-data">
+                  <header>
+                    <h3>
+                      <Building2 size={19} /> Dados da rede
+                    </h3>
+                    <RecordOptionsMenu label="" name="Opções da rede">
+                      {canEdit && (
+                        <button type="button" disabled={busy} onClick={onEdit}>
+                          <Pencil size={18} /> Editar rede
                         </button>
                       )}
+                      <BaseAccessButton
+                        customerName={item.title}
+                        clients={network.units.map((entry) => ({
+                          key: entry.id,
+                          id: recordBaseIdentification(
+                            entry.externalId,
+                            entry.customerId,
+                            customers,
+                          ),
+                          name: entry.name,
+                        }))}
+                      />
+                      <RecordContextActions
+                        context={recordContext}
+                        recordLabel="Ficha da rede"
+                      />
                       {canDelete && (
                         <button
-                          className="secondary-button danger-action"
-                          onClick={() =>
-                            void save(
-                              {
-                                ...network,
-                                units: network.units.filter(
-                                  (entry) => entry.id !== unit.id,
-                                ),
-                              },
-                              `Unidade ${unit.name} excluída.`,
-                            )
-                          }
+                          type="button"
+                          className="retention-delete-option"
+                          disabled={busy}
+                          onClick={() => void onDelete()}
                         >
-                          <Trash2 size={14} /> Excluir
+                          <Trash2 size={18} /> Excluir rede
                         </button>
                       )}
-                    </div>
-                  </div>
-                  <div className="enterprise-unit-details">
-                    <span>
-                      <i className="enterprise-detail-icon">
-                        <ClipboardCheck size={22} />
-                      </i>
-                      <div>
-                        <small>Status</small>
-                        <b
-                          className={`status-pill ${enterpriseTone(enterpriseUnitScore(unit, featureOptions), unit.active)}`}
-                        >
-                          {unit.active ? "Ativa" : "Inativa"} · {unit.status}
-                        </b>
-                      </div>
-                    </span>
-                    <span>
-                      <i className="enterprise-detail-icon">
-                        <ChartNoAxesCombined size={22} />
-                      </i>
-                      <div>
-                        <small>Utilização</small>
-                        <strong>
-                          {enterpriseUnitScore(unit, featureOptions)}% ·{" "}
-                          {unit.usageStatus}
-                        </strong>
-                      </div>
-                    </span>
-                    <span>
-                      <i className="enterprise-detail-icon">
-                        <UserRound size={22} />
-                      </i>
-                      <div>
-                        <small>Responsável local</small>
-                        <strong>{unit.contact || "Não informado"}</strong>
-                      </div>
-                    </span>
-                    <span>
-                      <i className="enterprise-detail-icon">
-                        <MessageCircleMore size={22} />
-                      </i>
-                      <div>
-                        <small>WhatsApp</small>
-                        <strong>
-                          <PhoneLink phone={unit.phone || "Não informado"} />
-                        </strong>
-                      </div>
-                    </span>
-                    <span>
-                      <i className="enterprise-detail-icon">
-                        <CalendarDays size={22} />
-                      </i>
-                      <div>
-                        <small>Última interação</small>
-                        <strong>
-                          {lastUnitInteraction
-                            ? enterpriseDateTime(lastUnitInteraction)
-                            : "Não realizada"}
-                        </strong>
-                      </div>
-                    </span>
-                  </div>
-                  <SaleObservation text={unit.saleObservation} />
-                  <SaleObservation
-                    text={unit.commercialObservation}
-                    label="Observação comercial"
-                  />
-                  <UnitObservation text={unit.notes} />
-                </>
-              )}
-            </section>
+                    </RecordOptionsMenu>
+                  </header>
+                  <EnterpriseNetworkData item={item} network={network} />
+                </section>
+              </aside>
+            </div>
           </div>
         </div>
-      </section>
-      {interactionsOpen && (
-        <EnterpriseInteractionsModal
+      </div>
+      {scheduling && agendaModule && (
+        <EnterpriseAgendaInteractionModal
           item={item}
           network={network}
-          unit={unit}
+          unit={network.units.find((entry) => entry.id === scheduling.unitId)}
           agendaModule={agendaModule}
-          currentUser={currentUser}
+          initialTitle={
+            scheduling.title || `${scheduling.type} · ${item.title}`
+          }
+          initialDescription={scheduling.text}
+          participants={scheduling.participants}
+          meetingLink={scheduling.meetingLink}
           busy={busy}
-          canEdit={canEdit}
           operate={operate}
-          onClose={() => setInteractionsOpen(false)}
-          onSave={onSave}
+          onClose={() => setScheduling(null)}
+          onScheduled={(commitmentId, startsAt, title, description) =>
+            onSave(
+              {
+                ...network,
+                history: [
+                  ...network.history,
+                  {
+                    id: networkId(),
+                    createdAt: new Date().toISOString(),
+                    user: currentUser.displayName,
+                    type: "Reunião",
+                    title,
+                    participants: scheduling.participants,
+                    meetingLink: scheduling.meetingLink,
+                    text: description,
+                    scheduledFor: startsAt,
+                    scheduledCommitmentId: commitmentId,
+                    unitId: scheduling.unitId,
+                  },
+                ],
+              },
+              "Compromisso agendado e registrado nas interações da rede.",
+            )
+          }
         />
       )}
       {unitEditor !== undefined && (
@@ -22460,290 +22710,6 @@ function EnterpriseNetworkDrawer({
         />
       )}
     </>
-  );
-}
-
-function EnterpriseInteractionsModal({
-  item,
-  network,
-  unit,
-  agendaModule,
-  currentUser,
-  busy,
-  canEdit,
-  operate,
-  onClose,
-  onSave,
-}: {
-  item: WorkItem;
-  network: EnterpriseNetwork;
-  unit?: EnterpriseUnit;
-  agendaModule: AgendaModuleData | null;
-  currentUser: AppData["user"];
-  busy: boolean;
-  canEdit: boolean;
-  operate: (
-    payload: Record<string, unknown>,
-    success: string,
-  ) => Promise<OperationResult>;
-  onClose: () => void;
-  onSave: (
-    network: EnterpriseNetwork,
-    message: string,
-  ) => Promise<OperationResult>;
-}) {
-  const [type, setType] = useState("Comentário");
-  const [date, setDate] = useState(new Date().toLocaleDateString("en-CA"));
-  const [title, setTitle] = useState("");
-  const [participants, setParticipants] = useState("");
-  const [meetingLink, setMeetingLink] = useState("");
-  const [details, setDetails] = useState("");
-  const [scheduling, setScheduling] = useState(false);
-  const { comments, history } = splitEnterpriseHistory(network.history);
-  const register = async () => {
-    if (!title.trim() || !details.trim()) return;
-    const createdAt = new Date(`${date}T12:00:00`).toISOString();
-    const entry: EnterpriseHistory = {
-      id: networkId(),
-      createdAt,
-      user: currentUser.displayName,
-      type,
-      title: title.trim(),
-      participants: participants.trim(),
-      meetingLink: meetingLink.trim(),
-      text: details,
-      unitId: unit?.id,
-    };
-    const result = await onSave(
-      { ...network, history: [...network.history, entry] },
-      "",
-    );
-    if (result) {
-      setTitle("");
-      setParticipants("");
-      setMeetingLink("");
-      setDetails("");
-      setDate(new Date().toLocaleDateString("en-CA"));
-    }
-  };
-  const scheduled = async (
-    commitmentId: string,
-    startsAt: string,
-    scheduledTitle: string,
-    scheduledDescription: string,
-  ) => {
-    const entry: EnterpriseHistory = {
-      id: networkId(),
-      createdAt: new Date().toISOString(),
-      user: currentUser.displayName,
-      type: "Reunião",
-      title: scheduledTitle,
-      participants: participants.trim(),
-      meetingLink: meetingLink.trim(),
-      text: scheduledDescription,
-      scheduledFor: startsAt,
-      scheduledCommitmentId: commitmentId,
-      unitId: unit?.id,
-    };
-    return onSave(
-      { ...network, history: [...network.history, entry] },
-      "Compromisso agendado e registrado nas interações da rede.",
-    );
-  };
-  const renderInteraction = (entry: EnterpriseHistory) => (
-    <article data-reminder-entity-id={entry.id} key={entry.id}>
-      <i />
-      <div>
-        <strong>{entry.title || entry.type}</strong>
-        <small>
-          {entry.type} · {dateTime(entry.createdAt)} · {entry.user}
-          {entry.unitId
-            ? ` · ${network.units.find((networkUnit) => networkUnit.id === entry.unitId)?.name ?? "Unidade"}`
-            : ""}
-        </small>
-        {entry.participants && <em>Participantes: {entry.participants}</em>}
-        <p>
-          <CommentContent text={entry.text} />
-        </p>
-        {entry.scheduledFor && (
-          <span>
-            <CalendarDays size={13} /> Agendado para{" "}
-            {dateTime(entry.scheduledFor)}
-          </span>
-        )}
-        {entry.meetingLink && (
-          <a href={entry.meetingLink} target="_blank" rel="noreferrer">
-            <ExternalLink size={13} /> Abrir link da reunião
-          </a>
-        )}
-      </div>
-    </article>
-  );
-  return (
-    <div
-      className="drawer-backdrop enterprise-interactions-backdrop"
-      onMouseDown={(event) => event.currentTarget === event.target && onClose()}
-    >
-      <aside
-        className="enterprise-interactions-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Interações — ${item.title}`}
-      >
-        <header className="modal-head">
-          <div>
-            <span className="enterprise-interaction-title">
-              <MessageSquareText size={18} />
-              <h2>Interações — {item.title}</h2>
-            </span>
-            <p>Registre comentários, reuniões e alinhamentos gerais da rede.</p>
-          </div>
-          <button
-            className="icon-button"
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar"
-          >
-            <X size={19} />
-          </button>
-        </header>
-        <div className="enterprise-interaction-body">
-          <section
-            data-comment-composer="true"
-            className="enterprise-interaction-form"
-          >
-            <div className="enterprise-interaction-fields">
-              <label>
-                Tipo
-                <select
-                  value={type}
-                  disabled={!canEdit}
-                  onChange={(event) => setType(event.target.value)}
-                >
-                  {enterpriseInteractionTypes.map((entry) => (
-                    <option key={entry}>{entry}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Data
-                <input
-                  type="date"
-                  value={date}
-                  disabled={!canEdit}
-                  onChange={(event) => setDate(event.target.value)}
-                />
-              </label>
-              <label className="wide">
-                Título / Assunto *
-                <input
-                  value={title}
-                  disabled={!canEdit}
-                  onChange={(event) => setTitle(event.target.value)}
-                  placeholder="Ex: Reunião trimestral, alinhamento de metas..."
-                />
-              </label>
-              <label>
-                Participantes
-                <input
-                  value={participants}
-                  disabled={!canEdit}
-                  onChange={(event) => setParticipants(event.target.value)}
-                  placeholder="Ex: Elaine, Lucas, João..."
-                />
-              </label>
-              <label>
-                Link da reunião
-                <input
-                  type="url"
-                  value={meetingLink}
-                  disabled={!canEdit}
-                  onChange={(event) => setMeetingLink(event.target.value)}
-                  placeholder="https://..."
-                />
-              </label>
-              <label className="wide">
-                Observação / Detalhes *
-                <CommentInput
-                  data-comment-input="true"
-                  rows={4}
-                  value={details}
-                  disabled={!canEdit}
-                  onChange={(event) => setDetails(event.target.value)}
-                  placeholder="Descreva os pontos discutidos, decisões e próximos passos..."
-                />
-              </label>
-            </div>
-            <div className="enterprise-interaction-actions">
-              <button
-                className="secondary-button"
-                type="button"
-                disabled={!canEdit || !agendaModule}
-                onClick={() => setScheduling(true)}
-              >
-                <CalendarDays size={16} /> Agendar compromisso
-              </button>
-              <button
-                className="primary-button"
-                type="button"
-                disabled={!canEdit || busy || !title.trim() || !details.trim()}
-                onClick={() => void register()}
-              >
-                <Send size={16} /> Registrar interação
-              </button>
-            </div>
-          </section>
-          <details className="enterprise-interaction-history enterprise-interaction-system-history">
-            <summary>
-              <span>
-                <Clock3 size={17} /> Histórico <b>{history.length}</b>
-              </span>
-              <ChevronDown size={16} aria-hidden="true" />
-            </summary>
-            <div className="enterprise-timeline">
-              <CommentHistory variant="history" label="registros">
-                {history.length ? (
-                  history.map(renderInteraction)
-                ) : (
-                  <p>Nenhuma alteração registrada.</p>
-                )}
-              </CommentHistory>
-            </div>
-          </details>
-          <section className="enterprise-interaction-history enterprise-interaction-comments">
-            <h3>
-              <MessageSquareText size={17} /> Comentários{" "}
-              <b>{comments.length}</b>
-            </h3>
-            <div className="enterprise-timeline">
-              <CommentHistory>
-                {comments.length ? (
-                  comments.map(renderInteraction)
-                ) : (
-                  <p>Nenhum comentário registrado.</p>
-                )}
-              </CommentHistory>
-            </div>
-          </section>
-        </div>
-        {scheduling && agendaModule && (
-          <EnterpriseAgendaInteractionModal
-            item={item}
-            network={network}
-            unit={unit}
-            agendaModule={agendaModule}
-            initialTitle={title || `${type} · ${item.title}`}
-            initialDescription={details}
-            participants={participants}
-            meetingLink={meetingLink}
-            busy={busy}
-            operate={operate}
-            onClose={() => setScheduling(false)}
-            onScheduled={scheduled}
-          />
-        )}
-      </aside>
-    </div>
   );
 }
 
@@ -25136,7 +25102,7 @@ function RecruitmentWorkflowView({
         confirmed: true,
         boardMove: true,
       },
-      `Candidato movido para ${nextStatus}.`,
+      cardMovedMessage(candidate.title, nextStatus),
     );
   };
   return (
@@ -26110,7 +26076,9 @@ function EnterpriseNetworkList({
           <PaginatedItems label="registros">
             {items.map((item) => {
               const network = enterpriseNetworkFor(item);
-              const active = network.units.filter((unit) => unit.active).length;
+              const active = network.units.filter(
+                isEnterpriseUnitActive,
+              ).length;
               const health = enterpriseHealthScore(
                 network.units,
                 featureOptions,
