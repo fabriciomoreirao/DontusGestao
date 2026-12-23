@@ -530,7 +530,7 @@ test("configura clientes, vincula redes e consolida comentários por ID", async 
   assertCode.match(app, /label: "Comentários"/);
   assertCode.match(app, /label: "Alerta"/);
   assertCode.match(app, /structuredClientEvolutions/);
-  assertCode.match(app, /Comentário registrado na evolução do cliente/);
+  assertCode.match(app, /recordType: "Comentário do cliente"/);
   assertCode.match(domain, /Guid\? StrategicNetworkId/);
   assertCode.match(contracts, /strategic_network_id/);
   assertCode.match(service, /Selecione a rede da conta estratégica/);

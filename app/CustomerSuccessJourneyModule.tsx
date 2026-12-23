@@ -1488,7 +1488,7 @@ function ManualJourneyModal({
   };
   return (
     <div
-      className="modal-backdrop"
+      className="modal-backdrop cs-manual-backdrop"
       onMouseDown={(event) => event.currentTarget === event.target && onClose()}
     >
       <section
@@ -2200,7 +2200,7 @@ export function JourneyDrawer({
   ) =>
     onSave(
       { owner, description: JSON.stringify(append(next, message, kind)) },
-      message,
+      kind === "Comentário" ? "" : message,
     );
   const [savingEvolution, setSavingEvolution] = useState(false);
   const [evolutionSaveState, setEvolutionSaveState] = useState<

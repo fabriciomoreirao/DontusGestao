@@ -102,12 +102,20 @@ export default function RecordOptionsMenu({
   );
 }
 
-export function RecordCopyLink({ module, id }: { module: string; id: string }) {
+export function RecordCopyLink({
+  module,
+  id,
+  className = "secondary-button card-copy-link",
+}: {
+  module: string;
+  id: string;
+  className?: string;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
-      className="secondary-button card-copy-link"
+      className={className}
       onClick={async () => {
         await navigator.clipboard.writeText(cardShareUrl(module, id));
         setCopied(true);

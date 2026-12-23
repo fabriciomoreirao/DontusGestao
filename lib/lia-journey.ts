@@ -1,5 +1,3 @@
-import { LIA_FINAL_FOLLOWUP_DAYS } from "./lia-followup.ts";
-
 export type LiaCatalog = {
   id: string;
   catalog: string;
@@ -227,37 +225,15 @@ export function liaStageForStatus(
 export function liaKanbanMove(
   currentStatus: string,
   target: LiaStage,
-  finalFollowupDays: number,
 ): { status?: string; reason?: string } {
   if (target.statuses.includes(currentStatus)) return {};
   if (currentStatus === "Validacao" || target.key === "validation")
     return { reason: "Faça a validação pela ficha do cliente." };
-  if (currentStatus === "ConferenciaFinal")
-    return {
-      reason: "A conferência é decidida pela coordenação na ficha do cliente.",
-    };
-  if (currentStatus === "Concluida")
-    return { reason: "Este acompanhamento já foi concluído." };
   if (
     currentStatus.toLowerCase().includes("cancel") ||
     target.target.toLowerCase().includes("cancel")
   )
     return { reason: "Gerencie o cancelamento pela ficha do cliente." };
-  if (target.key === "completed")
-    return {
-      reason: "Conclua o acompanhamento pela conferência na ficha do cliente.",
-    };
-  if (
-    target.key === "conference" &&
-    (currentStatus !== "AcompanhamentoFinal" ||
-      finalFollowupDays < LIA_FINAL_FOLLOWUP_DAYS)
-  )
-    return {
-      reason:
-        "Mantenha o cliente em Acompanhamento Final por pelo menos " +
-        LIA_FINAL_FOLLOWUP_DAYS +
-        " dias antes de enviar para conferência.",
-    };
   return { status: target.target };
 }
 

@@ -7,6 +7,7 @@ import RecordOptionsMenu, {
 } from "@/app/RecordOptionsMenu";
 import LiaInteractionPanel from "@/app/LiaInteractionPanel";
 import { formatMoney } from "@/lib/money";
+import { commentTime } from "@/lib/comment-time";
 
 import { AgendaTypeSelectionModal } from "@/app/AgendaModule";
 import {
@@ -20,8 +21,13 @@ import CommentInput from "@/app/CommentInput";
 import { useReminderFilter } from "@/app/ReminderFilters";
 
 import {
+  Bot,
   CalendarDays,
+  CircleDollarSign,
   CircleX,
+  Layers,
+  Phone,
+  Target,
   Check,
   Copy,
   Columns3,
@@ -450,7 +456,7 @@ export function LiaJourneyModule(props: CommonProps) {
           },
         ],
       },
-      "Comentário registrado.",
+      "",
     );
     if (saved) setComment("");
   }
@@ -654,9 +660,17 @@ export function LiaJourneyModule(props: CommonProps) {
       ? parseDetail(selected.description).finalFollowupStartedAt
       : undefined,
   );
-  const canSendConference =
-    selected?.status === "AcompanhamentoFinal" &&
-    finalDays >= LIA_FINAL_FOLLOWUP_DAYS;
+  const selectedDetail = selected ? parseDetail(selected.description) : null;
+  const deleteLocked = Boolean(
+    selected &&
+    !canCoordinate &&
+    requestsFor(selected.id).some((entry) => entry.submittedAt),
+  );
+  const closeSelected = () => {
+    setSelected(null);
+    setEditingClient(false);
+    setChangingOwner(false);
+  };
   const canReviewConference =
     canEdit && canCoordinate && selected?.status === "ConferenciaFinal";
   const selectedCanEdit =
@@ -678,13 +692,7 @@ export function LiaJourneyModule(props: CommonProps) {
   async function moveDropped(item: Item, target: LiaStage) {
     setDropStage("");
     if (!canDrag(item)) return;
-    const move = liaKanbanMove(
-      item.status,
-      target,
-      liaFinalFollowupDays(
-        parseDetail(item.description).finalFollowupStartedAt,
-      ),
-    );
+    const move = liaKanbanMove(item.status, target);
     setDragNotice(move.reason ?? "");
     if (move.status) await status(item, move.status);
   }
@@ -1068,10 +1076,9 @@ export function LiaJourneyModule(props: CommonProps) {
                             {detail.sector || item.team || "Não informado"}
                           </td>
                           <td>
-                            {new Date(item.updated_at).toLocaleString(
-                              "pt-BR",
-                              { timeZone: "America/Sao_Paulo" },
-                            )}
+                            {new Date(item.updated_at).toLocaleString("pt-BR", {
+                              timeZone: "America/Sao_Paulo",
+                            })}
                           </td>
                         </>
                       )}
@@ -1360,17 +1367,15 @@ export function LiaJourneyModule(props: CommonProps) {
           </div>
         </>
       )}
-      {selected && (
+      {selected && selectedDetail && (
         <div
-          className="drawer-backdrop"
-          onMouseDown={() => {
-            setSelected(null);
-            setEditingClient(false);
-            setChangingOwner(false);
-          }}
+          className="task-overlay task-side-overlay task-detail-overlay task-reference-overlay task-detail-workspace task-modern-reference"
+          onMouseDown={(event) =>
+            event.currentTarget === event.target && closeSelected()
+          }
         >
-          <aside
-            className="journey-drawer"
+          <div
+            className="task-modal wide task-side-panel lia-task-panel"
             role="dialog"
             aria-modal="true"
             aria-label={`Acompanhamento LIA de ${selected.customer_name || selected.title}`}
@@ -1378,15 +1383,15 @@ export function LiaJourneyModule(props: CommonProps) {
             data-detail-enhancement="disabled"
             data-reminder-source-module="lia"
             data-reminder-source-entity-id={selected.id}
-            data-reminder-source-client-id={
-              parseDetail(selected.description).clientId
-            }
-            onMouseDown={(e) => e.stopPropagation()}
+            data-reminder-source-client-id={selectedDetail.clientId}
           >
-            <header>
-              <div>
-                <p className="eyebrow">ACOMPANHAMENTO LIA</p>
-                <div className="lia-client-name">
+            <header className="task-ideal-header" data-layout-owned="task">
+              <div className="task-ideal-title">
+                <span className="task-reference-title-icon">
+                  <Bot size={24} />
+                </span>
+                <div>
+                  <span className="eyebrow">ACOMPANHAMENTO LIA</span>
                   {renamingId === selected.id ? (
                     <input
                       className="lia-name-edit"
@@ -1425,402 +1430,433 @@ export function LiaJourneyModule(props: CommonProps) {
                       {selected.customer_name || selected.title}
                     </h2>
                   )}
+
+                  <div className="task-header-meta-line">
+                    <span className="task-title-accessories">
+                      <span className="task-current-status">
+                        <i />
+                        {liaStageForStatus(selected.status, liaStages).label}
+                      </span>
+                    </span>
+                    <p className="task-detail-subtitle">
+                      ID{" "}
+                      {selectedDetail.clientId ||
+                        selected.customer_id ||
+                        selected.id.slice(0, 6)}{" "}
+                      ·{" "}
+                      {daysSince(
+                        selectedDetail.startDate || selected.created_at,
+                      )}{" "}
+                      dias
+                    </p>
+                  </div>
                 </div>
-                <span>
-                  ID{" "}
-                  {parseDetail(selected.description).clientId ||
-                    selected.customer_id ||
-                    selected.id.slice(0, 6)}{" "}
-                  ·{" "}
-                  {daysSince(
-                    parseDetail(selected.description).startDate ||
-                      selected.created_at,
-                  )}{" "}
-                  dias
-                </span>
               </div>
-              <div className="lia-record-actions">
-                <RecordCopyLink module="lia" id={selected.id} />
-                <RecordOptionsMenu name="Opções do acompanhamento LIA">
-                  <RecordContextActions
-                    context={{
-                      module: "lia",
-                      entityId: selected.id,
-                      clientId: parseDetail(selected.description).clientId,
-                      customerName: selected.customer_name || selected.title,
-                      title: selected.title,
-                    }}
-                  />
-                  {onOpenCancellations && (
-                    <button type="button" onClick={onOpenCancellations}>
-                      <CircleX size={18} />
-                      Cancelamento
-                    </button>
-                  )}
-                </RecordOptionsMenu>
-              </div>
+              <RecordCopyLink
+                key={selected.id}
+                module="lia"
+                id={selected.id}
+                className="copy-task-link card-copy-link"
+              />
               <button
-                className="icon-button"
+                type="button"
+                className="task-ideal-close"
                 aria-label="Fechar"
-                onClick={() => {
-                  setSelected(null);
-                  setEditingClient(false);
-                  setChangingOwner(false);
-                }}
+                onClick={closeSelected}
               >
-                <X />
+                <X size={21} />
               </button>
             </header>
-            <div className="journey-drawer-body">
-              <SaleObservation
-                text={parseDetail(selected.description).saleObservation}
-              />
-              <LiaClientForms
-                workItemId={selected.id}
-                clientName={selected.customer_name || selected.title}
-                requests={requestsFor(selected.id)}
-                canEdit={selectedCanEdit}
-                onRefresh={refreshForms}
-              />
-              <section className="journey-summary-grid lia-summary-grid">
-                <div className="lia-sale-value">
-                  <span>Valor final da venda</span>
-                  <strong>{formatMoney(selected.amount_cents)}</strong>
-                </div>
-                <div>
-                  <span>Status / etapa</span>
-                  {selectedCanEdit ? (
-                    <select
-                      aria-label="Alterar etapa LIA"
-                      value={liaStageForStatus(selected.status, liaStages).key}
-                      disabled={busy || selected.status === "Validacao"}
-                      onChange={(event) => {
-                        const target = liaStages.find(
-                          (entry) => entry.key === event.target.value,
-                        );
-                        if (target) void status(selected, target.target);
-                      }}
+            <div className="task-modal-body">
+              <div className="task-detail-layout">
+                <main className="task-detail-main-column">
+                  <div className="task-content-card">
+                    <dl
+                      className="task-overview-strip"
+                      aria-label="Resumo do acompanhamento"
                     >
-                      {liaStages.map((entry) => (
-                        <option
-                          value={entry.key}
-                          key={entry.key}
-                          disabled={
-                            (selected.status === "ConferenciaFinal" &&
-                              entry.key !== "conference") ||
-                            (entry.key === "completed" &&
-                              selected.status !== "Concluida") ||
-                            (entry.key === "conference" &&
-                              !canSendConference &&
-                              selected.status !== "ConferenciaFinal")
-                          }
-                        >
-                          {entry.label}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <strong>
-                      {liaStageForStatus(selected.status, liaStages).label}
-                    </strong>
-                  )}
-                </div>
-                <div>
-                  <span>Responsável</span>
-                  <div className="lia-owner-field">
-                    <strong
-                      data-collaborator-name={selected.owner}
-                      title={selected.owner}
-                    >
-                      {selected.owner || "Fila compartilhada"}
-                    </strong>
-                    {canReassign && (
-                      <button
-                        type="button"
-                        className="icon-button"
-                        aria-label="Alterar responsável LIA"
-                        onClick={() => setChangingOwner(true)}
-                      >
-                        <Pencil size={15} />
-                      </button>
-                    )}
+                      <div>
+                        <dt>
+                          <CircleDollarSign size={18} /> Valor final da venda
+                        </dt>
+                        <dd>{formatMoney(selected.amount_cents)}</dd>
+                      </div>
+                      <div>
+                        <dt>
+                          <Layers size={18} /> Plano LIA
+                        </dt>
+                        <dd>
+                          {liaContractedPlan(selectedDetail) || "Não informado"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>
+                          <Target size={18} /> Origem
+                        </dt>
+                        <dd>{selectedDetail.sector || "Inserção manual"}</dd>
+                      </div>
+                      <div>
+                        <dt>
+                          <Phone size={18} /> WhatsApp
+                        </dt>
+                        <dd>
+                          <div className="lia-whatsapp-copy">
+                            <PhoneLink
+                              phone={
+                                parseDetail(selected.description).whatsapp ||
+                                "Não informado"
+                              }
+                            />
+                            {parseDetail(selected.description).whatsapp && (
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label={
+                                  copiedPhone
+                                    ? "Número copiado"
+                                    : "Copiar número do WhatsApp"
+                                }
+                                onClick={() =>
+                                  void copyPhone(
+                                    parseDetail(selected.description).whatsapp!,
+                                  )
+                                }
+                              >
+                                {copiedPhone ? (
+                                  <Check size={16} />
+                                ) : (
+                                  <Copy size={16} />
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        </dd>
+                      </div>
+                    </dl>
                   </div>
-                </div>
-                <div>
-                  <span>WhatsApp</span>
-                  <div className="lia-whatsapp-copy">
-                    <PhoneLink
-                      phone={
-                        parseDetail(selected.description).whatsapp ||
-                        "Não informado"
+                  {copyError && (
+                    <p className="form-error" role="alert">
+                      {copyError}
+                    </p>
+                  )}
+                  <SaleObservation text={selectedDetail.saleObservation} />
+                  <LiaClientForms
+                    key={`forms-${selected.id}`}
+                    workItemId={selected.id}
+                    clientName={selected.customer_name || selected.title}
+                    requests={requestsFor(selected.id)}
+                    canEdit={selectedCanEdit}
+                    onRefresh={refreshForms}
+                  />
+                  {canViewValidation && selected.status === "Validacao" && (
+                    <LiaValidationCard
+                      key={`${selected.id}:${selected.owner}:${liaContractedPlan(parseDetail(selected.description))}:${Boolean(parseDetail(selected.description).validationConfirmedAt)}`}
+                      owner={selected.owner}
+                      plan={liaContractedPlan(
+                        parseDetail(selected.description),
+                      )}
+                      employees={employees}
+                      catalogs={catalogs}
+                      busy={busy}
+                      canAssign={canAssignValidation}
+                      hasForm={requestsFor(selected.id).length > 0}
+                      checked={Boolean(
+                        parseDetail(selected.description).validationConfirmedAt,
+                      )}
+                      onCheck={(plan) => checkValidation(selected, plan)}
+                      onAssign={(owner, plan) =>
+                        confirmValidation(selected, owner, plan)
                       }
                     />
-                    {parseDetail(selected.description).whatsapp && (
+                  )}
+                  {selectedCanEdit &&
+                  (selected.status === "AguardandoKickoff" ||
+                    selected.status === "KickoffAgendado" ||
+                    liaStageForStatus(selected.status, liaStages).target ===
+                      "KickoffAgendado") ? (
+                    <LiaKickoff
+                      item={selected}
+                      detail={parseDetail(selected.description)}
+                      agendaModule={agendaModule}
+                      operate={operate}
+                      onScheduled={(p) => scheduleKickoff(selected, p)}
+                      onCompleted={(p) => completeKickoff(selected, p)}
+                    />
+                  ) : null}
+                  {selectedCanEdit &&
+                  selected.status === "ConfiguracaoInicial" ? (
+                    <LiaChecklist
+                      item={selected}
+                      detail={parseDetail(selected.description)}
+                      configuredItems={catalogs
+                        .filter(
+                          (entry) =>
+                            entry.active &&
+                            entry.catalog === "liaChecklistItem",
+                        )
+                        .map((entry) => entry.name)}
+                      onUpdate={(p) =>
+                        update(selected, p, "Checklist atualizado.")
+                      }
+                    />
+                  ) : null}
+                  {selectedCanEdit &&
+                  ["EmTesteCliente", "EmAjustes"].includes(selected.status) ? (
+                    <>
+                      <LiaTestChecklist
+                        detail={parseDetail(selected.description)}
+                        configuredItems={catalogs
+                          .filter(
+                            (entry) =>
+                              entry.active &&
+                              [
+                                "liaTestChecklistItem",
+                                "liaChecklistItem",
+                              ].includes(entry.catalog),
+                          )
+                          .map((entry) => entry.name)}
+                        onUpdate={(p) =>
+                          update(selected, p, "Checklist de testes atualizado.")
+                        }
+                      />
+                      <LiaIssues
+                        item={selected}
+                        detail={parseDetail(selected.description)}
+                        onUpdate={(p) =>
+                          update(selected, p, "Teste atualizado.")
+                        }
+                      />
+                    </>
+                  ) : null}
+                  {selected.status === "AguardandoAprovacao" && canEdit && (
+                    <section className="journey-action-card lia-approval-actions">
+                      <h3>Validação da LIA</h3>
+                      <p>
+                        A coordenação pode aprovar o avanço ou reprovar,
+                        devolvendo para ajustes com o motivo registrado.
+                      </p>
+                      <div className="button-row">
+                        <button
+                          className="danger-button"
+                          disabled={busy}
+                          onClick={async () => {
+                            const reason = prompt(
+                              "Informe o motivo da reprovação",
+                            );
+                            if (!reason?.trim()) return;
+                            const detail = parseDetail(selected.description);
+                            const saved = await update(
+                              selected,
+                              {
+                                history: [
+                                  ...(detail.history ?? []),
+                                  {
+                                    id: crypto.randomUUID(),
+                                    text: `Reprovado pela coordenação: ${reason.trim()}`,
+                                    at: new Date().toISOString(),
+                                    author: currentUser,
+                                  },
+                                ],
+                              },
+                              "Reprovação registrada.",
+                            );
+                            if (saved)
+                              await status(
+                                { ...selected, version: selected.version + 1 },
+                                "EmAjustes",
+                                selected.version + 1,
+                              );
+                          }}
+                        >
+                          <X size={15} /> Reprovar
+                        </button>
+                        <button
+                          className="primary-button"
+                          disabled={busy}
+                          onClick={() =>
+                            void status(selected, "ConfigurandoCRC")
+                          }
+                        >
+                          <Check size={15} /> Aprovar
+                        </button>
+                      </div>
+                    </section>
+                  )}
+                  {selected.status === "AcompanhamentoFinal" && (
+                    <section className="journey-action-card">
+                      <h3>Acompanhamento Final</h3>
+                      <p>
+                        {finalDays} de {LIA_FINAL_FOLLOWUP_DAYS} dias de
+                        observação.
+                      </p>
+                    </section>
+                  )}
+                  {selected.status === "ConferenciaFinal" && (
+                    <LiaFinalConference
+                      key={`conference-${selected.id}`}
+                      busy={busy}
+                      canReview={canReviewConference}
+                      onDecision={(approved, reason) =>
+                        status(
+                          selected,
+                          approved ? "Concluida" : "AcompanhamentoFinal",
+                          selected.version,
+                          reason,
+                        )
+                      }
+                    />
+                  )}
+
+                  <LiaInteractionPanel
+                    key={selected.id}
+                    entries={selectedDetail.history ?? []}
+                    currentUserName={currentUser}
+                    comment={comment}
+                    onCommentChange={setComment}
+                    onPublish={() => void addComment()}
+                    canComment={selectedCanEdit}
+                    disabled={busy}
+                  />
+                </main>
+                <aside className="task-detail-side-column">
+                  <section className="task-actions-panel">
+                    <header>
+                      <h3>
+                        <Settings size={19} /> Gestão do acompanhamento
+                      </h3>
+                      <RecordOptionsMenu
+                        label=""
+                        name="Opções do acompanhamento LIA"
+                      >
+                        <RecordContextActions
+                          context={{
+                            module: "lia",
+                            entityId: selected.id,
+                            clientId: parseDetail(selected.description)
+                              .clientId,
+                            customerName:
+                              selected.customer_name || selected.title,
+                            title: selected.title,
+                          }}
+                        />
+                        {onOpenCancellations && (
+                          <button type="button" onClick={onOpenCancellations}>
+                            <CircleX size={18} />
+                            Cancelamento
+                          </button>
+                        )}
+
+                        {canEditClient && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setEditingClient(true)}
+                          >
+                            <Pencil size={18} />
+                            Editar
+                          </button>
+                        )}
+                        {canEdit && selectedCanEdit && (
+                          <button
+                            type="button"
+                            className="danger-action"
+                            disabled={busy || deleteLocked}
+                            title={
+                              deleteLocked
+                                ? "Somente coordenadores podem excluir cards com formulário preenchido"
+                                : undefined
+                            }
+                            onClick={() =>
+                              operate(
+                                { action: "deleteWorkItem", id: selected.id },
+                                "Acompanhamento excluído.",
+                              ).then((result) => {
+                                if (result) closeSelected();
+                              })
+                            }
+                          >
+                            <Trash2 size={18} />
+                            Excluir
+                          </button>
+                        )}
+                      </RecordOptionsMenu>
+                    </header>
+                    <div className="task-action-fields">
+                      <label>
+                        <span>Etapa</span>
+                        <select
+                          aria-label="Alterar etapa LIA"
+                          value={
+                            liaStageForStatus(selected.status, liaStages).key
+                          }
+                          disabled={
+                            busy ||
+                            !selectedCanEdit ||
+                            selected.status === "Validacao"
+                          }
+                          onChange={(event) => {
+                            const target = liaStages.find(
+                              (entry) => entry.key === event.target.value,
+                            );
+                            if (target) void status(selected, target.target);
+                          }}
+                        >
+                          {liaStages.map((entry) => (
+                            <option value={entry.key} key={entry.key}>
+                              {entry.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    {selectedCanEdit && nextStatus[selected.status] && (
                       <button
                         type="button"
-                        className="icon-button"
-                        aria-label={
-                          copiedPhone
-                            ? "Número copiado"
-                            : "Copiar número do WhatsApp"
-                        }
+                        disabled={busy}
+                        className="primary-button lia-advance-button"
                         onClick={() =>
-                          void copyPhone(
-                            parseDetail(selected.description).whatsapp!,
-                          )
+                          status(selected, nextStatus[selected.status])
                         }
                       >
-                        {copiedPhone ? <Check size={16} /> : <Copy size={16} />}
+                        <Check size={16} />
+                        {selected.status === "AcompanhamentoFinal"
+                          ? "Enviar para conferência"
+                          : "Avançar etapa"}
                       </button>
                     )}
-                  </div>
-                </div>
-                <div>
-                  <span>Plano LIA contratado</span>
-                  <strong>
-                    {liaContractedPlan(parseDetail(selected.description)) ||
-                      "Não informado"}
-                  </strong>
-                </div>
-                <div>
-                  <span>Origem</span>
-                  <strong>
-                    {parseDetail(selected.description).sector ||
-                      "Inserção manual"}
-                  </strong>
-                </div>
-              </section>
-              {copyError && (
-                <p className="form-error" role="alert">
-                  {copyError}
-                </p>
-              )}
-              {parseDetail(selected.description).validationConfirmedAt && (
-                <p className="lia-validation-stamp">
-                  Conferido por{" "}
-                  {parseDetail(selected.description).validationConfirmedBy} ·{" "}
-                  {new Date(
-                    parseDetail(selected.description).validationConfirmedAt!,
-                  ).toLocaleString("pt-BR")}
-                </p>
-              )}
-              {canViewValidation && selected.status === "Validacao" && (
-                <LiaValidationCard
-                  key={`${selected.id}:${selected.owner}:${liaContractedPlan(parseDetail(selected.description))}:${Boolean(parseDetail(selected.description).validationConfirmedAt)}`}
-                  owner={selected.owner}
-                  plan={liaContractedPlan(parseDetail(selected.description))}
-                  employees={employees}
-                  catalogs={catalogs}
-                  busy={busy}
-                  canAssign={canAssignValidation}
-                  hasForm={requestsFor(selected.id).length > 0}
-                  checked={Boolean(
-                    parseDetail(selected.description).validationConfirmedAt,
-                  )}
-                  onCheck={(plan) => checkValidation(selected, plan)}
-                  onAssign={(owner, plan) =>
-                    confirmValidation(selected, owner, plan)
-                  }
-                />
-              )}
-              {selectedCanEdit &&
-              (selected.status === "AguardandoKickoff" ||
-                selected.status === "KickoffAgendado" ||
-                liaStageForStatus(selected.status, liaStages).target ===
-                  "KickoffAgendado") ? (
-                <LiaKickoff
-                  item={selected}
-                  detail={parseDetail(selected.description)}
-                  agendaModule={agendaModule}
-                  operate={operate}
-                  onScheduled={(p) => scheduleKickoff(selected, p)}
-                  onCompleted={(p) => completeKickoff(selected, p)}
-                />
-              ) : null}
-              {selectedCanEdit && selected.status === "ConfiguracaoInicial" ? (
-                <LiaChecklist
-                  item={selected}
-                  detail={parseDetail(selected.description)}
-                  configuredItems={catalogs
-                    .filter(
-                      (entry) =>
-                        entry.active && entry.catalog === "liaChecklistItem",
-                    )
-                    .map((entry) => entry.name)}
-                  onUpdate={(p) => update(selected, p, "Checklist atualizado.")}
-                />
-              ) : null}
-              {selectedCanEdit &&
-              ["EmTesteCliente", "EmAjustes"].includes(selected.status) ? (
-                <>
-                  <LiaTestChecklist
-                    detail={parseDetail(selected.description)}
-                    configuredItems={catalogs
-                      .filter(
-                        (entry) =>
-                          entry.active &&
-                          ["liaTestChecklistItem", "liaChecklistItem"].includes(
-                            entry.catalog,
-                          ),
-                      )
-                      .map((entry) => entry.name)}
-                    onUpdate={(p) =>
-                      update(selected, p, "Checklist de testes atualizado.")
-                    }
-                  />
-                  <LiaIssues
-                    item={selected}
-                    detail={parseDetail(selected.description)}
-                    onUpdate={(p) => update(selected, p, "Teste atualizado.")}
-                  />
-                </>
-              ) : null}
-              {selected.status === "AguardandoAprovacao" && canEdit && (
-                <section className="journey-action-card lia-approval-actions">
-                  <h3>Validação da LIA</h3>
-                  <p>
-                    A coordenação pode aprovar o avanço ou reprovar, devolvendo
-                    para ajustes com o motivo registrado.
-                  </p>
-                  <div className="button-row">
-                    <button
-                      className="danger-button"
-                      disabled={busy}
-                      onClick={async () => {
-                        const reason = prompt("Informe o motivo da reprovação");
-                        if (!reason?.trim()) return;
-                        const detail = parseDetail(selected.description);
-                        const saved = await update(
-                          selected,
-                          {
-                            history: [
-                              ...(detail.history ?? []),
-                              {
-                                id: crypto.randomUUID(),
-                                text: `Reprovado pela coordenação: ${reason.trim()}`,
-                                at: new Date().toISOString(),
-                                author: currentUser,
-                              },
-                            ],
-                          },
-                          "Reprovação registrada.",
-                        );
-                        if (saved)
-                          await status(
-                            { ...selected, version: selected.version + 1 },
-                            "EmAjustes",
-                            selected.version + 1,
-                          );
-                      }}
-                    >
-                      <X size={15} /> Reprovar
-                    </button>
-                    <button
-                      className="primary-button"
-                      disabled={busy}
-                      onClick={() => void status(selected, "ConfigurandoCRC")}
-                    >
-                      <Check size={15} /> Aprovar
-                    </button>
-                  </div>
-                </section>
-              )}
-              {selected.status === "AcompanhamentoFinal" && (
-                <section className="journey-action-card">
-                  <h3>Acompanhamento Final</h3>
-                  <p>
-                    {finalDays} de {LIA_FINAL_FOLLOWUP_DAYS} dias de observação.
-                    O envio para conferência fica disponível após esse período.
-                    A conclusão exige aprovação.
-                  </p>
-                </section>
-              )}
-              {selected.status === "ConferenciaFinal" && (
-                <LiaFinalConference
-                  key={selected.id}
-                  busy={busy}
-                  canReview={canReviewConference}
-                  onDecision={(approved, reason) =>
-                    status(
-                      selected,
-                      approved ? "Concluida" : "AcompanhamentoFinal",
-                      selected.version,
-                      reason,
-                    )
-                  }
-                />
-              )}
-              <LiaInteractionPanel
-                key={selected.id}
-                entries={parseDetail(selected.description).history ?? []}
-                comment={comment}
-                onCommentChange={setComment}
-                onPublish={() => void addComment()}
-                disabled={busy || !selectedCanEdit}
-              />
+                    <div className="lia-side-owner">
+                      <span>Responsável</span>
+                      <div>
+                        <strong
+                          data-collaborator-name={selected.owner}
+                          title={selected.owner}
+                        >
+                          {selected.owner || "Fila compartilhada"}
+                        </strong>
+                        {canReassign && (
+                          <button
+                            type="button"
+                            className="icon-button"
+                            aria-label="Alterar responsável LIA"
+                            title="Alterar responsável"
+                            onClick={() => setChangingOwner(true)}
+                          >
+                            <Pencil size={15} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {selectedDetail.validationConfirmedAt && (
+                      <p className="lia-side-stamp">
+                        Conferido por {selectedDetail.validationConfirmedBy} ·{" "}
+                        {commentTime(selectedDetail.validationConfirmedAt)}
+                      </p>
+                    )}
+                  </section>
+                </aside>
+              </div>
             </div>
-            <footer>
-              {canEditClient && (
-                <button
-                  className="secondary-button compact"
-                  disabled={busy}
-                  onClick={() => setEditingClient(true)}
-                >
-                  <Pencil size={15} />
-                  Editar
-                </button>
-              )}
-              {canEdit && selectedCanEdit && (
-                <>
-                  <button
-                    className="secondary-button compact danger-action"
-                    disabled={
-                      busy ||
-                      (!canCoordinate &&
-                        requestsFor(selected.id).some(
-                          (entry) => entry.submittedAt,
-                        ))
-                    }
-                    title={
-                      !canCoordinate &&
-                      requestsFor(selected.id).some(
-                        (entry) => entry.submittedAt,
-                      )
-                        ? "Somente coordenadores podem excluir cards com formulário preenchido"
-                        : undefined
-                    }
-                    onClick={() =>
-                      operate(
-                        { action: "deleteWorkItem", id: selected.id },
-                        "Acompanhamento excluído.",
-                      ).then((result) => {
-                        if (result) setSelected(null);
-                      })
-                    }
-                  >
-                    <Trash2 size={15} />
-                    Excluir
-                  </button>
-                </>
-              )}
-              {selectedCanEdit && nextStatus[selected.status] && (
-                <button
-                  disabled={
-                    busy ||
-                    (nextStatus[selected.status] === "ConferenciaFinal" &&
-                      !canSendConference)
-                  }
-                  className="primary-button"
-                  onClick={() => status(selected, nextStatus[selected.status])}
-                >
-                  <Check size={16} />
-                  {selected.status === "AcompanhamentoFinal"
-                    ? "Enviar para conferência"
-                    : "Avançar etapa"}
-                </button>
-              )}
-            </footer>
-          </aside>
+          </div>
         </div>
       )}
       {editingClient && selected && canEditClient && (
@@ -2511,7 +2547,7 @@ export function MarketingManagementModule({
                           },
                         ],
                       },
-                      "Comentário incluído.",
+                      "",
                     );
                     setComment("");
                   }}

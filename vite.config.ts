@@ -12,9 +12,27 @@ const { d1, r2 } = hostingConfig;
 // macOS Seatbelt blocks FSEvents, so Codex previews need polling for HMR.
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
 
+// No modo dev o app roda dentro do Miniflare, que não herda as variáveis do terminal: só enxerga as
+// declaradas aqui. Sem isso o proxy cai no padrão http://localhost:8080 e o painel acusa API indisponível.
+const devProcessVars = Object.fromEntries(
+  [
+    "API_INTERNAL_URL",
+    "API_REQUEST_TIMEOUT_SECONDS",
+    "APP_ALLOWED_ORIGINS",
+    "LOCAL_USER_EMAIL",
+    "LOCAL_USER_NAME",
+    "LOCAL_USER_ROLE",
+    "PUBLIC_SERVICE_REQUESTS_API_KEY",
+  ].flatMap((name) => {
+    const value = process.env[name];
+    return value ? [[name, value]] : [];
+  }),
+);
+
 const localBindingConfig = {
   main: "./worker/index.ts",
   compatibility_flags: ["nodejs_compat"],
+  vars: devProcessVars,
   d1_databases: d1
     ? [
         {
@@ -45,9 +63,21 @@ export default defineConfig(async () => {
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
   return {
-    server: isCodexSeatbeltSandbox
-      ? { watch: { useFsEvents: false, usePolling: true } }
-      : undefined,
+    server: {
+      watch: {
+        // O backend .NET (bin, obj, .vs) e os dados locais não fazem parte do front: vigiá-los dá erro
+        // de arquivo bloqueado no Windows e recarrega a tela a cada compilação da API.
+        ignored: [
+          "**/backend/**",
+          "**/.local/**",
+          "**/.wrangler/**",
+          "**/dist/**",
+        ],
+        ...(isCodexSeatbeltSandbox
+          ? { useFsEvents: false, usePolling: true }
+          : {}),
+      },
+    },
     plugins: [
       {
         name: "dontus-realtime",

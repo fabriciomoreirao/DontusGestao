@@ -514,10 +514,16 @@ export function ClientChecklistModal({
     );
     const source = surfaces.at(-1);
     if (!source) return;
-    const contentHost =
+    const matchedHost =
       source.querySelector<HTMLElement>(
         ".retention-detail-grid>main,.cs-drawer-content,.commercial-lead-drawer-content,.journey-drawer-body,.task-detail-layout,.task-modal-body,.drawer-body,.enterprise-detail-body,.service-entry-body,.suggestion-detail-body,.development-drawer-body,.lead-detail-body,.cs-pipeline-body",
       ) || source;
+    // No layout de Tarefas (duas colunas) o checklist entra na coluna principal; solto na grade, ele a desmonta.
+    const contentHost = matchedHost.matches(".task-detail-layout")
+      ? (matchedHost.querySelector<HTMLElement>(
+          ":scope > .task-detail-main-column",
+        ) ?? matchedHost)
+      : matchedHost;
     const portalHost = document.createElement("div");
     portalHost.className = "client-checklist-native-host";
     const historyAnchor = contentHost.querySelector<HTMLElement>(
