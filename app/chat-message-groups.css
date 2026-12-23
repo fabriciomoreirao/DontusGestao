@@ -1,0 +1,246 @@
+/* Chat interno: mensagens agrupadas por pessoa, ações no hover e "digitando" na conversa. */
+.app-shell .internal-chat-page .internal-chat-messages {
+  container: chat-messages / inline-size;
+}
+.app-shell .internal-chat-page .internal-chat-message {
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 0 0;
+}
+.app-shell .internal-chat-page .internal-chat-message.grouped {
+  margin-top: 3px;
+}
+.app-shell .internal-chat-page .chat-day-separator + .internal-chat-message {
+  margin-top: 4px;
+}
+.internal-chat-avatar-space {
+  flex: 0 0 36px;
+  width: 36px;
+}
+.app-shell .internal-chat-page .internal-chat-message > .internal-chat-avatar {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  font-size: 12px;
+}
+.app-shell .internal-chat-page .internal-chat-bubble-wrap {
+  gap: 3px;
+  justify-items: start;
+}
+.app-shell .internal-chat-page .own > .internal-chat-bubble-wrap {
+  justify-items: end;
+}
+.app-shell .internal-chat-page .internal-chat-bubble-wrap > strong,
+.internal-chat-typing-body > strong {
+  padding-left: 2px;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.internal-chat-bubble-row {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Balão: a hora acompanha o fim do texto quando cabe na linha. */
+.app-shell .internal-chat-page .internal-chat-message .internal-chat-bubble {
+  min-width: 0;
+  padding: 7px 11px;
+}
+.app-shell
+  .internal-chat-page
+  .internal-chat-message.grouped
+  .internal-chat-bubble {
+  border-radius: 10px;
+}
+.app-shell
+  .internal-chat-page
+  .internal-chat-message
+  .internal-chat-bubble.sticker {
+  padding: 4px 7px;
+  box-shadow: none;
+}
+.app-shell .internal-chat-page .internal-chat-message-meta > small {
+  font-size: 11px;
+  opacity: 0.72;
+}
+.app-shell .internal-chat-page .internal-chat-bubble.text {
+  display: flow-root;
+}
+.app-shell .internal-chat-page .internal-chat-bubble.text > p {
+  display: inline;
+}
+.app-shell
+  .internal-chat-page
+  .internal-chat-bubble.text
+  > .internal-chat-message-meta {
+  float: right;
+  margin: 5px 0 -1px 10px;
+}
+.app-shell
+  .internal-chat-page
+  .internal-chat-bubble:not(.text)
+  > .internal-chat-message-meta {
+  margin-top: 4px;
+}
+.app-shell .internal-chat-page .internal-chat-message-meta time {
+  font-size: 11px !important;
+}
+.internal-chat-pinned-mark {
+  display: inline-flex;
+  color: var(--primary);
+}
+
+.internal-chat-page .internal-chat-message-reactions {
+  margin: 1px 0 6px;
+}
+
+/* Ações: uma barrinha só, ao lado do balão. */
+.internal-chat-message-tools {
+  position: absolute;
+  bottom: 0;
+  left: calc(100% + 6px);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(8, 28, 48, 0.1);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.own .internal-chat-message-tools {
+  right: calc(100% + 6px);
+  left: auto;
+}
+.internal-chat-message.tools-open .internal-chat-message-tools,
+.internal-chat-message-tools:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: hover) {
+  .internal-chat-message:hover .internal-chat-message-tools {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+.app-shell .internal-chat-page .internal-chat-message-tools > button,
+.app-shell .internal-chat-page .internal-chat-react-button,
+.app-shell
+  .internal-chat-page
+  .internal-chat-message-tools
+  .internal-chat-message-actions
+  > button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+  background: transparent;
+  opacity: 1;
+  cursor: pointer;
+}
+.app-shell
+  .internal-chat-page
+  .internal-chat-message-tools
+  .internal-chat-message-actions {
+  gap: 0;
+  margin: 0;
+}
+.app-shell
+  .internal-chat-page
+  .internal-chat-message-tools
+  button:not(.internal-chat-reaction-picker > button)
+  > svg {
+  width: 15px;
+  height: 15px;
+}
+.app-shell .internal-chat-page .internal-chat-message-tools > button:hover,
+.app-shell .internal-chat-page .internal-chat-message-tools > button.active,
+.app-shell .internal-chat-page .internal-chat-react-button:hover,
+.app-shell
+  .internal-chat-page
+  .internal-chat-message-tools
+  .internal-chat-message-actions
+  > button:hover {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, transparent);
+}
+.app-shell
+  .internal-chat-page
+  .internal-chat-message-tools
+  button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+/* Sem espaço ao lado do balão, a barra sobe para o canto dele. */
+@container chat-messages (max-width: 620px) {
+  .internal-chat-message-tools {
+    bottom: calc(100% - 8px);
+    left: 0;
+  }
+  .own .internal-chat-message-tools {
+    right: 0;
+    left: auto;
+  }
+}
+
+/* Cabeçalho */
+.app-shell .main .internal-chat-conversation-head p {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.internal-chat-conversation-head p > svg {
+  flex: 0 0 auto;
+}
+.internal-chat-conversation-head > .internal-chat-room-menu {
+  flex: 0 0 auto;
+}
+
+/* "Digitando" no lugar da próxima mensagem, direto no fundo da conversa. */
+.internal-chat-page .internal-chat-typing {
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 0;
+  margin-top: 16px;
+  padding: 0;
+  background: none;
+}
+.internal-chat-page .internal-chat-typing.grouped {
+  margin-top: 3px;
+}
+.internal-chat-page .internal-chat-typing-photo {
+  border-radius: 10px;
+  color: #fff;
+  background-color: #0789d5;
+  width: 36px;
+  height: 36px;
+  margin-left: -14px;
+}
+.internal-chat-page .internal-chat-typing-photo:first-child {
+  margin-left: 0;
+}
+.internal-chat-typing-body {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+  min-width: 0;
+}
+.internal-chat-page .internal-chat-typing-bubble {
+  border-radius: 10px;
+  background: var(--chat-received);
+  box-shadow: 0 1px 2px #0b141a1f;
+}
+.app-shell .internal-chat-page .internal-chat-composer {
+  border-top: 0;
+}

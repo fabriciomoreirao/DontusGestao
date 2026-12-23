@@ -71,14 +71,14 @@ test("sem cliente usa o código, sem tarefa usa a mensagem do servidor e sem aut
   assert.equal(unknown.status, undefined);
 });
 
-test("a leitura automática espera 3 s, nunca marca chat e mantém o que foi lido na lista até fechar", async () => {
+test("com o painel aberto por 3 s todas são lidas, sem depender da rolagem e sem ler a conversa do chat", async () => {
   const source = await readFile(
     new URL("../app/NotificationCenter.tsx", import.meta.url),
     "utf8",
   );
   assert.match(source, /AUTO_READ_DELAY_MS = 3000/);
-  assert.match(source, /entry\.category !== "chat"/);
-  assert.match(source, /IntersectionObserver/);
+  assert.doesNotMatch(source, /IntersectionObserver/);
+  assert.match(source, /onReadRef\.current\(batch\)/);
   const app = await readFile(
     new URL("../app/OperationsApp.tsx", import.meta.url),
     "utf8",

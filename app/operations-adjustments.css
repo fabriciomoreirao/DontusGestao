@@ -68,40 +68,6 @@
   color-scheme: dark;
 }
 
-/* Notices live in a body portal above drawers, confirmations and backdrop blur. */
-body > .toast {
-  z-index: 2147483647;
-  top: 18px;
-  right: 18px;
-  max-width: min(540px, calc(100vw - 36px));
-  padding: 14px 16px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-body > .toast > svg {
-  flex-shrink: 0;
-  align-self: flex-start;
-  margin-top: 2px;
-}
-body > .toast > span {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  max-height: 50vh;
-  overflow: auto;
-}
-body > .toast > button {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  flex-shrink: 0;
-  border: 1px solid #ffffff60;
-  border-radius: 6px;
-  color: #fff;
-  background: transparent;
-  cursor: pointer;
-}
-
 .checkbox-multiselect {
   min-width: 0;
   display: grid;

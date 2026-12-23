@@ -1,4 +1,5 @@
 "use client";
+import { cardMovedMessage } from "@/lib/task-quick-notice";
 import Image from "next/image";
 import DateRangeFilter from "@/app/DateRangeFilter";
 import PaginatedItems from "@/app/PaginatedItems";
@@ -310,7 +311,7 @@ export default function ServiceRequestsModule({
         confirmed: true,
         boardMove: true,
       },
-      `Chamado movido para ${status}.`,
+      cardMovedMessage(parse(item.description)?.fullName || item.title, status),
     );
     if (result) setSelected(null);
   };

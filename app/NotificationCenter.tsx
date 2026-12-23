@@ -14,13 +14,8 @@ import {
 import type { AppNotification, NotificationDisplay } from "@/lib/notifications";
 import "./notification-center.css";
 
-// Tempo que uma notificação precisa ficar visível no painel para ser marcada como lida.
+// Tempo com o painel aberto para todas as notificações serem marcadas como lidas.
 export const AUTO_READ_DELAY_MS = 3000;
-
-// Notificações de chat não são lidas sozinhas: marcar uma delas como lida marca
-// a conversa inteira como lida no chat interno.
-export const autoReadable = (entry: AppNotification) =>
-  entry.category !== "chat";
 
 const CATEGORY_ICONS = {
   arrival: Inbox,
@@ -142,10 +137,6 @@ export default function NotificationCenter({
     () => new Map(entries.map((entry) => [entry.id, entry])),
   );
   const [readIds, setReadIds] = useState<Set<string>>(() => new Set());
-  const listRef = useRef<HTMLDivElement>(null);
-  const timers = useRef(new Map<string, number>());
-  const pending = useRef<AppNotification[]>([]);
-  const flush = useRef<number | undefined>(undefined);
   const onReadRef = useRef(onRead);
   useEffect(() => {
     onReadRef.current = onRead;
@@ -186,66 +177,27 @@ export default function NotificationCenter({
     );
   }, [session, history]);
 
-  // Leitura automática: cada notificação não lida que fica visível por 3 s seguidos
-  // é marcada como lida. As marcações próximas são enviadas juntas.
+  // Leitura automática: 3 s com o painel aberto marcam todas de uma vez, inclusive as que
+  // estão fora da área visível da lista. As que chegarem depois iniciam uma nova contagem.
+  const unreadRef = useRef<AppNotification[]>([]);
   useEffect(() => {
-    const root = listRef.current;
-    if (!root || typeof IntersectionObserver === "undefined") return;
-    const byId = new Map(list.map((entry) => [entry.id, entry]));
-    const queueRead = (entry: AppNotification) => {
-      setReadIds((current) => new Set(current).add(entry.id));
-      pending.current.push(entry);
-      window.clearTimeout(flush.current);
-      flush.current = window.setTimeout(() => {
-        const batch = pending.current.splice(0);
-        if (batch.length) onReadRef.current(batch);
-      }, 250);
-    };
-    const observer = new IntersectionObserver(
-      (observed) => {
-        for (const item of observed) {
-          const id = (item.target as HTMLElement).dataset.notificationId ?? "";
-          const entry = byId.get(id);
-          if (!entry) continue;
-          const running = timers.current.get(id);
-          if (item.isIntersecting && unreadIds.has(id) && autoReadable(entry)) {
-            if (running === undefined)
-              timers.current.set(
-                id,
-                window.setTimeout(() => {
-                  timers.current.delete(id);
-                  queueRead(entry);
-                }, AUTO_READ_DELAY_MS),
-              );
-          } else if (running !== undefined) {
-            window.clearTimeout(running);
-            timers.current.delete(id);
-          }
-        }
-      },
-      { root, threshold: 0.6 },
-    );
-    root
-      .querySelectorAll<HTMLElement>("[data-notification-id]")
-      .forEach((element) => observer.observe(element));
-    // Os cronômetros em andamento continuam: a lista muda a cada leitura, e reiniciar
-    // a contagem das outras notificações visíveis atrasaria a leitura delas.
-    return () => observer.disconnect();
-  }, [list, unreadIds]);
-
-  // Ao fechar, para os cronômetros e envia o que já tinha sido lido e ainda estava na fila.
+    unreadRef.current = entries.filter((entry) => unreadIds.has(entry.id));
+  }, [entries, unreadIds]);
+  const hasUnread = unreadIds.size > 0;
   useEffect(() => {
-    const running = timers.current;
-    const queue = pending.current;
-    const send = onReadRef;
-    return () => {
-      for (const timer of running.values()) window.clearTimeout(timer);
-      running.clear();
-      window.clearTimeout(flush.current);
-      const batch = queue.splice(0);
-      if (batch.length) send.current(batch);
-    };
-  }, []);
+    if (!hasUnread) return;
+    const timer = window.setInterval(() => {
+      // Com a aba oculta ninguém está vendo: tenta de novo em 3 s.
+      if (document.visibilityState === "hidden") return;
+      const batch = unreadRef.current;
+      if (!batch.length) return;
+      setReadIds(
+        (current) => new Set([...current, ...batch.map((entry) => entry.id)]),
+      );
+      onReadRef.current(batch);
+    }, AUTO_READ_DELAY_MS);
+    return () => window.clearInterval(timer);
+  }, [hasUnread]);
 
   const unread = unreadIds.size;
   return (
@@ -285,7 +237,7 @@ export default function NotificationCenter({
           )}
         </div>
       </header>
-      <div className="notification-panel-list" ref={listRef}>
+      <div className="notification-panel-list">
         {list.length === 0 ? (
           <p className="notification-panel-empty">
             Nenhuma notificação pendente.

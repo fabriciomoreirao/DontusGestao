@@ -131,9 +131,11 @@ export function RecordContextActions({
   context,
   retention = false,
   customerId,
+  recordLabel = retention ? "Ficha do cliente" : "Ficha do paciente",
 }: {
   context: ReminderContext;
   retention?: boolean;
+  recordLabel?: string;
   customerId?: string | null;
 }) {
   const schedule = (
@@ -167,7 +169,7 @@ export function RecordContextActions({
       </button>
       <button type="button" onClick={() => openClientRecord(context)}>
         <FileUser size={18} />
-        {retention ? "Ficha do cliente" : "Ficha do paciente"}
+        {recordLabel}
       </button>
       {!retention && schedule}
     </>
