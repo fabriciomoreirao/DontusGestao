@@ -278,6 +278,12 @@ function targetUrl(item: Item, detail: Record<string, unknown>) {
   if (item.module === "cancellations") params.set("cancellation", item.id);
   return `/?${params}`;
 }
+// Marcar um aviso de evento como lido no servidor confirma a presença da pessoa. Isso só pode
+// acontecer pelo botão "Confirmar presença"; no sino, a leitura dele vale apenas neste navegador.
+export const isEventNotice = (
+  entry: Pick<AppNotification, "category" | "meta">,
+) => entry.category === "notice" && entry.meta === "Evento";
+
 // includeRead: também devolve as notificações do servidor que já foram lidas (tarefas,
 // avisos e lembretes), marcadas com read: true, para o histórico do painel.
 export function buildNotifications(
