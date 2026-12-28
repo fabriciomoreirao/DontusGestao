@@ -15,7 +15,7 @@ const dragSurfaces = [
   ".standard-kanban",
   ".service-request-board",
   ".cancellation-board",
-  ".notes-grid",
+  ".notes-board",
 ].join(", ");
 
 const scrollSurfaces = dragSurfaces + ", .journey-board, .hr-board, .waiting-queue-columns";

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Download, Eye, FileText, X } from "lucide-react";
 import { downloadLinkedFile, linkedFileBlob } from "@/lib/linked-files";
 import PdfDocumentPreview from "@/app/PdfDocumentPreview";
+import ChatMediaViewer from "@/app/ChatMediaViewer";
 
 type Props = {
   url: string;
@@ -90,15 +91,18 @@ export default function FilePreview({
   }, [open, url, name, pdf, image]);
   const download = async () => {
     setDownloading(true);
-    setError("");
+    // Com a janela aberta o erro fica na tela até o resultado, para ela não trocar de formato.
+    if (!open) setError("");
     try {
       await downloadLinkedFile(url, name);
+      return true;
     } catch (cause) {
       setError(
         cause instanceof Error
           ? cause.message
           : "Não foi possível baixar o anexo.",
       );
+      return false;
     } finally {
       setDownloading(false);
     }
@@ -113,6 +117,20 @@ export default function FilePreview({
     setPreview(null);
     requestAnimationFrame(() => trigger.current?.focus());
   };
+  // Sem prévia possível (ou com erro), a janela vira um cartão pequeno só para baixar.
+  const compact = Boolean(error) || !(image || video || audio || pdf);
+  const details = [
+    extension && extension !== name.toLowerCase()
+      ? `Arquivo ${extension.toUpperCase()}`
+      : "Arquivo",
+    size
+      ? size < 1024 * 1024
+        ? `${Math.max(1, Math.round(size / 1024))} KB`
+        : `${(size / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   if (!url) return <span>{name} · Arquivo indisponível</span>;
   return (
     <span className="file-preview-field">
@@ -161,7 +179,31 @@ export default function FilePreview({
           <X size={16} />
         </button>
       )}
+      {/* Imagem abre direto no visualizador com zoom, sem janela intermediária. */}
       {open &&
+        image &&
+        !error &&
+        createPortal(
+          source ? (
+            <ChatMediaViewer
+              media={{ url: source, name, video: false }}
+              onClose={close}
+            />
+          ) : (
+            <div
+              className="chat-media-viewer-backdrop"
+              role="status"
+              onMouseDown={close}
+            >
+              <span className="chat-media-viewer-loading">
+                Carregando imagem…
+              </span>
+            </div>
+          ),
+          document.body,
+        )}
+      {open &&
+        (!image || error) &&
         createPortal(
           <div
             className="file-preview-backdrop"
@@ -171,7 +213,7 @@ export default function FilePreview({
             }}
           >
             <section
-              className="file-preview-dialog"
+              className={compact ? "file-download-card" : "file-preview-dialog"}
               data-preview-kind={pdf ? "pdf" : undefined}
               role="dialog"
               aria-modal="true"
@@ -203,58 +245,84 @@ export default function FilePreview({
                 }
               }}
             >
-              <header>
-                <strong>{name}</strong>
-                <button
-                  type="button"
-                  className="file-preview-download-button"
-                  disabled={downloading}
-                  onClick={() => void download()}
-                >
-                  <Download size={18} /> Baixar
-                </button>
-                <button
-                  type="button"
-                  autoFocus
-                  aria-label="Fechar visualização"
-                  onClick={close}
-                >
-                  <X size={20} />
-                </button>
-              </header>
-              <div className="file-preview-body">
-                {error ? (
-                  <p className="file-preview-error" role="alert">
-                    {error}
-                  </p>
-                ) : (image || pdf) && !source ? (
-                  <p role="status">Carregando documento…</p>
-                ) : image ? (
-                  <img src={source} alt={name} />
-                ) : video ? (
-                  <video src={url} controls />
-                ) : audio ? (
-                  <audio src={url} controls />
-                ) : pdf ? (
-                  <PdfDocumentPreview key={source} url={source} name={name} />
-                ) : (
-                  <div className="file-preview-download">
-                    <FileText size={48} />
-                    <strong>{name}</strong>
-                    <p>
-                      Baixe o arquivo para abrir no aplicativo correspondente.
+              {compact ? (
+                <>
+                  <button
+                    type="button"
+                    className="file-download-close"
+                    aria-label="Fechar visualização"
+                    onClick={close}
+                  >
+                    <X size={18} />
+                  </button>
+                  <span className="file-download-icon" aria-hidden="true">
+                    <FileText size={26} />
+                  </span>
+                  <strong>{name}</strong>
+                  <small>{details}</small>
+                  {error ? (
+                    <p className="file-download-error" role="alert">
+                      {error}
                     </p>
+                  ) : (
+                    <p>
+                      Este tipo de arquivo não tem prévia. Baixe para abrir no
+                      seu computador.
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    autoFocus
+                    className="primary-button"
+                    disabled={downloading}
+                    onClick={() =>
+                      void download().then((done) => {
+                        if (done) close();
+                      })
+                    }
+                  >
+                    <Download size={17} />{" "}
+                    {downloading ? "Baixando…" : "Baixar arquivo"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <header>
+                    <strong>{name}</strong>
                     <button
                       type="button"
-                      className="secondary-button"
+                      className="file-preview-download-button"
                       disabled={downloading}
                       onClick={() => void download()}
                     >
-                      <Download size={18} /> Baixar arquivo
+                      <Download size={18} /> Baixar
                     </button>
+                    <button
+                      type="button"
+                      autoFocus
+                      aria-label="Fechar visualização"
+                      onClick={close}
+                    >
+                      <X size={20} />
+                    </button>
+                  </header>
+                  <div className="file-preview-body">
+                    {pdf && !source ? (
+                      <p role="status">Carregando documento…</p>
+                    ) : video ? (
+                      <video src={url} controls />
+                    ) : audio ? (
+                      <audio src={url} controls />
+                    ) : (
+                      <PdfDocumentPreview
+                        key={source}
+                        url={source}
+                        name={name}
+                      />
+                    )}
                   </div>
-                )}
-              </div>
+                </>
+              )}
             </section>
           </div>,
           document.querySelector(".app-shell") || document.body,

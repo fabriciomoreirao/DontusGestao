@@ -63,6 +63,8 @@ import "./record-detail-modals.css";
 import "./chat-message-groups.css";
 import "./notice-feed.css";
 import "./network-detail.css";
+import "./retention-bulk.css";
+import "./commercial-slot-picker.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"] });

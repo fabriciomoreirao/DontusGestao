@@ -658,7 +658,9 @@
   gap: 4px;
   padding: 4px 8px 4px 4px;
 }
-.media-upload-links .file-preview-field > :is(.file-preview-download-button, .file-preview-remove) {
+.media-upload-links
+  .file-preview-field
+  > :is(.file-preview-download-button, .file-preview-remove) {
   display: grid;
   flex: 0 0 34px;
   width: 34px;
@@ -673,11 +675,15 @@
   color: var(--muted);
   font-size: inherit;
 }
-.media-upload-links .file-preview-field > .file-preview-download-button:hover:not(:disabled) {
+.media-upload-links
+  .file-preview-field
+  > .file-preview-download-button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--primary) 10%, transparent);
   color: var(--primary);
 }
-.media-upload-links .file-preview-field > .file-preview-remove:hover:not(:disabled) {
+.media-upload-links
+  .file-preview-field
+  > .file-preview-remove:hover:not(:disabled) {
   background: color-mix(in srgb, var(--danger) 10%, transparent);
   color: var(--danger);
 }
@@ -865,7 +871,11 @@
 }
 /* O rótulo não tem borda aqui (o campo é quem tem); o anel de foco do rótulo
    desenhava uma segunda caixa ao redor do campo. Só o campo recebe o foco. */
-.app-shell .content .commercial-leads-module .commercial-lead-filters > label:focus-within {
+.app-shell
+  .content
+  .commercial-leads-module
+  .commercial-lead-filters
+  > label:focus-within {
   border-color: transparent !important;
   box-shadow: none !important;
   outline: 0;
@@ -1019,4 +1029,93 @@
 .task-edit-form .checkbox-multiselect-options {
   max-height: 200px;
   overflow: auto;
+}
+
+/* Anexo sem prévia: cartão pequeno, só com o nome e o botão de baixar. */
+.file-download-card {
+  position: relative;
+  box-sizing: border-box;
+  width: min(420px, 100%);
+  max-height: 94dvh;
+  overflow: auto;
+  padding: 30px 26px 26px;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  border: 1px solid var(--line, #dbe5ef);
+  border-radius: 16px;
+  background: var(--surface, #fff);
+  color: var(--ink, #173257);
+  box-shadow: 0 24px 60px rgb(3 16 32 / 30%);
+  text-align: center;
+}
+.file-download-icon {
+  width: 56px;
+  height: 56px;
+  margin-bottom: 8px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--primary) 11%, transparent);
+  color: var(--primary);
+}
+.file-download-card > strong {
+  max-width: 100%;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.file-download-card > small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.file-download-card > p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.file-download-card > p.file-download-error {
+  color: #dc2626;
+}
+.theme-dark .file-download-card > p.file-download-error {
+  color: #f87171;
+}
+.app-shell .file-download-card > .primary-button {
+  width: 100%;
+  min-height: 42px;
+  margin-top: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.app-shell .file-download-card > .file-download-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.app-shell .file-download-card > .file-download-close:hover {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
+}
+/* O X das outras prévias (PDF, vídeo e áudio) fica centralizado no botão. */
+.app-shell
+  .file-preview-dialog
+  > header
+  > button:not(.file-preview-download-button) {
+  padding: 0 !important;
+  display: grid !important;
+  place-items: center;
 }

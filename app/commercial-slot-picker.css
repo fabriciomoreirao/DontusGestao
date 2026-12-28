@@ -1,0 +1,423 @@
+/* Horários do CS: consulta e direcionamento do acompanhamento comercial. */
+.app-shell .standard-modal.commercial-routing-dialog {
+  width: min(680px, calc(100vw - 32px)) !important;
+  max-width: 680px !important;
+  min-height: 0 !important;
+  max-height: calc(100dvh - 40px) !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column;
+  overflow: hidden !important;
+  scrollbar-gutter: auto !important;
+  background: var(--surface) !important;
+}
+.app-shell .commercial-routing-dialog > .modal-head {
+  flex: none;
+  width: 100% !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+}
+.csr-body {
+  min-height: 0;
+  padding: 18px 22px 20px;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  overflow-y: auto;
+}
+.csr-track {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+}
+.csr-track > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.app-shell .csr-track > label {
+  position: relative;
+  margin: 0;
+  display: inline-flex;
+}
+.app-shell .csr-track input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.csr-track > label > span {
+  min-height: 38px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.csr-track input:checked + span {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  color: var(--primary);
+}
+.csr-track input:focus-visible + span {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.app-shell .csr-body > .csr-note {
+  margin: 0;
+  display: grid;
+  gap: 7px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.app-shell .csr-body > .csr-note > textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 400;
+}
+.csr-body > .csr-message {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.csr-footer {
+  flex: none;
+  padding: 14px 22px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+}
+.csr-footer > span {
+  flex: 1 1 160px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.csr-footer > span > strong {
+  color: var(--ink);
+}
+.app-shell .csr-footer .csr-clear {
+  min-height: 0;
+  margin-left: 6px;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.app-shell .csr-footer > button {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.csp {
+  display: grid;
+  gap: 10px;
+}
+.csp > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+.app-shell .csp > header > h3 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+.csp > header svg {
+  color: var(--primary);
+}
+.app-shell .csp > header > label {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.app-shell .csp > header input {
+  width: 150px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+}
+.csp > ul {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  list-style: none;
+}
+.csp > ul > li {
+  min-height: 46px;
+  padding: 5px 8px 5px 14px;
+  display: grid;
+  grid-template-columns: 96px repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px;
+}
+.csp > ul > li + li {
+  border-top: 1px solid var(--line);
+}
+.csp > ul > li > b {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.csp > ul > li > b::first-letter {
+  text-transform: uppercase;
+}
+.csp > ul > li > small {
+  grid-column: 2 / -1;
+  color: var(--muted);
+  font-size: 13px;
+}
+.app-shell .csp > ul > li > :is(button, span, s) {
+  min-width: 0;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.app-shell .csp > ul > li > span {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  color: var(--primary);
+}
+.app-shell .csp > ul > li > s {
+  color: var(--muted);
+  font-weight: 400;
+  opacity: 0.75;
+}
+.app-shell .csp > ul > li > button {
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
+  color: var(--primary);
+  cursor: pointer;
+}
+.app-shell .csp > ul > li > button:hover {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+.app-shell .csp > ul > li > button[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+.app-shell .csp > ul > li > button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.csp > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 560px) {
+  .csp > ul > li {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 10px 12px;
+  }
+  .csp > ul > li > :is(b, small) {
+    grid-column: 1 / -1;
+  }
+  .app-shell .csr-footer > button {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}
+
+/* Confirmação do agendamento */
+.app-shell .standard-modal.commercial-schedule-dialog {
+  width: min(600px, calc(100vw - 32px)) !important;
+  max-width: 600px !important;
+  min-height: 0 !important;
+  max-height: calc(100dvh - 40px) !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column;
+  scrollbar-gutter: auto !important;
+  background: var(--surface) !important;
+}
+.app-shell .commercial-schedule-dialog > .modal-head {
+  flex: none;
+  width: 100% !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+}
+.app-shell .commercial-schedule-dialog > .form-grid {
+  min-height: 0;
+  margin: 0;
+  padding: 18px 22px 18px !important;
+  overflow-y: auto;
+}
+
+/* Confirmar ganho */
+.app-shell .modal.win-modal,
+.modal.win-modal {
+  width: min(520px, calc(100vw - 32px)) !important;
+  max-width: 520px !important;
+  min-height: 0 !important;
+  max-height: calc(100dvh - 40px) !important;
+  padding: 0 !important;
+  overflow: hidden auto !important;
+  scrollbar-gutter: auto !important;
+  background: var(--surface) !important;
+}
+.win-modal > .modal-head {
+  width: 100% !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+}
+.app-shell .win-modal > form {
+  box-sizing: border-box;
+  width: 100% !important;
+  max-width: none !important;
+  overflow: visible !important;
+  scrollbar-gutter: auto !important;
+  margin: 0;
+  padding: 20px 22px;
+  display: grid;
+  gap: 14px;
+}
+.win-modal fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  border: 0;
+}
+.win-modal legend {
+  float: left;
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+.app-shell .win-modal fieldset > label {
+  position: relative;
+  margin: 0;
+  display: grid;
+}
+.app-shell .win-modal fieldset input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.win-modal fieldset > label > span {
+  padding: 16px;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+}
+.win-modal fieldset svg {
+  margin-bottom: 6px;
+  color: var(--muted);
+}
+.win-modal fieldset strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+.win-modal fieldset small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.win-modal fieldset input:hover + span {
+  border-color: color-mix(in srgb, var(--primary) 50%, var(--line));
+}
+.win-modal fieldset input:checked + span {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.win-modal fieldset input:checked + span svg {
+  color: var(--primary);
+}
+.win-modal fieldset input:focus-visible + span {
+  outline: 2px solid color-mix(in srgb, var(--primary) 60%, transparent);
+  outline-offset: 2px;
+}
+.win-modal form > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.win-modal form > footer {
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  border: 0;
+}
+.app-shell .win-modal form > footer > button {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 460px) {
+  .win-modal fieldset {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,229 @@
+/* Anotações: barra única de busca e filtros, e cards com título, prévia e autor. */
+.notes-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.notes-bar-search {
+  position: relative;
+  flex: 0 1 380px;
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+.notes-bar-search > svg {
+  position: absolute;
+  left: 14px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.app-shell .notes-bar .notes-bar-search > input {
+  width: 100%;
+  height: 42px;
+  min-height: 42px;
+  padding: 0 14px 0 42px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  box-shadow: none;
+}
+.app-shell .notes-bar .notes-bar-search > input:focus {
+  border-color: var(--primary);
+  outline: 2px solid color-mix(in srgb, var(--primary) 25%, transparent);
+}
+.notes-bar-scopes {
+  display: inline-flex;
+  gap: 4px;
+}
+.app-shell .notes-bar-scopes > button {
+  min-height: 38px;
+  padding: 0 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.app-shell .notes-bar-scopes > button:hover {
+  color: var(--primary);
+}
+.app-shell .notes-bar-scopes > button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+.notes-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 14px;
+}
+.note-tile {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.note-tile:hover,
+.note-tile:focus-within {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+  box-shadow: 0 6px 18px rgb(8 28 48 / 8%);
+}
+.note-tile.dragging {
+  opacity: 0.45;
+}
+.note-tile > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 8px 4px 16px;
+}
+.note-tile-color {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 1px solid rgb(8 28 48 / 18%);
+  border-radius: 4px;
+  background: var(--note-color);
+}
+.theme-dark .note-tile-color {
+  border-color: rgb(255 255 255 / 25%);
+}
+.app-shell .note-tile > header > h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.note-tile-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+.app-shell .note-tile-actions > button,
+.app-shell .note-tile-actions > .record-options-menu > summary {
+  width: 34px;
+  height: 34px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.app-shell .note-tile-actions > button:hover,
+.app-shell .note-tile-actions > .record-options-menu > summary:hover {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
+}
+.app-shell .note-tile-actions > button.copied {
+  color: #15803d;
+}
+.theme-dark .note-tile-actions > button.copied {
+  color: #4ade80;
+}
+.note-tile-actions > .record-options-menu > summary > span {
+  display: none;
+}
+.app-shell .record-options-panel > button.note-tile-delete,
+.app-shell .record-options-panel > button.note-tile-delete svg {
+  color: #dc2626 !important;
+}
+.note-tile-grip {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 34px;
+  color: var(--muted);
+  cursor: grab;
+  opacity: 0;
+}
+.note-tile:hover .note-tile-grip {
+  opacity: 1;
+}
+.app-shell .note-tile-body {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  padding: 4px 16px 14px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
+  text-align: left;
+  cursor: pointer;
+}
+.note-tile-body > span {
+  min-width: 0;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.note-tile > footer {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.note-tile > footer > svg {
+  flex: none;
+}
+.note-tile > footer > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-shell .note-tile :is(button, summary):focus-visible,
+.app-shell .notes-bar-scopes > button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+@media (hover: none) {
+  .note-tile-grip {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .notes-bar-search {
+    flex-basis: 100%;
+  }
+}
