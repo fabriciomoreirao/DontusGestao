@@ -24,7 +24,7 @@ const STEPS = [1, 1.5, 2, 3, 4, 6];
 
 type Media = { url: string; name: string; video: boolean };
 
-/** Visualizador de foto/vídeo do chat: zoom (botões, roda, duplo clique), arrastar para mover e download. */
+/** Visualizador de foto/vídeo usado em todo o sistema: zoom (botões, roda, duplo clique), arrastar para mover e download. */
 export default function ChatMediaViewer({
   media,
   onClose,
@@ -92,7 +92,13 @@ export default function ChatMediaViewer({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        // Fecha só o visualizador, não a janela que está atrás dele.
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+        return;
+      }
       if (media.video) return;
       if (event.key === "+" || event.key === "=")
         zoomTo(STEPS.find((step) => step > zoom) ?? MAX_ZOOM);
@@ -100,8 +106,8 @@ export default function ChatMediaViewer({
         zoomTo([...STEPS].reverse().find((step) => step < zoom) ?? MIN_ZOOM);
       if (event.key === "0") zoomTo(1);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [media.video, onClose, zoom, zoomTo]);
 
   // A roda do mouse aproxima/afasta no ponto do cursor; passivo=false para não rolar a página.
@@ -256,6 +262,7 @@ export default function ChatMediaViewer({
             </a>
             <button
               type="button"
+              autoFocus
               onClick={onClose}
               aria-label="Fechar"
               title="Fechar (Esc)"

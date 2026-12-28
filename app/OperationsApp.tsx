@@ -27,6 +27,9 @@ import { recordBaseIdentification } from "@/lib/base-access";
 import { mergeRecordPage } from "@/lib/record-pages";
 
 import CardLinkEnhancer, { cardShareUrl } from "@/app/CardLinkEnhancer";
+import CommercialSlotPicker, {
+  scheduleDayLabel,
+} from "@/app/CommercialSlotPicker";
 import EnterpriseInteractions, {
   type EnterpriseInteractionDraft,
 } from "@/app/EnterpriseInteractions";
@@ -16032,13 +16035,7 @@ function RetentionBulkModal({
       );
       return;
     }
-    const ids = rows.map((row) => row.clientId);
-    if (new Set(ids).size !== ids.length) {
-      setError(
-        "Existem IDs repetidos na lista. Cada cliente deve aparecer apenas uma vez.",
-      );
-      return;
-    }
+    // O mesmo ID pode aparecer em mais de um cliente (uma conta com várias clínicas).
     setSending(true);
     setProcessed(0);
     setError("");
@@ -16090,8 +16087,9 @@ function RetentionBulkModal({
   return (
     <ModalShell
       className="retention-bulk-modal"
-      title="Inserção em massa · CRM Retenção"
-      subtitle="Adicione cada cliente em uma linha e use o botão + para incluir novos registros."
+      title="Inserção em massa"
+      eyebrow="CRM RETENÇÃO"
+      subtitle="Preencha um cliente por linha e crie todos de uma vez."
       onClose={onClose}
     >
       <form
@@ -16107,146 +16105,170 @@ function RetentionBulkModal({
           });
         }}
       >
-        <div className="retention-bulk-scroll">
-          {rows.map((row, index) => (
-            <article className="retention-bulk-row" key={row.key}>
-              <header>
-                <b>Cliente #{index + 1}</b>
-                {rows.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setRows((current) =>
-                        current.filter((entry) => entry.key !== row.key),
-                      )
-                    }
-                    aria-label={`Remover cliente ${index + 1}`}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                )}
-              </header>
-              <div>
-                <label>
-                  ID *
-                  <input
-                    required
-                    inputMode="numeric"
-                    maxLength={6}
-                    pattern="[0-9]{6}"
-                    value={row.clientId}
-                    onChange={(event) =>
-                      update(row.key, {
-                        clientId: event.target.value
-                          .replace(/\D/g, "")
-                          .slice(0, 6),
-                      })
-                    }
-                    placeholder="000000"
-                  />
-                </label>
-                <label className="company">
-                  Razão social *
-                  <input
-                    required
-                    value={row.company}
-                    onChange={(event) =>
-                      update(row.key, { company: event.target.value })
-                    }
-                    placeholder="Nome da empresa / cliente"
-                  />
-                </label>
-                <label>
-                  Data de cadastro *
-                  <input
-                    required
-                    type="date"
-                    value={row.entryDate}
-                    onChange={(event) =>
-                      update(row.key, { entryDate: event.target.value })
-                    }
-                  />
-                </label>
-                <label>
-                  Versão *
-                  {versions.length ? (
-                    <select
-                      required
-                      value={row.version}
-                      onChange={(event) =>
-                        update(row.key, { version: event.target.value })
-                      }
-                    >
-                      <option value="">Selecionar</option>
-                      {versions.map((entry) => (
-                        <option key={entry}>{entry}</option>
-                      ))}
-                    </select>
-                  ) : (
+        <p className="rbulk-owner">
+          <UserRound size={16} aria-hidden="true" /> Todos entram no nome de{" "}
+          <strong>{responsible}</strong>
+        </p>
+        <div className="rbulk-scroll">
+          <fieldset className="rbulk-list" disabled={sending}>
+            <legend className="sr-only">Clientes para cadastrar</legend>
+            <div className="rbulk-row rbulk-head" aria-hidden="true">
+              <span />
+              <span>ID</span>
+              <span>Razão social</span>
+              <span>WhatsApp</span>
+              <span>Versão</span>
+              <span>Data de cadastro</span>
+              <span />
+            </div>
+            {rows.map((row, index) => {
+              return (
+                <div
+                  className="rbulk-row"
+                  role="group"
+                  aria-label={`Cliente ${index + 1}`}
+                  key={row.key}
+                >
+                  <b>{index + 1}</b>
+                  <label>
+                    <span>ID</span>
                     <input
                       required
-                      value={row.version}
+                      autoFocus={index > 0 && index === rows.length - 1}
+                      inputMode="numeric"
+                      maxLength={6}
+                      pattern="[0-9]{6}"
+                      title="6 números"
+                      value={row.clientId}
                       onChange={(event) =>
-                        update(row.key, { version: event.target.value })
+                        update(row.key, {
+                          clientId: event.target.value
+                            .replace(/\D/g, "")
+                            .slice(0, 6),
+                        })
                       }
-                      placeholder="Ex.: Essencial"
+                      placeholder="000000"
                     />
+                  </label>
+                  <label className="company">
+                    <span>Razão social</span>
+                    <input
+                      required
+                      value={row.company}
+                      onChange={(event) =>
+                        update(row.key, { company: event.target.value })
+                      }
+                      placeholder="Nome da empresa"
+                    />
+                  </label>
+                  <label>
+                    <span>WhatsApp</span>
+                    <PhoneInput
+                      required
+                      type="tel"
+                      value={row.phone}
+                      onChange={(event) =>
+                        update(row.key, { phone: event.target.value })
+                      }
+                      placeholder="(00) 00000-0000"
+                    />
+                  </label>
+                  <label>
+                    <span>Versão</span>
+                    {versions.length ? (
+                      <select
+                        required
+                        value={row.version}
+                        onChange={(event) =>
+                          update(row.key, { version: event.target.value })
+                        }
+                      >
+                        <option value="">Selecionar</option>
+                        {versions.map((entry) => (
+                          <option key={entry}>{entry}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        required
+                        value={row.version}
+                        onChange={(event) =>
+                          update(row.key, { version: event.target.value })
+                        }
+                        placeholder="Ex.: Essencial"
+                      />
+                    )}
+                  </label>
+                  <label>
+                    <span>Data de cadastro</span>
+                    <input
+                      required
+                      type="date"
+                      value={row.entryDate}
+                      onChange={(event) =>
+                        update(row.key, { entryDate: event.target.value })
+                      }
+                    />
+                  </label>
+                  {rows.length > 1 ? (
+                    <button
+                      type="button"
+                      className="rbulk-remove"
+                      onClick={() =>
+                        setRows((current) =>
+                          current.filter((entry) => entry.key !== row.key),
+                        )
+                      }
+                      title="Remover cliente"
+                      aria-label={`Remover cliente ${index + 1}`}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  ) : (
+                    <span />
                   )}
-                </label>
-                <label>
-                  WhatsApp *
-                  <PhoneInput
-                    required
-                    type="tel"
-                    value={row.phone}
-                    onChange={(event) =>
-                      update(row.key, { phone: event.target.value })
-                    }
-                    placeholder="(00) 00000-0000"
-                  />
-                </label>
-                <label>
-                  Responsável
-                  <input readOnly value={responsible} />
-                </label>
-              </div>
-            </article>
-          ))}
-          <button
-            className="retention-add-entry"
-            type="button"
-            disabled={rows.length >= 500 || sending}
-            onClick={() =>
-              setRows((current) => [...current, makeRetentionBulkRow()])
-            }
-          >
-            <Plus size={17} /> Adicionar outro cliente
-          </button>
+                </div>
+              );
+            })}
+            <button
+              className="rbulk-add"
+              type="button"
+              disabled={rows.length >= 500}
+              onClick={() =>
+                setRows((current) => [...current, makeRetentionBulkRow()])
+              }
+            >
+              <Plus size={17} /> Adicionar outro cliente
+            </button>
+          </fieldset>
         </div>
         {error && (
           <p role="alert" className="retention-bulk-error">
             {error}
           </p>
         )}
-        <footer className="retention-bulk-footer">
-          <span>
-            <strong>{ready.length}</strong> de {rows.length} pronto(s) para
-            envio
+        <footer className="rbulk-footer">
+          <span role="status">
+            {ready.length === rows.length
+              ? "Tudo preenchido"
+              : `${ready.length} de ${rows.length} ${rows.length === 1 ? "preenchido" : "preenchidos"} · todos os campos são obrigatórios`}
           </span>
-          <div>
-            <button type="button" onClick={onClose}>
-              Cancelar
-            </button>
-            <button
-              className="primary-button"
-              disabled={busy || sending || ready.length !== rows.length}
-            >
-              <Save size={15} />
-              {sending
-                ? `Salvando ${processed} de ${rows.length}...`
-                : `Criar ${rows.length} cliente(s)`}
-            </button>
-          </div>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={sending}
+            onClick={onClose}
+          >
+            Cancelar
+          </button>
+          <button className="primary-button" disabled={busy || sending}>
+            <Save size={16} />
+            {sending
+              ? `Salvando ${processed} de ${rows.length}...`
+              : rows.length === 1
+                ? "Criar cliente"
+                : `Criar ${rows.length} clientes`}
+          </button>
         </footer>
       </form>
     </ModalShell>
@@ -16961,7 +16983,6 @@ function CommercialLeadDrawer({
       setSlot("");
     }
   }, [minimumScheduleDate, slotDate]);
-  const [checkingSlots, setCheckingSlots] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [clientId, setClientId] = useState(
     lead.onboarding?.clientId || lead.clientId || "",
@@ -17375,7 +17396,6 @@ function CommercialLeadDrawer({
       ],
     });
     if (saved) {
-      setCheckingSlots(false);
       setShowAvailability(false);
       setSlot("");
       setShowOnboarding(true);
@@ -17855,208 +17875,59 @@ function CommercialLeadDrawer({
                   </ModalShell>
                 )}
                 {flow === "crm" && (showOnboarding || showAvailability) && (
-                  <ModalShell
-                    className="record-action-dialog commercial-routing-dialog"
+                  <CommercialRoutingModal
                     eyebrow={commercialFlowLabel(flow)}
-                    subtitle="Defina o acompanhamento e consulte os horários disponíveis."
-                    title={
-                      showOnboarding
-                        ? "Direcionar acompanhamento"
-                        : "Horários do CS"
+                    routing={showOnboarding}
+                    track={followUpTrack}
+                    onTrack={(track) => {
+                      setFollowUpTrack(track);
+                      setSlot("");
+                      setClientIdError("");
+                    }}
+                    observation={commercialObservation}
+                    onObservation={setCommercialObservation}
+                    scheduled={
+                      lead.onboarding?.status === "scheduled"
+                        ? `Já agendado para ${lead.onboarding.date} às ${lead.onboarding.time}.`
+                        : ""
                     }
+                    error={clientIdError}
+                    hasCalendar={Boolean(activationCalendar)}
+                    days={nextAvailableDays}
+                    chosenDay={{ date: slotDate, slots: availableSlots }}
+                    slot={slot}
+                    minimumDate={minimumScheduleDate}
+                    onDate={(date) => {
+                      setSlotDate(date);
+                      setSlot("");
+                      setClientIdError("");
+                    }}
+                    onPick={(date, time) => {
+                      setSlotDate(date);
+                      setSlot(time);
+                      setClientIdError("");
+                    }}
+                    busy={busy || routingBusy}
+                    sending={routingBusy}
+                    onSend={() =>
+                      void sendToOnboarding()
+                        .then((sent) => {
+                          if (sent) onClose();
+                        })
+                        .catch((error: unknown) =>
+                          setClientIdError(
+                            error instanceof Error
+                              ? error.message
+                              : "Não foi possível encaminhar o cliente.",
+                          ),
+                        )
+                    }
+                    onSchedule={() => setShowScheduleModal(true)}
                     onClose={() => {
                       setShowOnboarding(false);
                       setShowAvailability(false);
-                      setCheckingSlots(false);
                     }}
-                  >
-                    {" "}
-                    <div className="commercial-routing-grid">
-                      <label className="commercial-followup-track">
-                        Tipo de acompanhamento *
-                        <select
-                          value={followUpTrack}
-                          onChange={(event) => {
-                            setFollowUpTrack(
-                              event.target.value as FollowUpTrack,
-                            );
-                            setSlot("");
-                            setClientIdError("");
-                          }}
-                        >
-                          <option value="activation">
-                            Acompanhamento Ativação
-                          </option>
-                          <option value="retention">
-                            Acompanhamento Retenção
-                          </option>
-                          {showOnboarding && (
-                            <option value="lia">Acompanhamento LIA</option>
-                          )}
-                        </select>
-                      </label>
-                      {showOnboarding && (
-                        <label className="wide">
-                          Observação comercial
-                          <textarea
-                            rows={3}
-                            value={commercialObservation}
-                            onChange={(event) =>
-                              setCommercialObservation(event.target.value)
-                            }
-                            disabled={busy || routingBusy}
-                            placeholder="Informações para o time de acompanhamento."
-                          />
-                        </label>
-                      )}
-                    </div>
-                    <p>
-                      {!showOnboarding
-                        ? "Consulte os horários disponíveis do CS antes de fechar a oportunidade."
-                        : lead.onboarding?.status === "scheduled"
-                          ? `Agendado para ${lead.onboarding.date} às ${lead.onboarding.time}.`
-                          : "Selecione o destino e reserve um horário para encaminhar o cliente à fila correta."}
-                    </p>
-                    {clientIdError && (
-                      <p className="commercial-schedule-error" role="alert">
-                        {clientIdError}
-                      </p>
-                    )}
-                    {showOnboarding && (
-                      <div className="drawer-actions">
-                        <button
-                          className="secondary-button"
-                          disabled={busy || routingBusy}
-                          onClick={() =>
-                            void sendToOnboarding()
-                              .then((sent) => {
-                                if (sent) onClose();
-                              })
-                              .catch((error: unknown) =>
-                                setClientIdError(
-                                  error instanceof Error
-                                    ? error.message
-                                    : "Não foi possível encaminhar o cliente.",
-                                ),
-                              )
-                          }
-                        >
-                          {routingBusy ? "Enviando…" : "Enviar sem agendamento"}
-                        </button>
-                        <button
-                          className="primary-button"
-                          disabled={busy}
-                          onClick={() => {
-                            setCheckingSlots(true);
-                            setClientIdError("");
-                          }}
-                        >
-                          Verificar horários disponíveis
-                        </button>
-                      </div>
-                    )}
-                    {!activationCalendar && (
-                      <p role="status">
-                        Nenhuma agenda do CS disponível para consulta.
-                      </p>
-                    )}
-                    {checkingSlots && activationCalendar && (
-                      <div className="commercial-schedule-controls">
-                        <p className="commercial-schedule-rule">
-                          Disponibilidade: segunda a sexta, exceto feriados e
-                          períodos bloqueados. Cada horário aceita no máximo 3
-                          compromissos.
-                        </p>
-                        <label>
-                          Data disponível a partir de hoje
-                          <input
-                            type="date"
-                            min={minimumScheduleDate}
-                            value={slotDate}
-                            onChange={(event) => {
-                              setSlotDate(event.target.value);
-                              setSlot("");
-                              setClientIdError("");
-                            }}
-                          />
-                        </label>
-                        <div>
-                          <span>Horários disponíveis</span>
-                          <div className="commercial-slot-list">
-                            {availableSlots.map((candidate) => (
-                              <button
-                                type="button"
-                                key={candidate}
-                                className={slot === candidate ? "selected" : ""}
-                                onClick={() => {
-                                  setSlot(candidate);
-                                  setClientIdError("");
-                                }}
-                              >
-                                {candidate}
-                              </button>
-                            ))}
-                          </div>
-                          {availableSlots.length === 0 && (
-                            <small>
-                              Não há vaga neste dia. Veja os próximos cinco dias
-                              úteis.
-                            </small>
-                          )}
-                        </div>
-                        <div className="commercial-next-slots">
-                          <span>Próximos 5 dias úteis</span>
-                          {nextAvailableDays.map((day) => (
-                            <div key={day.date}>
-                              <b>
-                                {new Intl.DateTimeFormat("pt-BR", {
-                                  weekday: "short",
-                                  day: "2-digit",
-                                  month: "2-digit",
-                                }).format(new Date(`${day.date}T12:00:00`))}
-                              </b>
-                              {day.slots.length ? (
-                                day.slots.map((candidate) => (
-                                  <button
-                                    type="button"
-                                    key={candidate}
-                                    onClick={() => {
-                                      setSlotDate(day.date);
-                                      setSlot(candidate);
-                                      setClientIdError("");
-                                    }}
-                                  >
-                                    {candidate}
-                                  </button>
-                                ))
-                              ) : (
-                                <small>Sem vagas</small>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                        {showOnboarding && slot && (
-                          <button
-                            type="button"
-                            className="primary-button commercial-schedule-submit"
-                            disabled={busy || routingBusy}
-                            onClick={() => setShowScheduleModal(true)}
-                          >
-                            Agendar e enviar
-                          </button>
-                        )}
-                      </div>
-                    )}
-                    {!showOnboarding && (
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => setShowAvailability(false)}
-                      >
-                        Fechar consulta
-                      </button>
-                    )}
-                  </ModalShell>
+                  />
                 )}
                 {flow === "crm" && showTransfer && canEdit && (
                   <ModalShell
@@ -18385,7 +18256,7 @@ function CommercialLeadDrawer({
                           disabled={!canEdit || busy}
                           onClick={() => {
                             setShowAvailability(true);
-                            setCheckingSlots(true);
+                            setSlot("");
                             setClientIdError("");
                           }}
                         >
@@ -19901,6 +19772,167 @@ function RetentionLeadEditModal({
   );
 }
 
+const FOLLOW_UP_TRACKS: Array<[FollowUpTrack, string]> = [
+  ["activation", "Ativação"],
+  ["retention", "Retenção"],
+  ["lia", "LIA"],
+];
+
+/** Direciona o cliente ganho para o acompanhamento ou, sem `routing`, só consulta a agenda do CS. */
+function CommercialRoutingModal({
+  eyebrow,
+  routing,
+  track,
+  onTrack,
+  observation,
+  onObservation,
+  scheduled,
+  error,
+  hasCalendar,
+  days,
+  chosenDay,
+  slot,
+  minimumDate,
+  onDate,
+  onPick,
+  busy,
+  sending,
+  onSend,
+  onSchedule,
+  onClose,
+}: {
+  eyebrow: string;
+  routing: boolean;
+  track: FollowUpTrack;
+  onTrack: (track: FollowUpTrack) => void;
+  observation: string;
+  onObservation: (value: string) => void;
+  scheduled: string;
+  error: string;
+  hasCalendar: boolean;
+  days: Array<{ date: string; slots: string[] }>;
+  chosenDay: { date: string; slots: string[] };
+  slot: string;
+  minimumDate: string;
+  onDate: (date: string) => void;
+  onPick: (date: string, slot: string) => void;
+  busy: boolean;
+  sending: boolean;
+  onSend: () => void;
+  onSchedule: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <ModalShell
+      className="commercial-routing-dialog"
+      eyebrow={eyebrow}
+      title={routing ? "Direcionar acompanhamento" : "Horários do CS"}
+      subtitle={
+        routing
+          ? "Escolha para onde o cliente vai. Reservar horário é opcional."
+          : "Consulta dos horários livres na agenda do CS."
+      }
+      onClose={onClose}
+    >
+      <div className="csr-body">
+        <fieldset className="csr-track" disabled={busy}>
+          <legend>Tipo de acompanhamento</legend>
+          {FOLLOW_UP_TRACKS.filter(([value]) => routing || value !== "lia").map(
+            ([value, label]) => (
+              <label key={value}>
+                <input
+                  type="radio"
+                  name="commercial-follow-up-track"
+                  value={value}
+                  checked={track === value}
+                  onChange={() => onTrack(value)}
+                />
+                <span>{label}</span>
+              </label>
+            ),
+          )}
+        </fieldset>
+        {routing && scheduled && <p className="csr-message">{scheduled}</p>}
+        {hasCalendar ? (
+          <CommercialSlotPicker
+            days={days}
+            chosenDay={chosenDay}
+            date={chosenDay.date}
+            slot={slot}
+            minimumDate={minimumDate}
+            onDate={onDate}
+            onPick={routing ? onPick : undefined}
+          />
+        ) : (
+          <p className="csr-message" role="status">
+            Este acompanhamento não tem agenda. Envie sem agendamento.
+          </p>
+        )}
+        {routing && (
+          <label className="csr-note">
+            Observação comercial
+            <textarea
+              rows={2}
+              value={observation}
+              onChange={(event) => onObservation(event.target.value)}
+              disabled={busy}
+              placeholder="Informações para o time de acompanhamento."
+            />
+          </label>
+        )}
+        {error && (
+          <p className="commercial-schedule-error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      {routing && (
+        <footer className="csr-footer">
+          <span role="status">
+            {slot ? (
+              <>
+                <strong>
+                  {scheduleDayLabel(chosenDay.date)} às {slot}
+                </strong>
+                <button
+                  type="button"
+                  className="csr-clear"
+                  disabled={busy}
+                  onClick={() => onPick(chosenDay.date, "")}
+                >
+                  Tirar horário
+                </button>
+              </>
+            ) : (
+              "Sem horário escolhido"
+            )}
+          </span>
+          {slot && hasCalendar ? (
+            <button
+              type="button"
+              className="primary-button"
+              disabled={busy}
+              onClick={onSchedule}
+            >
+              <CalendarDays size={16} /> Agendar e enviar
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="primary-button"
+              disabled={busy}
+              onClick={onSend}
+            >
+              <Send size={16} />{" "}
+              {sending ? "Enviando…" : "Enviar sem agendamento"}
+            </button>
+          )}
+        </footer>
+      )}
+    </ModalShell>
+  );
+}
+
 function CommercialAgendaScheduleModal({
   types,
   calendarName,
@@ -19933,7 +19965,6 @@ function CommercialAgendaScheduleModal({
   const [description, setDescription] = useState("");
   const [clientId, setClientId] = useState(initialClientId);
   const [version, setVersion] = useState(initialVersion);
-  const [observation, setObservation] = useState(initialObservation);
   const [agendaTypeId, setAgendaTypeId] = useState("");
   const agendaTypes = selectableAgendaTypes(types);
   const [submitting, setSubmitting] = useState(false);
@@ -19945,8 +19976,10 @@ function CommercialAgendaScheduleModal({
     agendaTypes.some((type) => type.id === agendaTypeId);
   return (
     <ModalShell
+      className="commercial-schedule-dialog"
       title="Agendar e enviar para acompanhamento"
-      subtitle={`${calendarName} · ${date} às ${time}`}
+      eyebrow="CRM COMERCIAL"
+      subtitle={`${scheduleDayLabel(date)} às ${time} · ${calendarName}`}
       onClose={onClose}
     >
       <form
@@ -19963,7 +19996,8 @@ function CommercialAgendaScheduleModal({
               clientId,
               version,
               agendaTypeId,
-              observation,
+              // Já preenchida no direcionamento do acompanhamento.
+              observation: initialObservation,
             });
           } catch (caught) {
             setError(
@@ -20025,15 +20059,6 @@ function CommercialAgendaScheduleModal({
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             placeholder="Adicione os detalhes para a agenda."
-          />
-        </label>
-        <label className="wide">
-          Observação comercial
-          <textarea
-            rows={3}
-            value={observation}
-            onChange={(event) => setObservation(event.target.value)}
-            placeholder="Informações para o time de acompanhamento."
           />
         </label>
         {error && (

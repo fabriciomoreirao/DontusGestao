@@ -2,7 +2,8 @@
 .chat-media-viewer-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 3000;
+  /* Acima de qualquer janela que tenha um anexo. */
+  z-index: 45000;
   display: grid;
   place-items: center;
   padding: 16px;
@@ -179,4 +180,9 @@
   .chat-media-viewer-hint {
     display: none;
   }
+}
+
+.chat-media-viewer-loading {
+  color: #f3f3f4;
+  font-size: 14px;
 }
