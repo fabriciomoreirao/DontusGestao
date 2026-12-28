@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { Trophy, X } from "lucide-react";
+import { Trophy, Tv, EyeOff, X } from "lucide-react";
 import useDialogFocus from "@/app/useDialogFocus";
 
 export default function CommercialWinNotificationModal({
@@ -28,15 +28,13 @@ export default function CommercialWinNotificationModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="commercial-win-title"
-        className="modal commercial-win-modal"
+        className="modal win-modal"
         data-detail-enhancement="disabled"
       >
         <header className="modal-head">
           <div>
             <span className="eyebrow">RESULTADO COMERCIAL</span>
-            <h2 id="commercial-win-title">
-              <Trophy size={22} /> Confirmar ganho
-            </h2>
+            <h2 id="commercial-win-title">Confirmar ganho</h2>
             <p>{customer}</p>
           </div>
           <button
@@ -55,27 +53,37 @@ export default function CommercialWinNotificationModal({
           }}
         >
           <fieldset>
-            <legend>Notificar esta venda na televisão?</legend>
+            <legend>Mostrar esta venda na televisão?</legend>
             <label>
               <input
                 type="radio"
                 name="notify-sale"
+                required
                 checked={choice === true}
                 onChange={() => setChoice(true)}
               />
-              <span>Sim, exibir no painel externo</span>
+              <span>
+                <Tv size={20} aria-hidden="true" />
+                <strong>Sim, mostrar</strong>
+                <small>Aparece no painel externo da equipe</small>
+              </span>
             </label>
             <label>
               <input
                 type="radio"
                 name="notify-sale"
+                required
                 checked={choice === false}
                 onChange={() => setChoice(false)}
               />
-              <span>Não, registrar sem notificar</span>
+              <span>
+                <EyeOff size={20} aria-hidden="true" />
+                <strong>Não mostrar</strong>
+                <small>Só registra a venda, sem avisar</small>
+              </span>
             </label>
           </fieldset>
-          <p>A venda será registrada normalmente nas duas opções.</p>
+          <p>Nos dois casos a venda fica registrada como ganha.</p>
           <footer>
             <button
               type="button"
@@ -84,12 +92,8 @@ export default function CommercialWinNotificationModal({
             >
               Cancelar
             </button>
-            <button
-              type="submit"
-              className="primary-button"
-              disabled={choice === null}
-            >
-              Confirmar ganho
+            <button type="submit" className="primary-button">
+              <Trophy size={16} /> Confirmar ganho
             </button>
           </footer>
         </form>

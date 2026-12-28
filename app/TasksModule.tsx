@@ -6,6 +6,7 @@ import PaginatedItems from "@/app/PaginatedItems";
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 import { fetchRecordPage } from "@/lib/record-pages";
 import FilePreview from "@/app/FilePreview";
+import ChatMediaViewer from "@/app/ChatMediaViewer";
 import RecordOptionsMenu from "@/app/RecordOptionsMenu";
 
 import "./task-search-filters.css";
@@ -3764,50 +3765,18 @@ export function TaskDetail({
           onClose={() => setLinkedDrawer(false)}
         />
       )}
-      {attachmentPreview && (
-        <div
-          className="task-media-preview-backdrop"
-          onMouseDown={(event) => {
-            if (event.currentTarget === event.target) {
+      {attachmentPreview &&
+        createPortal(
+          <ChatMediaViewer
+            media={attachmentPreview}
+            onClose={() => {
               if (attachmentPreview.temporary)
                 URL.revokeObjectURL(attachmentPreview.url);
               setAttachmentPreview(null);
-            }
-          }}
-        >
-          <section
-            className="task-media-preview"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Visualizar ${attachmentPreview.name}`}
-          >
-            <header>
-              <strong>{attachmentPreview.name}</strong>
-              <button
-                type="button"
-                aria-label="Fechar"
-                onClick={() => {
-                  if (attachmentPreview.temporary)
-                    URL.revokeObjectURL(attachmentPreview.url);
-                  setAttachmentPreview(null);
-                }}
-              >
-                <X size={19} />
-              </button>
-            </header>
-            {attachmentPreview.video ? (
-              <video controls autoPlay>
-                <source src={attachmentPreview.url} />
-              </video>
-            ) : (
-              <img src={attachmentPreview.url} alt={attachmentPreview.name} />
-            )}
-            <a href={attachmentPreview.url} target="_blank" rel="noreferrer">
-              Abrir arquivo em nova guia
-            </a>
-          </section>
-        </div>
-      )}
+            }}
+          />,
+          document.body,
+        )}
     </Overlay>
   );
 }

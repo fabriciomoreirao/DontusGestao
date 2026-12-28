@@ -1,0 +1,225 @@
+/* Inserção em massa do CRM Retenção: um cliente por linha, com os títulos uma vez só. */
+.app-shell .standard-modal.retention-bulk-modal {
+  width: min(1120px, calc(100vw - 32px)) !important;
+  max-width: 1120px !important;
+  display: flex !important;
+  flex-direction: column;
+  min-height: 0 !important;
+  max-height: calc(100dvh - 40px) !important;
+  padding: 0 !important;
+  scrollbar-gutter: auto !important;
+  overflow: hidden !important;
+  background: var(--surface) !important;
+}
+.app-shell .retention-bulk-modal > .modal-head {
+  flex: none;
+  width: 100% !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+}
+.app-shell .retention-bulk-modal > .retention-bulk-form {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.rbulk-owner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 16px 22px 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.rbulk-owner > strong {
+  color: var(--ink);
+}
+.rbulk-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 0 22px 18px;
+  overflow-y: auto;
+}
+.rbulk-list {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rbulk-row {
+  display: grid;
+  grid-template-columns: 24px 104px minmax(0, 1fr) 172px 158px 158px 36px;
+  align-items: start;
+  gap: 10px;
+  padding: 6px 0;
+}
+.rbulk-head {
+  position: sticky;
+  top: 0;
+  padding-top: 10px;
+  z-index: 1;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.rbulk-row > b {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 42px;
+}
+.app-shell .rbulk-row > label {
+  min-width: 0;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.rbulk-row > label > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.app-shell .rbulk-row > label > :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  min-height: 42px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background-color: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 400;
+}
+.app-shell .rbulk-row > label > :is(input, select):focus {
+  border-color: var(--primary);
+  outline: 2px solid color-mix(in srgb, var(--primary) 25%, transparent);
+}
+.app-shell .rbulk-remove {
+  width: 36px;
+  height: 42px;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.app-shell .rbulk-remove:hover {
+  background: color-mix(in srgb, #dc2626 10%, transparent);
+  color: #dc2626;
+}
+.app-shell .rbulk-add {
+  min-height: 40px;
+  margin: 8px 0 0 34px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.app-shell .rbulk-add:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+.rbulk-owner,
+.rbulk-footer {
+  flex: none;
+}
+.rbulk-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--line);
+}
+.rbulk-footer > span {
+  flex: 1;
+  color: var(--muted);
+  font-size: 13px;
+}
+.app-shell .rbulk-footer > button {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 860px) {
+  .rbulk-head {
+    display: none;
+  }
+  .rbulk-row {
+    position: relative;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 12px;
+    padding: 12px 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .rbulk-row > b {
+    grid-column: 1 / -1;
+    line-height: 36px;
+  }
+  .rbulk-row > b::before {
+    content: "Cliente ";
+  }
+  .rbulk-row > label.company {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+  .rbulk-row > b {
+    order: -2;
+  }
+  .rbulk-row > label > span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .app-shell .rbulk-remove {
+    position: absolute;
+    top: 9px;
+    right: 8px;
+  }
+  .rbulk-row > span {
+    display: none;
+  }
+  .app-shell .rbulk-add {
+    width: 100%;
+    margin-left: 0;
+    justify-content: center;
+  }
+  .rbulk-footer {
+    flex-wrap: wrap;
+  }
+  .rbulk-footer > span {
+    flex-basis: 100%;
+  }
+  .app-shell .rbulk-footer > button {
+    flex: 1;
+    justify-content: center;
+  }
+}

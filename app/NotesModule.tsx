@@ -1,14 +1,18 @@
 "use client";
 
 import {
+  Check,
   Copy,
+  CopyPlus,
   GripVertical,
+  Lock,
   Pencil,
   Plus,
   Save,
   Search,
   StickyNote,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -18,6 +22,8 @@ import {
   type CSSProperties,
   type DragEvent,
 } from "react";
+import RecordOptionsMenu from "@/app/RecordOptionsMenu";
+import "./notes-board.css";
 
 export type Note = {
   id: string;
@@ -66,8 +72,6 @@ const noteDate = (value: string) =>
   new Intl.DateTimeFormat("pt-BR", {
     day: "2-digit",
     month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
   }).format(new Date(value));
 
 export default function NotesModule({
@@ -98,6 +102,22 @@ export default function NotesModule({
             .includes(term)),
     );
   }, [module.notes, query, scope]);
+
+  const scopes = [
+    ["all", "Todas", module.notes.length],
+    [
+      "private",
+      "Privadas",
+      module.notes.filter((note) => note.visibility === "private").length,
+    ],
+    [
+      "public",
+      "Públicas",
+      module.notes.filter((note) => note.visibility === "public").length,
+    ],
+  ] as const;
+  // Só dá para reorganizar as anotações que a pessoa pode editar.
+  const canReorder = module.notes.filter((note) => note.canEdit).length > 1;
 
   const copyNote = async (note: Note) => {
     try {
@@ -176,54 +196,49 @@ export default function NotesModule({
         </div>
       </header>
 
-      <div className="notes-toolbar">
-        <label className="notes-search">
-          <Search size={16} />
+      <div className="notes-bar">
+        <label className="notes-bar-search">
+          <Search size={17} aria-hidden="true" />
           <input
+            type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Buscar anotações..."
+            aria-label="Buscar anotações"
+            placeholder="Buscar por título, conteúdo ou autor"
           />
         </label>
-        <nav className="notes-scope-tabs">
-          <button
-            className={scope === "all" ? "active" : ""}
-            onClick={() => setScope("all")}
-          >
-            Todas
-          </button>
-          <button
-            className={scope === "private" ? "active" : ""}
-            onClick={() => setScope("private")}
-          >
-            Privadas
-          </button>
-          <button
-            className={scope === "public" ? "active" : ""}
-            onClick={() => setScope("public")}
-          >
-            Públicas
-          </button>
-        </nav>
-        {module.notes.length > 1 && (
-          <span>Arraste pelo ícone para organizar</span>
-        )}
+        <div
+          className="notes-bar-scopes"
+          role="group"
+          aria-label="Filtrar anotações"
+        >
+          {scopes.map(([value, label, count]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={scope === value}
+              onClick={() => setScope(value)}
+            >
+              {label} <span>{count}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {visibleNotes.length === 0 ? (
         <div className="notes-empty">
           <StickyNote size={30} />
           <strong>
-            {query
+            {module.notes.length
               ? "Nenhuma anotação encontrada"
               : "Comece sua coleção de anotações"}
           </strong>
           <p>
-            {query
-              ? "Tente outra palavra na busca."
+            {module.notes.length
+              ? "Tente outra palavra na busca ou outro filtro."
               : "Registre informações, modelos e lembretes importantes para o seu dia."}
           </p>
-          {!query && canCreate && (
+          {!module.notes.length && canCreate && (
             <button
               className="primary-button"
               onClick={() => setEditor(emptyEditor())}
@@ -233,7 +248,7 @@ export default function NotesModule({
           )}
         </div>
       ) : (
-        <section className="notes-grid">
+        <section className="notes-board" aria-label="Anotações">
           {visibleNotes.map((note) => (
             <NoteCard
               key={note.id}
@@ -241,6 +256,7 @@ export default function NotesModule({
               busy={busy}
               dragging={draggedId === note.id}
               copied={copiedId === note.id}
+              movable={canReorder && note.canEdit}
               onEdit={() =>
                 note.canEdit
                   ? setEditor({
@@ -347,6 +363,7 @@ function NoteCard({
   busy,
   dragging,
   copied,
+  movable,
   onEdit,
   onCopy,
   onDuplicate,
@@ -359,6 +376,7 @@ function NoteCard({
   busy: boolean;
   dragging: boolean;
   copied: boolean;
+  movable: boolean;
   onEdit: () => void;
   onCopy: () => void;
   onDuplicate: () => void;
@@ -370,90 +388,78 @@ function NoteCard({
   const prevent = (event: DragEvent<HTMLElement>) => event.preventDefault();
   return (
     <article
-      className={["note-card", dragging ? "dragging" : "", note.visibility]
-        .filter(Boolean)
-        .join(" ")}
+      className={`note-tile${dragging ? " dragging" : ""}`}
       style={{ "--note-color": note.color } as CSSProperties}
-      draggable={!busy && note.canEdit}
+      draggable={!busy && movable}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onDragOver={prevent}
       onDrop={onDrop}
-      onDoubleClick={onEdit}
     >
-      <div className="note-card-head">
-        {note.canEdit ? (
+      <header>
+        <i className="note-tile-color" aria-hidden="true" />
+        <h2>{note.title}</h2>
+        <div className="note-tile-actions">
+          {movable && (
+            <span
+              className="note-tile-grip"
+              title="Arraste o card para reorganizar"
+              aria-hidden="true"
+            >
+              <GripVertical size={16} />
+            </span>
+          )}
           <button
-            className="note-drag-handle"
-            aria-label="Arrastar anotação"
-            title="Arraste para reorganizar"
-            onClick={(event) => event.stopPropagation()}
+            type="button"
+            className={copied ? "copied" : undefined}
+            onClick={onCopy}
+            title={copied ? "Copiado" : "Copiar anotação"}
+            aria-label={`${copied ? "Copiado" : "Copiar"}: ${note.title}`}
           >
-            <GripVertical size={17} />
-          </button>
-        ) : (
-          <span />
-        )}
-        <div className="note-card-actions">
-          <button
-            onClick={(event) => {
-              event.stopPropagation();
-              onCopy();
-            }}
-            title="Copiar conteúdo"
-          >
-            <Copy size={15} />
-            <span>{copied ? "Copiado" : "Copiar"}</span>
+            {copied ? <Check size={17} /> : <Copy size={17} />}
           </button>
           {note.canEdit && (
-            <>
+            <RecordOptionsMenu label="" name={`Opções de ${note.title}`}>
+              <button type="button" onClick={onEdit}>
+                <Pencil size={17} /> Editar
+              </button>
+              <button type="button" disabled={busy} onClick={onDuplicate}>
+                <CopyPlus size={17} /> Duplicar
+              </button>
               <button
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onDuplicate();
-                }}
+                type="button"
+                className="note-tile-delete"
                 disabled={busy}
-                title="Duplicar anotação"
+                onClick={onDelete}
               >
-                <Copy size={15} />
+                <Trash2 size={17} /> Excluir
               </button>
-              <button
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onEdit();
-                }}
-                title="Editar anotação"
-              >
-                <Pencil size={15} />
-              </button>
-              <button
-                className="delete"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onDelete();
-                }}
-                disabled={busy}
-                title="Excluir anotação"
-              >
-                <Trash2 size={15} />
-              </button>
-            </>
+            </RecordOptionsMenu>
           )}
         </div>
-      </div>
-      <button className="note-card-body" onClick={onEdit}>
-        <strong>{note.title}</strong>
-        <span className="note-color-label">
-          <i />
-          {note.visibility === "public" ? "PÚBLICA" : "PRIVADA"}
-        </span>
-        <p>{note.content || "Sem conteúdo."}</p>
+      </header>
+      <button
+        type="button"
+        className="note-tile-body"
+        onClick={onEdit}
+        aria-label={`${note.canEdit ? "Editar" : "Abrir"} ${note.title}`}
+      >
+        <span>{note.content.trim() || "Sem conteúdo."}</span>
       </button>
       <footer>
-        {note.visibility === "public"
-          ? `Publicada por ${note.author}`
-          : `Atualizada ${noteDate(note.updatedAt)}`}
-        {note.canEdit && <button onClick={onEdit}>Editar</button>}
+        {note.visibility === "public" ? (
+          <Users size={14} aria-hidden="true" />
+        ) : (
+          <Lock size={14} aria-hidden="true" />
+        )}
+        <span>
+          {note.visibility === "public"
+            ? `Pública · ${note.author}`
+            : "Privada · só você vê"}
+        </span>
+        <time dateTime={note.updatedAt} title="Última atualização">
+          {noteDate(note.updatedAt)}
+        </time>
       </footer>
     </article>
   );
